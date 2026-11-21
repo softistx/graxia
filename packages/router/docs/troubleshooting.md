@@ -15,6 +15,7 @@ start.
 - [The users subgraph answered 307, a redirect, which the router does not follow](#the-users-subgraph-answered-307-a-redirect-which-the-router-does-not-follow-subgraph_bad_response)
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
+- [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
@@ -37,6 +38,7 @@ start.
 - [The router could not read the SDL of the users subgraph](#the-router-could-not-read-the-sdl-of-the-users-subgraph-)
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
+- [The plugin "router:mine" cannot be used](#the-plugin-routermine-cannot-be-used-names-that-start-with-router-are-reserved-for-the-plugins-createrouter-adds-itself-rename-the-plugin)
 - [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
@@ -163,6 +165,35 @@ With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `exten
 `extensions.fix` only: the router cannot know what a subgraph put in the others. Put what the client
 needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
 names of your services stay out of public responses.
+
+### Was not able to find any options for \<field>: This shouldn't have happened.
+
+The supergraph gives no subgraph that can resolve the field, so the operation cannot be planned. The
+error carries `extensions.CRITICAL_ERROR: true`, and the router answers `data: null` for the whole
+response, the fields it could resolve included. `Failed to create a gateway request. The request must
+contain at least one operation.` is the same case, seen from a call to a subgraph.
+
+The supergraph does not match its subgraphs (it was edited by hand, or composed from other schemas than
+the ones deployed). Compose it again from the subgraphs' own SDL:
+
+```ts
+import {
+	composeSupergraph,
+	formatCompositionErrors,
+} from '@softistx/graxia-federation/compose';
+
+const usersSdl = await Bun.file('users.graphql').text();
+const composed = await composeSupergraph([
+	{ name: 'users', url: 'http://users.internal/graphql', typeDefs: usersSdl },
+]);
+if (!composed.ok) throw new Error(formatCompositionErrors(composed.errors));
+await Bun.write('supergraph.graphql', composed.supergraphSdl);
+```
+
+The message is the planner's own and names the field. It reaches the client as it is, with
+`NODE_ENV=production` too; masking it is tracked in [#225](https://github.com/softistx/graxia/issues/225).
+
+See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
 ### The router does not serve subscriptions yet (`SUBSCRIPTION_NOT_SUPPORTED`)
 
@@ -370,6 +401,23 @@ design.
 
 The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
 `'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
+
+### The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself. Rename the plugin.
+
+`createRouter` adds plugins of its own after yours, named `router:…` (`router:critical-error` applies
+the [`data: null` rule](./guide/errors.md#errors-that-null-the-whole-response)). A plugin of yours cannot
+take such a name. Rename it:
+
+```ts
+import { definePlugin } from '@softistx/graxia';
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+// Not `router:audit`.
+const audit = definePlugin({ name: 'audit' });
+const router = createRouter({ supergraph, plugins: [audit] });
+```
 
 ### graxia: plugin "auth" needs context.user, which nothing provides
 

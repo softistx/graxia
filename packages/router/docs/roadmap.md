@@ -23,7 +23,8 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   `keys` signs the router's calls for subgraphs that use `subgraphAuth`. See
   [in-process subgraphs](./guide/in-process-subgraphs.md).
 - **Checked against Hive's federation gateway audit** — each change runs The Guild's open test suite for
-  federation gateways through the router. The score is in the
+  federation gateways through the router. A field that cannot be planned gives `data: null` for the whole
+  response, as the audit expects. The score is in the
   [README](../README.md#compatibility), the cases that do not pass in the
   [guide](./guide/router.md#compatibility).
 
@@ -31,7 +32,6 @@ Not published yet.
 
 ## Next
 
-- `data: null` for the whole response when a field cannot be planned, as the audit expects.
 - Typed plugin phases around each subgraph call (retry, replace, observe).
 - Headers passed to subgraphs by allow-list; a nonce and a ttl on the signed calls, for subgraphs that
   keep a nonce cache.
