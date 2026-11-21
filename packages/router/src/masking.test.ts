@@ -140,6 +140,22 @@ describe('in production, a subgraph that did not mask', () => {
 		]);
 	});
 
+	test('a reporter that throws on the first still receives the ones joined with it', async () => {
+		const seen: unknown[] = [];
+		await using at = inProduction({
+			...brokenUsers(() =>
+				Response.json({ data: null, errors: [leak, { message: DB_URL }] }),
+			),
+			onUnexpected: (error) => {
+				seen.push((error as SubgraphError).cause);
+				if (seen.length === 1) throw new Error('the log is down');
+			},
+		});
+		const result = await at.router.execute({ document: ME });
+		expect(result.errors?.[0]?.message).toBe('Unexpected error.');
+		expect(seen).toEqual([leak, { message: DB_URL }]);
+	});
+
 	test('a coded error joined with hidden ones is not reported, the hidden ones are', async () => {
 		const coded = {
 			message: 'Sign in.',

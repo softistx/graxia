@@ -113,7 +113,8 @@ itself. An option the router hands to `createGraxia` (`path`, `limits`, `plugins
 `dispose()` does not wait for a start that is still composing: the SDL reads are aborted, `ready` rejects
 with `The router was disposed before it composed its subgraphs: create it again.`, nothing is reported to
 `onUnexpected`, and a request that arrives afterwards gets the `503` `SHUTTING_DOWN` of a disposed
-instance.
+instance (`router.execute` rejects with a `GraxiaExecuteError`, `Server is shutting down.`, that carries
+it).
 
 ## Urls, and a mix
 

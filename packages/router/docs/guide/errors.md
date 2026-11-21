@@ -193,10 +193,12 @@ says, and the response names no subgraph.
 ## Logging what was masked
 
 Everything the router masks goes to `onUnexpected` as a `SubgraphError`, with the correlation id the
-client received. Your `onUnexpected` is called once per failure, not once per field: a call that failed
-behind several fields (one `_entities` call for twenty entities) masks an error at each of them and is
-reported once, and a subgraph response that held several errors the router does not forward reports each
-of them, though the field shows one.
+client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
+call that failed behind several fields (one `_entities` call for twenty entities) masks an error at each
+of them and is reported once. A subgraph response that held several errors the router does not forward
+reports each of them, though the field shows one, when the first of them is one the router does not
+forward; behind a first error that is forwarded, the others are not reported yet
+([#230](https://github.com/softistx/graxia/issues/230)).
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

@@ -136,20 +136,26 @@ function notStarted(): Response {
  * disposed instance answers (core's `shuttingDown`, internal to core).
  */
 function shuttingDown(): Response {
-	return Response.json(
-		{
-			errors: [
-				{
-					message: 'Server is shutting down.',
-					extensions: {
-						code: 'SHUTTING_DOWN',
-						fix: 'Retry the request in a few seconds, once the server is back.',
-					},
+	const body = JSON.stringify({
+		errors: [
+			{
+				message: 'Server is shutting down.',
+				extensions: {
+					code: 'SHUTTING_DOWN',
+					fix: 'Retry the request in a few seconds, once the server is back.',
 				},
-			],
+			},
+		],
+	});
+	// No `x-request-id`: there is no instance to give the request one.
+	return new Response(body, {
+		status: 503,
+		headers: {
+			connection: 'close',
+			'content-length': String(Buffer.byteLength(body)),
+			'content-type': 'application/json; charset=utf-8',
 		},
-		{ status: 503, headers: { connection: 'close' } },
-	);
+	});
 }
 
 /** The instance behind a started router, for a member that cannot wait for it. */

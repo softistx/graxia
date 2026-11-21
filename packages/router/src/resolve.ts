@@ -39,7 +39,7 @@ function urlProblem(url: string): string | undefined {
 }
 
 /** A refused value, as a message shows it: a string in quotes (`"30"` is not `30`), a number as it is written. */
-function shown(value: unknown): string {
+export function shown(value: unknown): string {
 	if (typeof value === 'number' || typeof value === 'bigint')
 		return String(value);
 	try {

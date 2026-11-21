@@ -87,6 +87,8 @@ export function composeAtStart(
 					(await readSdl(subgraph, sign, reads.signal)),
 			})),
 		).catch((error: unknown) => {
+			// Given up by its owner: the abort's reason, not the read it interrupted.
+			if (reads.signal.aborted) throw reads.signal.reason;
 			// One SDL that cannot be read fails the start: the other reads are cancelled.
 			reads.abort();
 			throw error;

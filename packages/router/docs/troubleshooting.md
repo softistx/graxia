@@ -376,7 +376,8 @@ router.serve({ port: 4000 });
 `router.ready` rejected, and `schema`, `serve` and the other members that need the supergraph throw the
 same `GraxiaConfigError`: `dispose()` was called while a router created without `supergraph` was still
 reading the SDL of its subgraphs. `dispose()` does not wait for those reads: it aborts them. Nothing is
-reported to `onUnexpected`, and `fetch` answers the `503` `SHUTTING_DOWN` of a disposed instance. Await
+reported to `onUnexpected`, `fetch` answers the `503` `SHUTTING_DOWN` of a disposed instance, and
+`router.execute` rejects with a `GraxiaExecuteError`, `Server is shutting down.`, that carries it. Await
 `router.ready` before disposing when the router must have started, and create a new router to serve again.
 
 ### The subgraphs do not compose (1 error).
@@ -419,6 +420,21 @@ The message continues with the reason:
 2 147 483 647 (`MAX_SUBGRAPH_TIMEOUT_MS`, the longest delay a timer holds). A fraction, `Infinity` and
 `0` are refused: there is no way to turn the timeout off; give a large one to a subgraph that is slow by
 design.
+
+A string is refused too, and the message shows it in quotes (`got "30"`): that is a value read from an
+environment variable and passed as it is. Convert it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	// Not `process.env['SUBGRAPH_TIMEOUT_MS']`: an environment variable is a string.
+	subgraphTimeoutMs: Number(process.env['SUBGRAPH_TIMEOUT_MS'] ?? 30_000),
+});
+```
 
 ### forwardSubgraphErrors must be 'coded' or 'verbatim'; got "all"
 

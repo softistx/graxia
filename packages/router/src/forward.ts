@@ -100,8 +100,11 @@ function surface(value: unknown): unknown {
 		const rest = value.errors
 			.slice(1)
 			.map(hiddenOf)
-			.filter((other) => other !== undefined && other !== first);
-		if (rest.length > 0) joined.set(first, rest as SubgraphError[]);
+			.filter(
+				(other): other is SubgraphError =>
+					other !== undefined && other !== first,
+			);
+		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
 	if (value instanceof Error) return hiddenOf(value) ?? value;

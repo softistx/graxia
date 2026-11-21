@@ -17,6 +17,7 @@ import {
 	type RouterSubgraph,
 	resolveSubgraphs,
 	type SubgraphOptions,
+	shown,
 } from './resolve';
 
 export type { RouterSubgraph } from './resolve';
@@ -98,7 +99,7 @@ export function forwardOf(
 	if (value === undefined) return exposeErrors ? 'verbatim' : 'coded';
 	if (value === 'coded' || value === 'verbatim') return value;
 	throw new GraxiaConfigError(
-		`forwardSubgraphErrors must be 'coded' or 'verbatim'; got ${JSON.stringify(value)}.`,
+		`forwardSubgraphErrors must be 'coded' or 'verbatim'; got ${shown(value)}.`,
 	);
 }
 

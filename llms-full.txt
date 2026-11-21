@@ -1014,7 +1014,6 @@ import {
 	createGraxia,
 	type Graxia,
 	type GraxiaOptions,
-	type GraxiaPlugin,
 	type NeededContext,
 	type NoPlugins,
 	type RequireContext,
@@ -1022,7 +1021,7 @@ import {
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
 
-type PluginList = readonly GraxiaPlugin<any, any>[];
+type PluginList = NonNullable<GraxiaOptions['plugins']>;
 
 /** `createGraxia`'s options and one of the wrapper's own, with `createGraxia`'s checks. */
 type ApiOptions<

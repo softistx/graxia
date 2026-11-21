@@ -16,6 +16,8 @@ const post = () =>
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ query: ME }),
 	});
+const DISPOSED =
+	'The router was disposed before it composed its subgraphs: create it again.';
 const clash = {
 	users: { url: 'http://users.local/graphql', sdl: USERS },
 	accounts: { url: 'http://accounts.local/graphql', sdl: USERS },
@@ -62,31 +64,68 @@ describe('requests around the start', () => {
 		expect(await aborted).toBe(true);
 		const reason = await router.ready.catch((error: unknown) => error);
 		expect(reason).toBeInstanceOf(GraxiaConfigError);
-		expect((reason as Error).message).toBe(
-			'The router was disposed before it composed its subgraphs: create it again.',
-		);
+		expect((reason as Error).message).toBe(DISPOSED);
 		expect(() => router.schema).toThrow(reason as Error);
 		// Giving up is not a failure: nothing is reported, and requests meet a disposed router.
 		expect(reported).toEqual([]);
+		// The same answer as a router disposed once it had started, which is core's.
+		await using disposed = createRouter({ subgraphs: { users: apps.users } });
+		await disposed.ready;
+		await disposed.dispose();
+		const expected = await disposed.fetch(post());
 		const response = await router.fetch(post());
 		expect(response.status).toBe(503);
-		expect(await response.json()).toEqual({
-			errors: [
-				{
-					message: 'Server is shutting down.',
-					extensions: {
-						code: 'SHUTTING_DOWN',
-						fix: 'Retry the request in a few seconds, once the server is back.',
-					},
-				},
-			],
-		});
+		expect(response.status).toBe(expected.status);
+		// But for the request id, which an instance gives and a router without one cannot.
+		const { 'x-request-id': id, ...headers } = Object.fromEntries(
+			expected.headers,
+		);
+		expect(id).toBeString();
+		expect(Object.fromEntries(response.headers)).toEqual(headers);
+		expect(await response.json()).toEqual(await expected.json());
 		const refused = await router
 			.execute({ document: ME })
 			.catch((error: unknown) => error);
 		expect(refused).toBeInstanceOf(GraxiaExecuteError);
 		expect((refused as GraxiaExecuteError).status).toBe(503);
 		await router.dispose();
+	});
+
+	test('a url subgraph that never answers: dispose gives the read up, and the reason is the disposal', async () => {
+		const received = Promise.withResolvers<void>();
+		using server = Bun.serve({
+			port: 0,
+			fetch: () => {
+				received.resolve();
+				return new Promise<Response>(() => {});
+			},
+		});
+		const reported: unknown[] = [];
+		const router = createRouter({
+			subgraphs: { users: { url: `${server.url}graphql` } },
+			onUnexpected: (error) => reported.push(error),
+		});
+		await received.promise;
+		await router.dispose();
+		const reason = await router.ready.catch((error: unknown) => error);
+		expect(reason).toBeInstanceOf(GraxiaConfigError);
+		expect((reason as Error).message).toBe(DISPOSED);
+		expect((await router.fetch(post())).status).toBe(503);
+		expect(reported).toEqual([]);
+	});
+
+	test('a router whose subgraphs all give their sdl, disposed in the same tick', async () => {
+		const reported: unknown[] = [];
+		const router = createRouter({
+			subgraphs: { users: { url: 'http://users.local/graphql', sdl: USERS } },
+			onUnexpected: (error) => reported.push(error),
+		});
+		await router.dispose();
+		const reason = await router.ready.catch((error: unknown) => error);
+		expect(reason).toBeInstanceOf(GraxiaConfigError);
+		expect((reason as Error).message).toBe(DISPOSED);
+		expect((await router.fetch(post())).status).toBe(503);
+		expect(reported).toEqual([]);
 	});
 
 	test('dispose resolves when the start failed', async () => {
