@@ -1,7 +1,6 @@
 ---
 '@softistx/graxia-router': patch
 '@softistx/graxia-federation': patch
-'@softistx/graxia': patch
 ---
 
 Router review follow-ups.
@@ -11,4 +10,4 @@ Router review follow-ups.
 - An unknown `forwardSubgraphErrors` value throws from `createRouter` with `subgraphs` too, instead of rejecting `router.ready`.
 - The body of a redirect answer from a subgraph is cancelled before the call is refused, so its connection is released.
 - The `timeout` refusal quotes a string value (`got "30"`), so it does not read as the number.
-- Docs: the troubleshooting pages list the plain-POST subscription refusal and the missing headings, the errors guide says what `'coded'` shows outside production, the federation pages read environment variables as `process.env['X']`, and the context guide of `@softistx/graxia` shows a wrapper that keeps `createGraxia`'s context check.
+- Docs: the troubleshooting pages list the plain-POST subscription refusal and the missing headings, the errors guide says what `'coded'` shows outside production, and the federation pages read environment variables as `process.env['X']`.
