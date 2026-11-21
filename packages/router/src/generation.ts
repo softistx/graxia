@@ -4,6 +4,7 @@ import {
 	type GraxiaOptions,
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
+import { criticalErrors } from './critical';
 import type { RouterOptions } from './options';
 import { type RouterSubgraph, stitchSupergraph } from './stitch';
 
@@ -40,7 +41,11 @@ export function createGeneration<HostCtx extends object>(
 	} = options;
 	const stitched = stitchSupergraph(options, exposeErrors);
 	// The curried form keeps the host type; `createRouter` has checked the plugins' context.
-	const graxia = createGraxia<HostCtx>()({ ...edge, schema: stitched.schema });
+	const graxia = createGraxia<HostCtx>()({
+		...edge,
+		plugins: [...(edge.plugins ?? []), criticalErrors],
+		schema: stitched.schema,
+	});
 	return {
 		id: new Bun.CryptoHasher('sha256').update(supergraph).digest('hex'),
 		schema: stitched.schema,

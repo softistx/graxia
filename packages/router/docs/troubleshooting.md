@@ -147,6 +147,29 @@ With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `exten
 needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
 names of your services stay out of public responses.
 
+### Was not able to find any options for node: This shouldn't have happened. (`data` is `null`)
+
+The supergraph gives no subgraph that can resolve the field, so the operation cannot be planned. The
+error carries `extensions.CRITICAL_ERROR: true`, and the router answers `data: null` for the whole
+response, the fields it could resolve included. `Failed to create a gateway request. The request must
+contain at least one operation.` is the same case, seen from a call to a subgraph.
+
+The supergraph does not match its subgraphs (it was edited by hand, or composed from other schemas than
+the ones deployed). Compose it again from the subgraphs' own SDL:
+
+```ts
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
+
+const usersSdl = await Bun.file('users.graphql').text();
+const composed = await composeSupergraph([
+	{ name: 'users', url: 'http://users.internal/graphql', typeDefs: usersSdl },
+]);
+if (!composed.ok) throw new Error(composed.errors[0]?.message);
+await Bun.write('supergraph.graphql', composed.supergraphSdl);
+```
+
+See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
+
 ### The router does not serve subscriptions yet (`SUBSCRIPTION_NOT_SUPPORTED`)
 
 The supergraph has a `Subscription` type and a client subscribed through the router. Subscriptions
