@@ -97,6 +97,9 @@ At a package's first publish, drop its "not published yet" wording from README.m
 - `packages/federation/src/types.ts` `ReferenceContextCheck` repeats the property name of core's
   `ResolversContextMismatch` (`createSchema<Ctx>: these resolvers expect another context (see expected)`):
   core does not export it, and one troubleshooting entry covers both refusals. Change core's wording, change the copy.
+- `packages/router/src/critical.ts` `isSingle` copies core's `isSingleResult`
+  (`packages/core/src/server/stage.ts`): core keeps it internal. A new stream shape in core is added there too
+  (`critical.test.ts`, "streams"). The seam for internal plugins is [#224](https://github.com/softistx/graxia/issues/224).
 
 ## Divergences from nxgt-data
 

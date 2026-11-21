@@ -130,7 +130,7 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 	"data": null,
 	"errors": [
 		{
-			"message": "Was not able to find any options for node: This shouldn't have happened.",
+			"message": "Was not able to find any options for id: This shouldn't have happened.",
 			"path": ["node"],
 			"extensions": { "CRITICAL_ERROR": true }
 		}
@@ -140,16 +140,22 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 
 - **Any other error** keeps graphql's rule: its field is `null` (or its nearest nullable parent), and the
   rest of `data` stays.
-- **A plugin's `onExecute` after-hook** reads the result as it was executed, the data the rule nulls
-  included; the client gets `data: null`. A result the after-hook sets itself is sent as it is.
+- **Plugins.** The rule is part of the execution itself: a plugin's `onExecute` after-hook reads the
+  result with `data: null` already, and a result it decorates keeps it. It also applies to what an
+  execute function set by a plugin (`setExecuteFn`) answers. A plugin that answers from its `onExecute`
+  hook with `setResult` (a response cache) skips execution and the rule with it: that plugin has the last
+  word.
 - **Masking comes after.** The rule is applied before the errors are masked, so it does not depend on
   what masking leaves. The planner's errors are `GraphQLError`s, which core exposes as they are in every
   environment: the client reads their message and the mark, with `NODE_ENV=production` too, and
-  `maskError` is not called for them. A marked error that is masked (its cause is not a `GraphQLError`)
+  `maskError` is not called for them. So the planner's wording, with the name of the field, reaches
+  production clients today; masking it and reporting it to `onUnexpected` is tracked in
+  [#225](https://github.com/softistx/graxia/issues/225). A marked error that is masked (its cause is not a `GraphQLError`)
   still gives `data: null`, and the client reads `Unexpected error.` without the mark.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
-  the mark is forwarded like the rest, and nulls the response.
+  the mark is forwarded like the rest, and nulls the response. `'verbatim'` is the default outside
+  production, so in development any subgraph that returns a marked error nulls the response.
 
 ## Calls that fail
 

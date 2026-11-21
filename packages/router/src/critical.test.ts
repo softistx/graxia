@@ -6,9 +6,10 @@ import {
 	expect,
 	test,
 } from 'bun:test';
-import { definePlugin } from '@softistx/graxia';
+import { definePlugin, GraxiaConfigError } from '@softistx/graxia';
 import { type ExecutionResult, GraphQLError } from 'graphql';
-import { nullOnCritical } from './critical';
+import { createRouter } from './create-router';
+import { nullOnCritical, nullOutputOnCritical } from './critical';
 import { errorHarness } from './errors.test-util';
 import { type Fixture, startFixture } from './fixtures.test-util';
 
@@ -33,17 +34,18 @@ const critical = {
 	extensions: { CRITICAL_ERROR: true },
 };
 
-/** A users subgraph whose every answer is `errors` over a null `me`. */
-function usersAnswering(...errors: object[]) {
-	return brokenUsers(() => Response.json({ data: { me: null }, errors }));
+/** A users subgraph whose every answer is `errors` over `data` (a null `me` by default). */
+function usersAnswering(error: object, data: object = { me: null }) {
+	return brokenUsers(() => Response.json({ data, errors: [error] }));
 }
 
-/** A plugin that answers every operation with `result`, as the planner's error would end up in it. */
-function answering(result: ExecutionResult) {
+/** A plugin whose execute function answers `result`, as the planner's error would end up in it. */
+function answering(result: ExecutionResult, enforce?: 'post') {
 	return definePlugin({
 		name: 'answering',
-		onExecute({ setResult }) {
-			setResult(result);
+		enforce,
+		onExecute({ setExecuteFn }) {
+			setExecuteFn(() => result);
 		},
 	});
 }
@@ -133,22 +135,112 @@ describe('an error marked CRITICAL_ERROR', () => {
 		expect(result.errors).toHaveLength(1);
 	});
 
-	test("a host plugin's after-hook has the last word on the result", async () => {
-		const own = { data: { me: { name: 'cached' } } };
-		const replacing = definePlugin({
-			name: 'replacing',
+	test('a mutation is nulled the same way', async () => {
+		await using at = routerWith(
+			usersAnswering({ ...critical, path: ['rename'] }, { rename: null }),
+		);
+		const result = await at.router.execute({
+			document:
+				'mutation { rename(id: "u1", name: "Ada") { name } setPrice(id: "p1", price: 2) { price } }',
+		});
+		expect(result.data).toBeNull();
+		expect(result.errors?.[0]?.path).toEqual(['rename']);
+	});
+
+	test("a host plugin's after-hook that decorates the result reads `data: null`, and so does the client", async () => {
+		const seen: unknown[] = [];
+		const decorating = definePlugin({
+			name: 'decorating',
 			onExecute:
 				() =>
-				({ setResult }) =>
-					setResult(own),
+				({ result, setResult }) => {
+					const single = result as ExecutionResult;
+					seen.push(single.data);
+					setResult({ ...single, extensions: { decorated: true } });
+				},
 		});
 		await using at = routerWith({
 			...usersAnswering(critical),
-			plugins: [replacing],
+			plugins: [decorating],
+		});
+		const result = await at.router.execute({ document: BOTH });
+		expect(seen).toEqual([null]);
+		expect(result.data).toBeNull();
+		expect(result.errors).toHaveLength(1);
+		expect(result.extensions).toEqual({ decorated: true });
+	});
+
+	test("the rule wraps the execute function of a host's `enforce: 'post'` plugin", async () => {
+		const marked = new GraphQLError('No plan.', {
+			extensions: { CRITICAL_ERROR: true },
+		});
+		await using at = routerWith({
+			plugins: [answering({ data: { me: null }, errors: [marked] }, 'post')],
 		});
 		const result = await at.router.execute({ document: '{ me { name } }' });
-		expect(result.data).toEqual(own.data);
-		expect(result.errors).toBeUndefined();
+		expect(result.data).toBeNull();
+		expect(result.errors).toHaveLength(1);
+	});
+
+	test('a host plugin that answers with setResult in its hook skips the rule', async () => {
+		const marked = new GraphQLError('No plan.', {
+			extensions: { CRITICAL_ERROR: true },
+		});
+		const own = { data: { me: null }, errors: [marked] };
+		const cached = definePlugin({
+			name: 'cached',
+			onExecute({ setResult }) {
+				setResult(own);
+			},
+		});
+		await using at = routerWith({ plugins: [cached] });
+		const result = await at.router.execute({ document: '{ me { name } }' });
+		expect(result.data).toEqual({ me: null });
+	});
+});
+
+describe('streams', () => {
+	test('an incremental result and an event stream are returned as they are', async () => {
+		const marked = new GraphQLError('No plan.', {
+			extensions: { CRITICAL_ERROR: true },
+		});
+		async function* events() {
+			yield { data: { me: null }, errors: [marked] };
+		}
+		const stream = events();
+		expect(nullOutputOnCritical(stream)).toBe(stream);
+		const incremental = {
+			initialResult: { data: { me: null }, errors: [marked], hasNext: true },
+			subsequentResults: events(),
+		} as unknown as Parameters<typeof nullOutputOnCritical>[0];
+		expect(nullOutputOnCritical(incremental)).toBe(incremental);
+		await stream.return(undefined);
+	});
+});
+
+describe('the `router:` prefix', () => {
+	test('createRouter refuses a host plugin named with it', () => {
+		const taken = definePlugin({ name: 'router:mine' });
+		const create = () =>
+			createRouter({ supergraph: fx.supergraphSdl, plugins: [taken] });
+		expect(create).toThrow(GraxiaConfigError);
+		expect(create).toThrow(
+			'The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself. Rename the plugin.',
+		);
+	});
+
+	test("the router's own plugin is listed after the host's, `enforce: 'post'` ones included", async () => {
+		let names: readonly string[] = [];
+		const last = definePlugin({
+			name: 'host-last',
+			enforce: 'post',
+			setup(api) {
+				names = api.plugins;
+			},
+		});
+		await using at = routerWith({ plugins: [last] });
+		await at.router.ready;
+		expect(names).toEqual(['host-last', 'router:critical-error']);
 	});
 });
 

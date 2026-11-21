@@ -146,6 +146,14 @@ const router = createRouter({
 The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
 [`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
 
+### Plugin names starting with `router:`
+
+`createRouter` adds its own plugins after yours, `enforce: 'post'` ones included, and their names start
+with `router:` (today `router:critical-error`, which applies the
+[`data: null` rule](./errors.md#errors-that-null-the-whole-response)). They are listed in
+`setup({ plugins })` with yours. The prefix is reserved: a plugin of yours named `router:…` is refused
+with a `GraxiaConfigError`.
+
 ### The host context and the plugins' context
 
 The host context is typed like `createGraxia`'s, and every plugin's required context

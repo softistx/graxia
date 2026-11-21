@@ -1,4 +1,9 @@
-import { definePlugin, type ExecutionOutput } from '@softistx/graxia';
+import {
+	definePlugin,
+	type ExecutionOutput,
+	GraxiaConfigError,
+	type GraxiaOptions,
+} from '@softistx/graxia';
 import type { ExecutionResult } from 'graphql';
 
 /**
@@ -12,15 +17,12 @@ import type { ExecutionResult } from 'graphql';
  */
 export const CRITICAL_ERROR = 'CRITICAL_ERROR';
 
-/** Whether the output is one result, not a stream of them (`@defer`, a subscription). */
-function isSingle(
-	output: ExecutionOutput | undefined,
-): output is ExecutionResult {
-	return (
-		output !== undefined &&
-		!('initialResult' in output) &&
-		!(Symbol.asyncIterator in output)
-	);
+/** The prefix of the names of the plugins `createRouter` adds itself; a host plugin cannot use it. */
+export const RESERVED_PREFIX = 'router:';
+
+/** Whether the output is one result, not a stream of them (`@defer`, a subscription). A copy of core's internal `isSingleResult` (see AGENTS.md, "Deliberate duplication"). */
+function isSingle(output: ExecutionOutput): output is ExecutionResult {
+	return !('initialResult' in output) && !(Symbol.asyncIterator in output);
 }
 
 /**
@@ -36,22 +38,39 @@ export function nullOnCritical(result: ExecutionResult): ExecutionResult {
 	return critical ? { ...result, data: null } : result;
 }
 
+/** {@link nullOnCritical} for what an execute function answers; a stream is returned as is. */
+export function nullOutputOnCritical(output: ExecutionOutput): ExecutionOutput {
+	return isSingle(output) ? nullOnCritical(output) : output;
+}
+
 /**
- * Applies {@link nullOnCritical} to what an operation answers, before core
- * masks the errors: the rule does not depend on what masking leaves of them.
- * Last in the plugin order, so its after-hook runs first and a host plugin
- * whose own after-hook replaces the result has the last word. Core hands
- * every after-hook the result as executed, so a host's after-hook still
- * reads the data the rule nulls.
+ * Applies {@link nullOnCritical} to what the operation's execute function
+ * answers, by wrapping that function: every after-hook, and core's masking
+ * after them, read the result the client gets. Last in the plugin order, so
+ * it wraps whatever execute function the host's plugins set. A host plugin
+ * that answers from its `onExecute` hook with `setResult` skips execution,
+ * and the rule with it.
  */
 export const criticalErrors = definePlugin({
-	name: 'router:critical-error',
+	name: `${RESERVED_PREFIX}critical-error`,
 	enforce: 'post',
-	onExecute:
-		() =>
-		({ result, setResult }) => {
-			if (!isSingle(result)) return;
-			const out = nullOnCritical(result);
-			if (out !== result) setResult(out);
-		},
+	onExecute({ executeFn, setExecuteFn }) {
+		// Read once: the payload's `executeFn` would be this wrapper after `setExecuteFn`.
+		setExecuteFn(async (args) => nullOutputOnCritical(await executeFn(args)));
+	},
 });
+
+/**
+ * The plugins of a router: the host's, then the router's own. Throws a
+ * `GraxiaConfigError` for a host plugin named with {@link RESERVED_PREFIX}.
+ */
+export function routerPlugins(
+	host: GraxiaOptions['plugins'],
+): NonNullable<GraxiaOptions['plugins']> {
+	const taken = host?.find((plugin) => plugin.name.startsWith(RESERVED_PREFIX));
+	if (taken)
+		throw new GraxiaConfigError(
+			`The plugin ${JSON.stringify(taken.name)} cannot be used: names that start with "${RESERVED_PREFIX}" are reserved for the plugins createRouter adds itself. Rename the plugin.`,
+		);
+	return [...(host ?? []), criticalErrors];
+}
