@@ -7,6 +7,7 @@
 
 - [Subgraph schema](./guide/subgraph.md): the federation `@link`, versions, imports and renames, `_service { sdl }`, `@composeDirective`.
 - [Entities](./guide/entities.md): `__resolveReference`, the batched `__resolveReferences`, `_entities`, null and errors per item.
+- [Typed entities](./guide/typed-entities.md): references typed from the `@key`, with graphql-codegen (`SubgraphResolvers<Ctx, Resolvers>`) or the `entity` helper.
 
 ## Help
 

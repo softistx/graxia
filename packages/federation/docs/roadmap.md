@@ -11,9 +11,12 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
 - **Entities** — `_entities`, with `__resolveReference` per item or one batched `__resolveReferences` per
   type, the order of the request kept and errors per item. See [the guide](./guide/entities.md). Not published yet.
 
+- **Typed references** — the `reference` of a reference resolver typed from the `@key` of its entity: from
+  graphql-codegen's `federation: true` output, batched resolver included, or with the `entity` helper. A
+  mistyped key field is a compile error. See [the guide](./guide/typed-entities.md). Not published yet.
+
 ## Next
 
-- **Typed references** — the `reference` of a reference resolver typed from the `@key` of its entity.
 - **Signed subgraph calls** — a plugin that refuses requests the router did not sign.
 - **Composition** — compose and check a supergraph from subgraph SDL, with file and line in the errors.
 - First publish to npm, with `@softistx/graxia-router`.

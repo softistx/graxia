@@ -38,6 +38,7 @@
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",
+		"codegen:fixture": "graphql-codegen --config src/codegen-fixture/codegen.ts",
 		"test": "bun test --pass-with-no-tests src",
 		"typecheck": "bun check"
 	},
@@ -48,6 +49,9 @@
 	},
 	"devDependencies": {
 		"@apollo/subgraph": "2.14.1",
+		"@graphql-codegen/cli": "^8.0.0",
+		"@graphql-codegen/typescript": "^7.0.1",
+		"@graphql-codegen/typescript-resolvers": "^7.0.1",
 		"@softistx/graxia": "workspace:^",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"

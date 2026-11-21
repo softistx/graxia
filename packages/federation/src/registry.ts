@@ -1,47 +1,5 @@
-import {
-	type EnumValues,
-	GraxiaConfigError,
-	type Resolvers,
-	type TypeResolvers,
-} from '@softistx/graxia';
+import { GraxiaConfigError, type Resolvers } from '@softistx/graxia';
 import { GraphQLScalarType } from 'graphql';
-
-/**
- * `__resolveReference` of an entity: from one representation (`__typename`
- * and the fields of a key) to the entity, or `null` when there is none.
- * `reference` and `info` are loosely typed so the key can live beside field
- * resolvers in one map; `ctx` is the schema's context.
- */
-export type ReferenceResolver<Ctx> = (
-	reference: any,
-	ctx: Ctx,
-	info: any,
-) => unknown;
-
-/**
- * `__resolveReferences` of an entity: every representation of the type in
- * one `_entities` call, answered in one go. It returns one result per
- * reference, in the same order: the entity, `null`, or an `Error` for an
- * item that failed.
- */
-export type ReferencesResolver<Ctx> = (
-	references: readonly any[],
-	ctx: Ctx,
-	info: any,
-) => readonly unknown[] | Promise<readonly unknown[]>;
-
-/** The resolvers of one type of a subgraph: its fields, and its reference resolver when it is an entity. */
-export type SubgraphTypeResolvers<Ctx> = TypeResolvers<Ctx> & {
-	/** Resolves one representation. Define this or `__resolveReferences`, not both. */
-	__resolveReference?: ReferenceResolver<Ctx>;
-	/** Resolves all the representations of the type in one call. */
-	__resolveReferences?: ReferencesResolver<Ctx>;
-};
-
-/** The loose resolver map of a subgraph: graxia's `Resolvers`, plus the reference resolvers of its entities. */
-export type SubgraphResolvers<Ctx> = {
-	[type: string]: SubgraphTypeResolvers<Ctx> | GraphQLScalarType | EnumValues;
-};
 
 type Fn = (...args: readonly unknown[]) => unknown;
 

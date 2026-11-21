@@ -219,3 +219,64 @@ entity as an object, or `null`.
 
 Reported to `onUnexpected`. For an entity interface, the returned value must be of an implementing type:
 give it a `__typename`, or write `Media.__resolveType`.
+
+## Property 'id' does not exist on type '{ __typename: "Product"; } & ...' (TypeScript)
+
+The `reference` of a typed reference resolver (graphql-codegen with `federation: true`, or `entity`)
+holds the fields of one `@key`. Two causes:
+
+- The field is in no key of the entity. Add it to the `@key` in the SDL and regenerate, or to the `Key`
+  of `entity<Ctx>()<Row, Key>`.
+- The entity has several keys, so the reference is a union. Narrow it first:
+
+```ts
+__resolveReference: (reference, ctx) =>
+	'id' in reference
+		? ctx.products.byId(reference.id)
+		: ctx.products.bySku(reference.sku),
+```
+
+## Object literal may only specify known properties, and '__resolveReferences' does not exist (TypeScript)
+
+The same entry covers the other wording TypeScript gives it (TS2561):
+`Object literal may only specify known properties, but '__resolveReferences' does not exist in type 'ProductResolvers<…>'. Did you mean to write '__resolveReference'?`
+
+Either a map declared apart from the call is typed with codegen's `Resolvers`, which has
+`__resolveReference` only: type it with `SubgraphResolvers<Ctx, Resolvers>`
+(`createSubgraphSchema<Ctx, Resolvers>()` does it for a map written in the call). Or the type is not an
+entity in the generated types: it has no `@key`, or all its keys are `resolvable: false`. See
+[Typed entities](./guide/typed-entities.md).
+
+## Type 'undefined' is not assignable to type 'ReferenceResult<…>' (TypeScript)
+
+A batch typed from graphql-codegen takes, per item, what codegen gives `__resolveReference`: the entity,
+`null`, an `Error`, or a promise of one. `undefined` is not one of them, and `Map.get` and `Array.find`
+return it. End with `?? null`:
+
+```ts
+__resolveReferences: async (references, ctx) => {
+	const byId = await ctx.products.mapByIds(references.map((r) => r.id));
+	return references.map((reference) => byId.get(reference.id) ?? null);
+},
+```
+
+The loose map and `entity` accept `undefined`.
+
+## Property ''createSchema<Ctx>: these resolvers expect another context (see expected)'' is missing (TypeScript)
+
+The typed map given to `createSubgraphSchema<Ctx, R>()` was written or generated for a context that
+`Ctx` does not satisfy. `expected` in the message is the context its resolvers ask for: the field
+resolvers, or `__resolveReference` and `__resolveReferences`. Point codegen's `contextType` at the
+context type you give `createSubgraphSchema`, and wrap with the same one
+(`SubgraphResolvers<AppContext, Resolvers>`, not another context).
+
+A `SubgraphResolvers<Other, Resolvers>` value given to `createSubgraphSchema<AppContext, Resolvers>()`
+is refused with a plain assignability error instead (`Types of parameters 'ctx' and 'ctx' are
+incompatible … Property '…' is missing in type 'AppContext'`), not with the `createSchema<Ctx>`
+property. The fix is the same.
+
+## Type '"idd"' does not satisfy the constraint 'EntityKey<ProductRow>' (TypeScript)
+
+The second type argument of `entity<Ctx>()<Row, Key>` names the fields of the entity's `@key`s, and
+each must be a field of `Row`: `'id'`, `['sku', 'package']` for a key on two fields, a union for
+several keys. An empty tuple is refused too.

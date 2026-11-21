@@ -15,7 +15,7 @@ import {
 } from './entities';
 import { orphanDefinitions } from './extensions';
 import { type FederationLink, readFederationLink } from './link';
-import { liftReferenceResolvers, type SubgraphResolvers } from './registry';
+import { liftReferenceResolvers } from './registry';
 import { entityResolvers } from './resolve-entities';
 import {
 	printSubgraphSdl,
@@ -24,6 +24,7 @@ import {
 	serviceResolvers,
 } from './service';
 import { type SubgraphTypeDefs, toSubgraphDocument } from './source';
+import type { ReferenceContextCheck, SubgraphResolvers } from './types';
 
 /** What `createSubgraphSchema` accepts: `createSchema`'s options, with type definitions that may name their file. */
 export type SubgraphSchemaOptions<R> = Omit<SchemaOptions<R>, 'typeDefs'> & {
@@ -78,6 +79,12 @@ function missingDefinitions(
  * resolvers carry `__resolveReference` (one representation per call) or
  * `__resolveReferences` (every representation of the type in one call).
  *
+ * The second generic takes a typed resolver map, such as the `Resolvers`
+ * graphql-codegen generates with `federation: true`. It is wrapped in
+ * `SubgraphResolvers<Ctx, R>`, so each entity also accepts a typed
+ * `__resolveReferences`; a map typed for another context is refused, its
+ * reference resolvers included.
+ *
  * @example
  * const schema = createSubgraphSchema<AppContext>()({
  *   typeDefs: new Source(await Bun.file('products.graphql').text(), 'products.graphql'),
@@ -97,9 +104,16 @@ export function createSubgraphSchema<
 	R = SubgraphResolvers<Ctx>,
 >() {
 	return (
-		options: SubgraphSchemaOptions<R> & ContextCheck<Ctx, R>,
+		options: SubgraphSchemaOptions<SubgraphResolvers<Ctx, R>> &
+			ContextCheck<Ctx, R> &
+			ReferenceContextCheck<Ctx, R>,
 	): SchemaWithContext<Ctx> => {
-		const { typeDefs, resolvers: given, ...rest } = options;
+		// the checks intersected above are compile-time only
+		const {
+			typeDefs,
+			resolvers: given,
+			...rest
+		}: SubgraphSchemaOptions<unknown> = options;
 		const written = toSubgraphDocument(typeDefs);
 		const link = readFederationLink(written);
 		assertDirectivesAvailable(written, link);
