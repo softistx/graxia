@@ -15,8 +15,9 @@
  * `bunx changeset git-tag && git push --follow-tags`.
  *
  * `--dry-run` packs and asserts, and publishes nothing; it refuses the same way.
- * Credentials: `NODE_AUTH_TOKEN` (set by `publish.yml`); provenance is on when
- * the workflow has `id-token: write` (`GITHUB_ACTIONS`).
+ * Credentials: `NODE_AUTH_TOKEN` (set by `publish.yml`); provenance is on in
+ * GitHub Actions (`id-token: write`) unless `NPM_PROVENANCE=false`, which
+ * `publish.yml` sets for a private repository (npm refuses provenance there).
  */
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -165,7 +166,10 @@ async function main(): Promise<void> {
 				);
 				continue;
 			}
-			const provenance = process.env.GITHUB_ACTIONS ? ['--provenance'] : [];
+			const provenance =
+				process.env.GITHUB_ACTIONS && process.env.NPM_PROVENANCE !== 'false'
+					? ['--provenance']
+					: [];
 			const result =
 				await $`npm publish ${join(dest, tgz)} --access public ${provenance}`
 					.quiet()
