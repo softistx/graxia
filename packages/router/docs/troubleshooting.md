@@ -13,7 +13,7 @@ when it is called.
 - [The users subgraph answered 307, a redirect, which the router does not follow](#the-users-subgraph-answered-307-a-redirect-which-the-router-does-not-follow-subgraph_bad_response)
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
-- [Was not able to find any options for <field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
+- [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
@@ -29,7 +29,7 @@ when it is called.
 - [The subgraphs option names "billing"](#the-subgraphs-option-names-billing-which-the-supergraph-does-not-have)
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
-- [The plugin "router:mine" cannot be used](#the-plugin-routermine-cannot-be-used-names-that-start-with-router-are-reserved-for-the-plugins-createrouter-adds-itself)
+- [The plugin "router:mine" cannot be used](#the-plugin-routermine-cannot-be-used-names-that-start-with-router-are-reserved-for-the-plugins-createrouter-adds-itself-rename-the-plugin)
 - [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
@@ -149,7 +149,7 @@ With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `exten
 needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
 names of your services stay out of public responses.
 
-### Was not able to find any options for <field>: This shouldn't have happened.
+### Was not able to find any options for \<field>: This shouldn't have happened.
 
 The supergraph gives no subgraph that can resolve the field, so the operation cannot be planned. The
 error carries `extensions.CRITICAL_ERROR: true`, and the router answers `data: null` for the whole
@@ -272,7 +272,7 @@ design.
 The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
 `'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
 
-### The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself
+### The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself. Rename the plugin.
 
 `createRouter` adds plugins of its own after yours, named `router:…` (`router:critical-error` applies
 the [`data: null` rule](./guide/errors.md#errors-that-null-the-whole-response)). A plugin of yours cannot
