@@ -2,6 +2,7 @@ import {
 	BreakingChangeType,
 	DangerousChangeType,
 	findSchemaChanges,
+	GraphQLSchema,
 	type SchemaChange,
 	type Source,
 	specifiedScalarTypes,
@@ -9,37 +10,32 @@ import {
 import { apiSchemaFromSupergraph } from './api-schema';
 import { changeFixFor } from './check-fixes';
 import type {
-	ApiSchemaResult,
 	SupergraphChange,
 	SupergraphChangeSeverity,
 	SupergraphCheckError,
 	SupergraphCheckResult,
-} from './types';
+} from './check-types';
+import type { ApiSchemaResult } from './types';
 
 /** graphql's own classes; a type it adds later, in none of the two, is safe. */
-function severityOf(type: string): SupergraphChangeSeverity {
+export function severityOf(type: string): SupergraphChangeSeverity {
 	if (Object.hasOwn(BreakingChangeType, type)) return 'breaking';
 	if (Object.hasOwn(DangerousChangeType, type)) return 'dangerous';
 	return 'safe';
 }
 
 /**
- * What graphql says of a standard scalar (`Int`, `Float`…) that enters or
- * leaves the schema. graphql keeps one only while a field or an argument uses
- * it, so these two only repeat the change that used it, which is listed too.
+ * `schema` with every standard scalar (`Int`, `Float`…) in its type map.
+ * graphql keeps one only while a field or an argument uses it, and reports it
+ * as a type removed or added when the last use goes or the first one comes:
+ * with all of them on both sides, only the change that used it is listed.
  */
-const STANDARD_SCALAR_NOISE: ReadonlySet<string> = new Set(
-	specifiedScalarTypes.flatMap(({ name }) => [
-		`Standard scalar ${name} was removed because it is not referenced anymore.`,
-		`${name} was added.`,
-	]),
-);
-
-function isNoise({ type, description }: SchemaChange): boolean {
-	return (
-		(type === 'TYPE_REMOVED' || type === 'TYPE_ADDED') &&
-		STANDARD_SCALAR_NOISE.has(description)
-	);
+function withStandardScalars(schema: GraphQLSchema): GraphQLSchema {
+	const config = schema.toConfig();
+	return new GraphQLSchema({
+		...config,
+		types: [...new Set([...config.types, ...specifiedScalarTypes])],
+	});
 }
 
 function toChange({ type, description }: SchemaChange): SupergraphChange {
@@ -97,9 +93,10 @@ export function checkSupergraph(
 			errors: [...errorsOf(previous, 'previous'), ...errorsOf(next, 'next')],
 		};
 	}
-	const changes = findSchemaChanges(previous.schema, next.schema)
-		.filter((change) => !isNoise(change))
-		.map(toChange);
+	const changes = findSchemaChanges(
+		withStandardScalars(previous.schema),
+		withStandardScalars(next.schema),
+	).map(toChange);
 	const of = (severity: SupergraphChangeSeverity) =>
 		changes.filter((change) => change.severity === severity);
 	return {

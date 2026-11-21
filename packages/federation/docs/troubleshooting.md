@@ -629,9 +629,10 @@ with the `code` named in the entry. An error of `checkSupergraph` also says whic
 
 ### Syntax Error: Unexpected <EOF>.
 
-`INVALID_GRAPHQL`. The SDL is empty, or stops in the middle of a definition. For the `previous`
-supergraph it is most often a file that was never written or was truncated: check only when the file
-exists, and write it after the check.
+`INVALID_GRAPHQL`. The SDL is empty. For the `previous` supergraph it is most often a file that was
+created but never written: check only when the file exists, and write it after the check. An SDL that
+stops in the middle of a definition (a truncated file) says `Syntax Error: Expected Name, found <EOF>.`
+instead, and the fix is the same.
 
 ```ts
 const previous = Bun.file('supergraph.graphql');
@@ -665,6 +666,7 @@ the SDL was edited after it was composed, or was not composed. Hide the field to
 
 ```graphql
 type Query {
+	product: Product
 	hidden: Hidden @inaccessible
 }
 
@@ -684,8 +686,9 @@ field visible.
 
 ### Query root type must be provided.
 
-`INVALID_API_SCHEMA`, with no position. The SDL has no `Query` type, or every field of it is hidden: it
-is not a supergraph, or it is one subgraph's SDL. `checkSupergraph` takes supergraphs (or API schemas),
+`INVALID_API_SCHEMA`, with no position. The SDL has no `Query` type, or `Query` itself is hidden: it is
+not a supergraph, or it is one subgraph's SDL. A `Query` whose every field is hidden says
+[`Type Query must define one or more fields.`](#type-product-must-define-one-or-more-fields) instead. `checkSupergraph` takes supergraphs (or API schemas),
 not the SDL of a subgraph: compose first.
 
 ### `checkSupergraph` answers `ok: true` and the change breaks a client

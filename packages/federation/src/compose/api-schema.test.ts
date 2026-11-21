@@ -115,6 +115,56 @@ type Query {
 		expect(printed).toBe('type Query {\n  open: Int\n}');
 	});
 
+	test('leaves out a Mutation and a Subscription that are hidden, with their root operation types', async () => {
+		const sdl = await supergraphOf(
+			'"@key", "@inaccessible"',
+			`type Query { a: Int }
+type Mutation @inaccessible { m: Int }
+type Subscription @inaccessible { s: Int }`,
+		);
+		expect(sdl).toContain('mutation: Mutation');
+		expect(sdl).toContain('subscription: Subscription');
+		const api = apiOf(sdl);
+		expect(api.getMutationType()).toBeUndefined();
+		expect(api.getSubscriptionType()).toBeUndefined();
+		expect(printSchema(api)).toBe('type Query {\n  a: Int\n}');
+	});
+
+	test('reads a @link on an extension of the schema', () => {
+		const printed = printSchema(
+			apiOf(`schema { query: Query }
+extend schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.example.dev/audit/v1.0", as: "trail", import: ["@audited", "Level"])
+directive @link(url: String, as: String, import: [link__Import]) repeatable on SCHEMA
+directive @audited(level: Level) on FIELD_DEFINITION
+directive @trail__trace on FIELD_DEFINITION
+scalar link__Import
+scalar trail__Token
+enum Level { LOW HIGH }
+type Query {
+  open: Int @audited(level: HIGH) @trail__trace
+}`),
+		);
+		expect(printed).toBe('type Query {\n  open: Int\n}');
+	});
+
+	test('leaves out the extensions of a hidden type, and a type an extension hides', () => {
+		const printed = printSchema(
+			apiOf(`directive @inaccessible on OBJECT | FIELD_DEFINITION
+type Query {
+  ok: Boolean
+  hidden: Hidden @inaccessible
+  late: Late @inaccessible
+}
+type Hidden @inaccessible { a: Int }
+extend type Hidden { b: Int }
+type Late { a: Int }
+extend type Late @inaccessible { b: Int }`),
+		);
+		expect(printed).toBe('type Query {\n  ok: Boolean\n}');
+	});
+
 	test('returns a schema that has no machinery as it is', () => {
 		const sdl = `directive @live on QUERY
 

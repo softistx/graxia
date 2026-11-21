@@ -2,19 +2,21 @@
 
 Apollo Federation v2 subgraphs on [graxia](https://www.npmjs.com/package/@softistx/graxia): build a subgraph schema from
 SDL with its federation `@link`, get the directive definitions of the linked version, serve `_service { sdl }`,
-resolve entities for `_entities`, one by one or in one batched call per type, and compose the subgraphs into
-a supergraph with errors that say where and what to fix.
+resolve entities for `_entities`, one by one or in one batched call per type, compose the subgraphs into
+a supergraph with errors that say where and what to fix, and check a supergraph against the one it
+replaces for breaking changes.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
 > [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, refuses the calls its router did not sign, and
-> composes subgraphs into a supergraph.
+> `_entities` with references typed from the keys, refuses the calls its router did not sign, 
+> composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
+> one.
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
-- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `./compose` only:
+- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `composeSupergraph` only:
   `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
@@ -288,7 +290,7 @@ if (check.breaking.length > 0) process.exit(1);
 ```
 
 Each change is `breaking`, `dangerous` or `safe`, with graphql's `type` and `message` and a `fix`. `ok: true`
-says the comparison ran; the new supergraph is safe to serve when `breaking` is empty. A field that gains
+says the comparison ran; the new supergraph can replace the previous one when `breaking` is empty. A field that gains
 `@inaccessible` counts as removed, and a field that moves between subgraphs is no change.
 `apiSchemaFromSupergraph(sdl)` gives the API schema alone. See
 [checking for breaking changes](./docs/guide/composition.md#checking-for-breaking-changes).

@@ -224,15 +224,20 @@ can query. `apiSchemaFromSupergraph` does it, and takes out of the supergraph:
   `@join__field`, `join__Graph`, `link__Import`, `@tag`…, under the names the `@link` gives them (`as:`,
   `import:`). Those of `link`, `join` and `inaccessible` go whatever the SDL links;
 - what `@inaccessible` hides: a type, a field, an argument, an input field, an enum value, and a hidden
-  type among the members of a union or the interfaces of a type.
+  type among the members of a union, the interfaces of a type or the root operation types (a hidden
+  `Mutation` leaves an API schema with no mutation).
+
+A supergraph in the legacy `@core` format (Federation 1) is not reduced: its machinery is named by
+`@core`, not `@link`, and stays in the schema. Compose with this package, or pass API schemas.
 
 So a field that moves from one subgraph to another, a subgraph url that changes or a new `@key` is no
 change, and a field that gains `@inaccessible` is a **removed** field, as a client sees it. A schema
 with no machinery comes back as it is, so the previous side can also be an API schema you kept.
 
-The two API schemas are compared with graphql's `findSchemaChanges`. One kind of entry is left out: a
+The two API schemas are compared with graphql's `findSchemaChanges`. One kind of entry never shows: a
 standard scalar (`Int`, `Float`…) that nothing uses any more, or that is used for the first time. graphql
-lists it as a removed or an added type, and it only repeats the change that used it, which is listed.
+alone lists it as a removed or an added type, which only repeats the change that used it. Both schemas
+are compared with every standard scalar in them, so only that change is listed.
 
 ```ts
 import { apiSchemaFromSupergraph } from '@softistx/graxia-federation/compose';

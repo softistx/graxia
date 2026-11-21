@@ -1,9 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { Source } from 'graphql';
-import { checkSupergraph } from './check';
+import {
+	findBreakingChanges,
+	findDangerousChanges,
+	type GraphQLSchema,
+	Source,
+} from 'graphql';
+import { apiSchemaFromSupergraph } from './api-schema';
+import { checkSupergraph, severityOf } from './check';
+import { changeFixFor } from './check-fixes';
+import type { SupergraphCheckSuccess } from './check-types';
 import { composeSupergraph } from './compose';
 import { subgraph } from './fixtures.test-util';
-import type { SupergraphCheckSuccess, SupergraphSubgraph } from './types';
+import type { SupergraphSubgraph } from './types';
 
 const IMPORTS = '"@key", "@inaccessible", "@shareable"';
 
@@ -256,5 +264,66 @@ describe('an SDL that cannot be read', () => {
 			message:
 				'A supergraph SDL is a string or a graphql Source, not undefined.',
 		});
+	});
+});
+
+describe("graphql's own classes", () => {
+	const api = (sdl: string): GraphQLSchema => {
+		const result = apiSchemaFromSupergraph(sdl);
+		if (!result.ok) throw new Error(result.errors[0]?.message);
+		return result.schema;
+	};
+	const BEFORE = `type Query {
+  product(id: ID, filter: Filter): Product
+  old: Int
+}
+type Product { id: ID! kind: Kind count: Int }
+enum Kind { BOOK }
+input Filter { text: String }`;
+
+	test.each([
+		[
+			'an optional argument and an optional input field added',
+			BEFORE.replace('id: ID,', 'id: ID, locale: String,').replace(
+				'text: String',
+				'text: String, limit: Int',
+			),
+			['OPTIONAL_ARG_ADDED', 'OPTIONAL_INPUT_FIELD_ADDED'],
+		],
+		[
+			'a field removed, a required argument added, an enum value added',
+			BEFORE.replace('  old: Int\n', '')
+				.replace('id: ID,', 'id: ID, tenant: ID!,')
+				.replace('BOOK', 'BOOK GAME'),
+			['FIELD_REMOVED', 'REQUIRED_ARG_ADDED', 'VALUE_ADDED_TO_ENUM'],
+		],
+	])(
+		'%s: breaking and dangerous are those of graphql',
+		(_name, after, types) => {
+			const result = checkSupergraph(BEFORE, after);
+			if (!result.ok) throw new Error('expected a comparison');
+			const own = (changes: typeof result.changes) =>
+				changes.map(({ type, message }) => ({ type, description: message }));
+			const [previous, next] = [api(BEFORE), api(after)];
+			expect(own(result.breaking)).toEqual(findBreakingChanges(previous, next));
+			expect(own(result.dangerous)).toEqual(
+				findDangerousChanges(previous, next),
+			);
+			expect(
+				[...result.breaking, ...result.dangerous]
+					.map(({ type }): string => type)
+					.sort(),
+			).toEqual(types);
+		},
+	);
+
+	test('a change type graphql adds later is safe, with a general fix', () => {
+		expect(severityOf('FIELD_REMOVED')).toBe('breaking');
+		expect(severityOf('OPTIONAL_ARG_ADDED')).toBe('dangerous');
+		expect(severityOf('SOMETHING_NEW')).toBe('safe');
+		expect(severityOf('toString')).toBe('safe');
+		expect(changeFixFor('SOMETHING_NEW')).toStartWith('Check the operations');
+		expect(changeFixFor('toString')).toBe(changeFixFor('SOMETHING_NEW'));
+		expect(changeFixFor('FIELD_ADDED')).toStartWith('Nothing to change');
 	});
 });
