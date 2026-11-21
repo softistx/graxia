@@ -2,7 +2,7 @@
 	"name": "@softistx/graxia-federation",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }",
+	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers",
 	"license": "MIT",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -47,6 +47,7 @@
 		]
 	},
 	"devDependencies": {
+		"@apollo/subgraph": "2.14.1",
 		"@softistx/graxia": "workspace:^",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"

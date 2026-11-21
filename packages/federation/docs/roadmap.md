@@ -8,9 +8,12 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
   (v2.0 to v2.9, imports, `as:` renames), and serves `_service { sdl }`. `federationDirectives` gives the
   directives for a hand-built schema. See [the guide](./guide/subgraph.md). Not published yet.
 
+- **Entities** — `_entities`, with `__resolveReference` per item or one batched `__resolveReferences` per
+  type, the order of the request kept and errors per item. See [the guide](./guide/entities.md). Not published yet.
+
 ## Next
 
-- **Entities** — `_entities`, with `__resolveReference` per item or one batched `__resolveReferences` per type, typed from the keys.
+- **Typed references** — the `reference` of a reference resolver typed from the `@key` of its entity.
 - **Signed subgraph calls** — a plugin that refuses requests the router did not sign.
 - **Composition** — compose and check a supergraph from subgraph SDL, with file and line in the errors.
 - First publish to npm, with `@softistx/graxia-router`.

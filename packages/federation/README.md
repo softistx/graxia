@@ -1,11 +1,12 @@
 # @softistx/graxia-federation
 
 Apollo Federation v2 subgraphs on [graxia](https://www.npmjs.com/package/@softistx/graxia): build a subgraph schema from
-SDL with its federation `@link`, get the directive definitions of the linked version, and serve `_service { sdl }`.
+SDL with its federation `@link`, get the directive definitions of the linked version, serve `_service { sdl }`,
+and resolve entities for `_entities`, one by one or in one batched call per type.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
-> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema and serves `_service`; entities
-> (`_entities`, `__resolveReference`) are next.
+> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema and serves `_service` and
+> `_entities`; references typed from the keys are next.
 
 ## Requirements
 
@@ -15,7 +16,8 @@ SDL with its federation `@link`, get the directive definitions of the linked ver
   `tsconfig.json`; `nodenext` is not supported.
 
 Exports: `createSubgraphSchema`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
-`SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`.
+`SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`,
+`ReferenceResolver`, `ReferencesResolver`.
 
 ## A subgraph schema
 
@@ -48,6 +50,10 @@ const schema = createSubgraphSchema<AppContext>()({
 	typeDefs,
 	resolvers: {
 		Query: { product: (_parent, { id }, ctx) => ctx.products.byId(id) },
+		// a type with a @key is an entity: say how to load it from its key
+		Product: {
+			__resolveReference: ({ id }, ctx) => ctx.products.byId(id),
+		},
 	},
 });
 
@@ -57,6 +63,31 @@ const graxia = createGraxia({ schema, context: () => ({ products }) });
 `{ _service { sdl } }` now answers the document as you wrote it, with its `@link` and every directive
 application, which is what a composer reads. See the [subgraph guide](./docs/guide/subgraph.md) for
 versions, renames, `@composeDirective` and the errors.
+
+## Entities
+
+A type with a `@key` needs a reference resolver: `__resolveReference` for one representation, or
+`__resolveReferences` for all the representations of the type in one call.
+
+```ts
+const schema = createSubgraphSchema<AppContext>()({
+	typeDefs,
+	resolvers: {
+		Product: {
+			__resolveReferences: async (references, ctx) => {
+				const rows = await ctx.products.byIds(references.map((r) => r.id));
+				const byId = new Map(rows.map((row) => [row.id, row]));
+				// one result per reference, in the same order; null when there is none
+				return references.map((r) => byId.get(r.id) ?? null);
+			},
+		},
+	},
+});
+```
+
+`_entities` answers in the order of the request; a `null` or an error stays on its own item. A missing
+reference resolver or a `@key` naming an unknown field is refused when the schema is built. See the
+[entities guide](./docs/guide/entities.md).
 
 ## The directives alone
 

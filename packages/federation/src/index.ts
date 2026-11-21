@@ -6,4 +6,10 @@ export {
 	federationDirectives,
 	LATEST_FEDERATION_VERSION,
 } from './directives';
+export type {
+	ReferenceResolver,
+	ReferencesResolver,
+	SubgraphResolvers,
+	SubgraphTypeResolvers,
+} from './registry';
 export type { SubgraphTypeDefs } from './source';

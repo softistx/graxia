@@ -5,9 +5,18 @@ import {
 	type SchemaWithContext,
 } from '@softistx/graxia';
 import { type DefinitionNode, type DocumentNode, Kind } from 'graphql';
+import { AnyScalar } from './any-scalar';
 import { assertComposeDirectives, assertDirectivesAvailable } from './checks';
 import { federationDefinitions, LINK_DEFINITIONS } from './directives';
+import {
+	assertReferenceResolvers,
+	collectEntities,
+	entityDefinitions,
+} from './entities';
+import { orphanDefinitions } from './extensions';
 import { type FederationLink, readFederationLink } from './link';
+import { liftReferenceResolvers, type SubgraphResolvers } from './registry';
+import { entityResolvers } from './resolve-entities';
 import {
 	printSubgraphSdl,
 	queryTypeName,
@@ -64,17 +73,29 @@ function missingDefinitions(
  * link gives them (imports, `as:` renames, the `federation__` prefix), and
  * serves `_service { sdl }` with the document as written.
  *
+ * A type with a resolvable `@key` is an entity: it joins `union _Entity`,
+ * `_entities(representations:)` is added to the query root, and its
+ * resolvers carry `__resolveReference` (one representation per call) or
+ * `__resolveReferences` (every representation of the type in one call).
+ *
  * @example
  * const schema = createSubgraphSchema<AppContext>()({
  *   typeDefs: new Source(await Bun.file('products.graphql').text(), 'products.graphql'),
- *   resolvers: { Query: { product: (_, { id }, ctx) => ctx.products.byId(id) } },
+ *   resolvers: {
+ *     Query: { product: (_, { id }, ctx) => ctx.products.byId(id) },
+ *     Product: { __resolveReferences: (refs, ctx) => ctx.products.byIds(refs.map((ref) => ref.id)) },
+ *   },
  * });
  * @throws {GraxiaConfigError} on invalid SDL, a missing or wrong federation
- * `@link`, a federation directive the link does not make available, or
- * anything `createSchema` refuses. Messages about the SDL start with
- * `file:line:column`.
+ * `@link`, a federation directive the link does not make available, a `@key`
+ * naming a field its type does not have, an entity without a reference
+ * resolver, or anything `createSchema` refuses. Messages about the SDL start
+ * with `file:line:column`.
  */
-export function createSubgraphSchema<Ctx = unknown, R = Resolvers<Ctx>>() {
+export function createSubgraphSchema<
+	Ctx = unknown,
+	R = SubgraphResolvers<Ctx>,
+>() {
 	return (
 		options: SubgraphSchemaOptions<R> & ContextCheck<Ctx, R>,
 	): SchemaWithContext<Ctx> => {
@@ -84,21 +105,32 @@ export function createSubgraphSchema<Ctx = unknown, R = Resolvers<Ctx>>() {
 		assertDirectivesAvailable(written, link);
 		assertComposeDirectives(written, link);
 		const query = queryTypeName(written);
-		const document: DocumentNode = {
-			kind: Kind.DOCUMENT,
-			definitions: [
-				...written.definitions,
-				...missingDefinitions(written, link),
-				...serviceDefinitions(written, query),
-			],
-		};
-		const maps = (
-			Array.isArray(given) ? given : given ? [given] : []
-		) as readonly Resolvers<unknown>[];
+		const { registry, rest: maps } = liftReferenceResolvers(
+			(Array.isArray(given) ? given : given ? [given] : []) as readonly Record<
+				string,
+				unknown
+			>[],
+		);
+		const entities = collectEntities(written, link);
+		assertReferenceResolvers(entities, registry);
+		const definitions: DefinitionNode[] = [
+			...written.definitions,
+			...missingDefinitions(written, link),
+			...serviceDefinitions(written, query),
+			...entityDefinitions(written, query, entities),
+		];
+		definitions.push(...orphanDefinitions(definitions));
+		const builtIn: Resolvers<unknown>[] = [
+			serviceResolvers(query, printSubgraphSdl(written)),
+		];
+		if (entities.objects.length > 0) {
+			builtIn.push(entityResolvers(query, registry));
+		}
+		if (!maps.some((map) => '_Any' in map)) builtIn.push({ _Any: AnyScalar });
 		return createSchema<unknown>()({
 			...rest,
-			typeDefs: document,
-			resolvers: [serviceResolvers(query, printSubgraphSdl(written)), ...maps],
+			typeDefs: { kind: Kind.DOCUMENT, definitions } satisfies DocumentNode,
+			resolvers: [...builtIn, ...maps],
 		}) as SchemaWithContext<Ctx>;
 	};
 }
