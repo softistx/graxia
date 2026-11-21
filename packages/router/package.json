@@ -50,11 +50,10 @@
 		"@graphql-tools/federation": "4.6.6"
 	},
 	"devDependencies": {
-		"@graphql-codegen/core": "7.0.0",
-		"@graphql-codegen/typescript": "7.0.1",
-		"@graphql-codegen/typescript-resolvers": "7.0.1",
 		"@graphql-hive/federation-gateway-audit": "0.0.3",
 		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-federation": "workspace:^",
+		"@theguild/federation-composition": "0.27.2",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"
 	},
