@@ -271,6 +271,23 @@ describe('names: imports, renames and prefixes', () => {
 		);
 		expect(schema.getDirective('cost')).toBeDefined();
 	});
+
+	test('_service.sdl defines the @cost and @listSize a document applies without importing them', () => {
+		const sdl = sdlOf(
+			build(
+				`${link('v2.0', '"@key"')} type Query { ok: Boolean @cost(weight: 2) }`,
+			),
+		);
+		expect(sdl).toContain('directive @cost(weight: Int!) on');
+		expect(sdl).not.toContain('directive @listSize');
+	});
+
+	test('_service.sdl adds no definition for an imported or a declared @cost', () => {
+		const imported = `${link('v2.9', '"@key", "@cost"')} type Query { ok: Boolean @cost(weight: 2) }`;
+		expect(sdlOf(build(imported))).toBe(print(parse(imported)));
+		const declared = `${link('v2.0', '"@key"')} directive @cost(weight: Int!) on FIELD_DEFINITION type Query { ok: Boolean @cost(weight: 2) }`;
+		expect(sdlOf(build(declared))).toBe(print(parse(declared)));
+	});
 });
 
 describe('errors name the file, the line and the column', () => {

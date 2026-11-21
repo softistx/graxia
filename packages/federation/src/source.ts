@@ -19,25 +19,47 @@ export type SubgraphTypeDefs =
 	| DocumentNode
 	| readonly (string | Source | DocumentNode)[];
 
-/** `file:line:column` of an offset in a source, counting the source's own `locationOffset`. */
-function position(source: Source, offset: number): string {
-	const { line, column } = getLocation(source, offset);
-	const first = source.locationOffset;
-	const shifted = line === 1 ? column + first.column - 1 : column;
-	return `${source.name}:${line + first.line - 1}:${shifted}`;
+/** A position in a source: its name and a 1-based line and column. */
+export interface SourcePlace {
+	readonly file: string;
+	readonly line: number;
+	readonly column: number;
 }
 
-/** `file:line:column` of a node, or `undefined` for a node parsed without locations. */
+/** The place of an offset in a source, counting the source's own `locationOffset`. */
+export function placeIn(source: Source, offset: number): SourcePlace {
+	const { line, column } = getLocation(source, offset);
+	const first = source.locationOffset;
+	return {
+		file: source.name,
+		line: line + first.line - 1,
+		column: line === 1 ? column + first.column - 1 : column,
+	};
+}
+
+/** `file:line:column` of an offset in a source. */
+function position(source: Source, offset: number): string {
+	const { file, line, column } = placeIn(source, offset);
+	return `${file}:${line}:${column}`;
+}
+
+/**
+ * `file:line:column` of a node, or `undefined` for a node parsed without
+ * locations or whose location has lost its source (a document that went
+ * through JSON).
+ */
 export function positionOf(node: {
 	readonly loc?: Location | undefined;
 }): string | undefined {
-	return node.loc ? position(node.loc.source, node.loc.start) : undefined;
+	return node.loc?.source
+		? position(node.loc.source, node.loc.start)
+		: undefined;
 }
 
 /** The file name of the first definition parsed with locations, for an error about the whole document. */
 export function sourceNameOf(document: DocumentNode): string | undefined {
-	return document.definitions.find((definition) => definition.loc)?.loc?.source
-		.name;
+	return document.definitions.find((definition) => definition.loc?.source)?.loc
+		?.source.name;
 }
 
 /** A `GraxiaConfigError` whose message starts with the node's `file:line:column`. */

@@ -1,0 +1,196 @@
+# Composition
+
+A router serves one schema, the supergraph, built from the SDL of every subgraph. Composing it checks
+that the subgraphs fit together: that a field two of them resolve is shareable, that every field can be
+reached through a `@key`, that a type has the same kind everywhere.
+
+`composeSupergraph` does it, and when the subgraphs do not fit, each error names the subgraph, the file
+and line, and what to change.
+
+## Install the composer
+
+Composition runs on [`@theguild/federation-composition`](https://www.npmjs.com/package/@theguild/federation-composition)
+(MIT), an optional peer of this package. A subgraph does not need it; the process that composes does:
+
+```sh
+bun add @theguild/federation-composition
+```
+
+## Compose
+
+```ts
+import {
+	composeSupergraph,
+	formatCompositionErrors,
+} from '@softistx/graxia-federation/compose';
+
+const result = await composeSupergraph([
+	{
+		name: 'products',
+		url: 'http://products.internal/graphql',
+		file: 'products.graphql',
+	},
+	{
+		name: 'reviews',
+		url: 'http://reviews.internal/graphql',
+		file: 'reviews.graphql',
+	},
+]);
+
+if (!result.ok) {
+	console.error(formatCompositionErrors(result.errors));
+	process.exit(1);
+}
+await Bun.write('supergraph.graphql', result.supergraphSdl);
+console.log(`supergraph ${result.id}`);
+```
+
+### Subgraphs
+
+| Field      | What it is                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | The subgraph's name in the supergraph, unique in the list. It is the name `subgraphAuth` and the router know the subgraph by.                  |
+| `url`      | The url the router calls. It is written to the supergraph.                                                                                     |
+| `file`     | The path of the SDL file, relative to the working directory. Errors carry the path as given.                                                   |
+| `typeDefs` | The SDL itself, instead of `file`: a string, a graphql `Source`, a parsed document, or an array of them, as `createSubgraphSchema` takes them. |
+
+Give `file` or `typeDefs`, never both. SDL given as a string has no file: its errors carry a line and a
+column only. Wrap it in a `Source` to name it:
+
+```ts
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
+import { Source } from 'graphql';
+
+// the SDL from wherever you keep it: here, the answer of the subgraph's `_service { sdl }`
+declare const sdl: string;
+
+await composeSupergraph([
+	{
+		name: 'products',
+		url: 'http://products.internal/graphql',
+		typeDefs: new Source(sdl, 'products.graphql'),
+	},
+]);
+```
+
+The SDL is what the subgraph serves from `_service { sdl }`: the document as written, with its federation
+`@link`. To compose running subgraphs, query each one for it (a subgraph behind `subgraphAuth` wants the
+call [signed](./securing-a-subgraph.md)) and pass the answer as `typeDefs`.
+
+### The result
+
+`composeSupergraph` resolves to one of two shapes; test `ok`:
+
+| `ok`    | Fields                | What they are                                                                                               |
+| ------- | --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `true`  | `supergraphSdl`, `id` | The supergraph SDL with its `join__` directives, and its SHA-256 in hexadecimal: the same SDL, the same id. |
+| `false` | `errors`              | At least one `CompositionError`, in the composer's order.                                                   |
+
+A composition that fails does not throw: a watcher or a CI step reads `errors` and decides. A composer
+that throws, or answers with nothing, is one error with the code `COMPOSITION_ERROR` in the same shape.
+What throws, as a `GraxiaConfigError`, is a call that cannot compose at all: an empty list, a repeated
+name, the peer not installed, a file that does not exist. They are checked in that order, so the peer is
+asked for before a file is read.
+
+## Errors
+
+Each `CompositionError` has:
+
+| Field                                | What it is                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `code`                               | The composer's code, the ones Apollo Federation documents: `INVALID_FIELD_SHARING`, `SATISFIABILITY_ERROR`… |
+| `message`                            | The composer's message.                                                                                     |
+| `fix`                                | What to change, in a sentence or two, from a table by code.                                                 |
+| `coordinate`                         | The type or field the message is about, such as `Product.name`. Absent when none was found.                 |
+| `locations`                          | One `{ subgraph, file, line, column }` per subgraph the message names.                                      |
+| `subgraph`, `file`, `line`, `column` | The first location, flattened: enough for an editor link or a one-line report.                              |
+
+`formatCompositionErrors(errors)` prints them as text:
+
+```
+The subgraphs do not compose (1 error).
+
+products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
+  and reviews.graphql:4:3 (subgraph "reviews")
+  Non-shareable field "Product.name" is resolved from multiple subgraphs: it is resolved from subgraphs "products" and "reviews" and defined as non-shareable in all of them
+  Fix: Add @shareable to the field in every subgraph that resolves it, or keep it in one subgraph and mark it @external in the others. To move the field, use @override(from: "<subgraph>") in its new subgraph.
+```
+
+To print them another way (JSON for CI annotations, an overlay), read the fields:
+
+```ts
+if (!result.ok) {
+	for (const { file, line, column, code, message, fix } of result.errors) {
+		// file is absent for SDL given as a string, line and column when the composer names a subgraph only
+		const where = [
+			file && `file=${file}`,
+			line && `line=${line}`,
+			column && `col=${column}`,
+		].filter(Boolean);
+		console.log(`::error ${where.join(',')}::${code}: ${message} ${fix}`);
+	}
+}
+```
+
+`errors` exists only on a result whose `ok` is `false`, so test `ok` first. `subgraph`, `file`, `line` and
+`column` are each optional: an error between subgraphs that quotes no type or field has a `subgraph` and
+no `line`, and an error about the whole supergraph has none of them.
+
+### Where the position comes from
+
+For an error inside one subgraph (invalid GraphQL, a wrong `@key`), the composer gives the position and it
+is exact. For an error between subgraphs, the composer gives a message only: the position is found by
+looking up the first type or field the message quotes (`"Product.name"`) in the SDL of each subgraph it
+names. When a subgraph does not declare the field, its location points at the type. When nothing is found,
+the location still has the `subgraph` and its `file`, without a `line`; some errors (`NO_QUERIES`) concern
+no subgraph and have no location.
+
+A syntax error in a subgraph is reported the same way, as an `INVALID_GRAPHQL` error with its position, and
+the other subgraphs are still parsed, so one run lists every file that does not parse.
+
+### The frequent ones
+
+| Code                              | What happened                                                                          | The fix                                                                                                    |
+| --------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `INVALID_FIELD_SHARING`           | Two subgraphs resolve one field and it is not `@shareable` in both.                    | `@shareable` in every subgraph, or one owner and `@external` in the others, or `@override` to move it.     |
+| `SATISFIABILITY_ERROR`            | A query the supergraph allows cannot be planned: no `@key` leads to the field.         | A `@key` on the type in the subgraph that has the field, or the field `@shareable` where the query starts. |
+| `KEY_INVALID_FIELDS`              | `@key(fields:)` names a field the type does not declare in that subgraph.              | Add the field or correct the selection.                                                                    |
+| `EXTERNAL_UNUSED`                 | A field is `@external` and no `@key`, `@requires` or `@provides` uses it.              | Remove it, or use it.                                                                                      |
+| `EXTERNAL_MISSING_ON_BASE`        | A field is `@external` in every subgraph that lists it: nothing resolves it.           | Declare it without `@external` in its owner.                                                               |
+| `FIELD_TYPE_MISMATCH`             | A field has two different types in two subgraphs.                                      | The same named type everywhere.                                                                            |
+| `UNKNOWN_FEDERATION_LINK_VERSION` | A `@link` asks for a federation version the composer does not know.                    | v2.0 to v2.9.                                                                                              |
+| `INVALID_GRAPHQL`                 | A subgraph is not valid on its own: syntax, an unknown type, a directive not imported. | Correct the SDL at the position.                                                                           |
+
+[Troubleshooting](../troubleshooting.md#composition) has an entry per message. A code outside the table
+of fixes gets a general hint; the codes are [Apollo Federation's](https://www.apollographql.com/docs/graphos/reference/federation/errors).
+
+## Federation versions
+
+The composer accepts a federation `@link` from v2.0 to v2.9, the versions `createSubgraphSchema` builds.
+Subgraphs on different versions compose together.
+
+## `@cost` and `@listSize`
+
+graxia defines `@cost` and `@listSize` for its own cost limit. A subgraph that applies them **without
+importing them** from its federation `@link` keeps them to itself: `_service { sdl }` carries their
+definitions, `composeSupergraph` adds them to SDL read from a file, and the supergraph leaves them out, so
+the router does not see the weights. **Imported** (`import: ["@cost", "@listSize"]`, v2.9), they are the
+federation ones and the composer copies them to the supergraph.
+
+`composeSupergraph` adds the two definitions to **any** SDL that applies `@cost` or `@listSize` without
+importing or declaring them, whatever server wrote it: nothing in SDL tells a graxia subgraph from another.
+A subgraph that means its own directive under one of these names declares it (`directive @cost(…) on …`),
+and its declaration is the one kept.
+
+## Traps
+
+- **The composer is not Apollo's.** It is the Guild's MIT composer, which follows the same specification
+  and the same error codes, but it gives no composition hints and can differ on an edge case. Apollo's
+  composition library has another licence (Elastic License 2.0) and is never a dependency of this package.
+- **A position between subgraphs is a best guess** from the message, as described above. The `subgraph`
+  is reliable; treat the `line` as where to start reading.
+- **`url` is required**, even for a supergraph you only check: it is part of the supergraph SDL, and so of
+  its `id`.
+- **`file` paths are relative to the working directory**, not to the module that calls
+  `composeSupergraph`. Build an absolute path with `new URL('./products.graphql', import.meta.url).pathname`
+  when the two differ.

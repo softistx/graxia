@@ -2,31 +2,39 @@
 
 Apollo Federation v2 subgraphs on [graxia](https://www.npmjs.com/package/@softistx/graxia): build a subgraph schema from
 SDL with its federation `@link`, get the directive definitions of the linked version, serve `_service { sdl }`,
-and resolve entities for `_entities`, one by one or in one batched call per type.
+resolve entities for `_entities`, one by one or in one batched call per type, and compose the subgraphs into
+a supergraph with errors that say where and what to fix.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
 > [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, and refuses the calls its router did not sign.
+> `_entities` with references typed from the keys, refuses the calls its router did not sign, and
+> composes subgraphs into a supergraph.
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
+- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `./compose` only:
+  `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
 
 ## Subpaths
 
-| Subpath                             | What it holds                                                                                |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@softistx/graxia-federation`       | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
-| `@softistx/graxia-federation/token` | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
+| Subpath                               | What it holds                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
+| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer.            |
+| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
 
 Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`, `FEDERATION_VERSIONS`,
 `LATEST_FEDERATION_VERSION`, `FEDERATION_ERROR_CODES` and the types `SubgraphSchemaOptions`, `SubgraphTypeDefs`,
 `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`, `ReferenceResolver`, `ReferencesResolver`,
 `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`, `SubgraphAuthOptions`, `FederationErrorCode`,
 `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
+
+Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors` and the types `SupergraphSubgraph`,
+`SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`, `CompositionErrorLocation`.
 
 Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
 `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
@@ -209,6 +217,53 @@ The token covers the body, not the headers or the URL. Two keys for rotation, th
 life a token may claim, a nonce cache against replay and the WebSocket form are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
+## Compose a supergraph
+
+`composeSupergraph` builds the supergraph a router serves from the SDL of each subgraph, given as a file
+or as text. It runs on the MIT composer `@theguild/federation-composition`, the optional peer of the
+[requirements](#requirements).
+
+```ts
+import {
+	composeSupergraph,
+	formatCompositionErrors,
+} from '@softistx/graxia-federation/compose';
+
+const result = await composeSupergraph([
+	{
+		name: 'products',
+		url: 'http://products.internal/graphql',
+		file: 'products.graphql',
+	},
+	{
+		name: 'reviews',
+		url: 'http://reviews.internal/graphql',
+		file: 'reviews.graphql',
+	},
+]);
+
+if (!result.ok) {
+	console.error(formatCompositionErrors(result.errors));
+	process.exit(1);
+}
+await Bun.write('supergraph.graphql', result.supergraphSdl); // result.id is its SHA-256
+```
+
+A composition that fails does not throw. Each error has the composer's `code` and `message`, the
+`subgraph`, `file`, `line` and `column` it points at, and a `fix`:
+
+```
+The subgraphs do not compose (1 error).
+
+products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
+  and reviews.graphql:4:3 (subgraph "reviews")
+  Non-shareable field "Product.name" is resolved from multiple subgraphs: it is resolved from subgraphs "products" and "reviews" and defined as non-shareable in all of them
+  Fix: Add @shareable to the field in every subgraph that resolves it, or keep it in one subgraph and mark it @external in the others. To move the field, use @override(from: "<subgraph>") in its new subgraph.
+```
+
+The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
+the error fields, how positions are found and the frequent codes.
+
 ## The directives alone
 
 For a `GraphQLSchema` you build yourself, `federationDirectives(version)` returns the directives of a
@@ -236,23 +291,23 @@ The subgraph is checked against [Apollo's subgraph compatibility suite](https://
 repository ([`packages/federation/src/compat`](https://github.com/softistx/graxia/tree/develop/packages/federation/src/compat),
 not shipped in the installed package), and each of its cases is a spec that runs on every change.
 
-| Suite case              | Required | Status        | What is checked                                                                          |
-| ----------------------- | -------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `_service`              | yes      | supported     | `_service { sdl }` holds the schema as written.                                          |
-| `@link`                 | yes      | supported     | One federation `@link`, importing federation names only.                                 |
-| `@key` (single)         | yes      | supported     | `_entities` resolves `User` by `email`.                                                  |
-| `@key` (multi)          | no       | supported     | `_entities` resolves `DeprecatedProduct` by `sku package`.                               |
-| `@key` (composite)      | no       | supported     | `_entities` resolves `ProductResearch` by `study { caseNumber }`.                        |
-| repeatable `@key`       | no       | supported     | `_entities` resolves `Product` by each of its three keys, in the order asked.            |
-| `@requires`             | no       | supported     | The field is computed from the `@external` fields the representation carries.            |
-| `@provides`             | no       | supported     | The subgraph answers the provided field itself.                                          |
-| `@shareable`            | no       | supported     | In the SDL; the shared type's fields resolve.                                            |
-| `@tag`                  | no       | supported     | In the SDL.                                                                              |
-| `@override`             | no       | supported     | In the SDL; the field taken over is answered, by a query and by `_entities`.             |
-| `@inaccessible`         | no       | supported     | In the SDL; the subgraph still serves the field.                                         |
-| `@composeDirective`     | no       | supported     | The custom `@link`, its `@composeDirective` and the directive definition are in the SDL. |
-| `@interfaceObject`      | no       | supported     | `_entities` resolves the `@interfaceObject` entity and its added fields.                 |
-| federated tracing, ftv1 | no       | not supported | The `apollo-federation-include-trace` header is ignored: no `extensions.ftv1`.           |
+| Suite case              | Required | Status        | What is checked                                                                                                                              |
+| ----------------------- | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_service`              | yes      | supported     | `_service { sdl }` holds the schema as written, plus the definitions of `@cost` and `@listSize` when it applies them without importing them. |
+| `@link`                 | yes      | supported     | One federation `@link`, importing federation names only.                                                                                     |
+| `@key` (single)         | yes      | supported     | `_entities` resolves `User` by `email`.                                                                                                      |
+| `@key` (multi)          | no       | supported     | `_entities` resolves `DeprecatedProduct` by `sku package`.                                                                                   |
+| `@key` (composite)      | no       | supported     | `_entities` resolves `ProductResearch` by `study { caseNumber }`.                                                                            |
+| repeatable `@key`       | no       | supported     | `_entities` resolves `Product` by each of its three keys, in the order asked.                                                                |
+| `@requires`             | no       | supported     | The field is computed from the `@external` fields the representation carries.                                                                |
+| `@provides`             | no       | supported     | The subgraph answers the provided field itself.                                                                                              |
+| `@shareable`            | no       | supported     | In the SDL; the shared type's fields resolve.                                                                                                |
+| `@tag`                  | no       | supported     | In the SDL.                                                                                                                                  |
+| `@override`             | no       | supported     | In the SDL; the field taken over is answered, by a query and by `_entities`.                                                                 |
+| `@inaccessible`         | no       | supported     | In the SDL; the subgraph still serves the field.                                                                                             |
+| `@composeDirective`     | no       | supported     | The custom `@link`, its `@composeDirective` and the directive definition are in the SDL.                                                     |
+| `@interfaceObject`      | no       | supported     | `_entities` resolves the `@interfaceObject` entity and its added fields.                                                                     |
+| federated tracing, ftv1 | no       | not supported | The `apollo-federation-include-trace` header is ignored: no `extensions.ftv1`.                                                               |
 
 The cases the suite sends through Apollo Router (`@requires`, `@override`, `@interfaceObject`) are checked
 with the request a router sends the subgraph for them. The three required cases also run on every

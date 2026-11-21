@@ -24,9 +24,13 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
   subgraph, on each change, except federated tracing (`ftv1`), which is not supported. See the
   [compatibility table](../README.md#compatibility). Not published yet.
 
+- **Composition** — `composeSupergraph` (`./compose`) builds the supergraph from the SDL of the subgraphs,
+  given as text or as files. When they do not fit, each error names the subgraph, the file, the line and
+  the fix. See [the guide](./guide/composition.md). Not published yet.
+
 ## Next
 
-- **Composition** — compose and check a supergraph from subgraph SDL, with file and line in the errors.
+- **Breaking-change check** — compare a new supergraph with the previous one before it is served.
 - First publish to npm, with `@softistx/graxia-router`.
 
 ## Later
