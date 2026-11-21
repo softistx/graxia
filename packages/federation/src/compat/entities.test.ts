@@ -1,7 +1,10 @@
 // The query cases of Apollo's subgraph compatibility suite (UPSTREAM_SUITE in
-// ./subgraph), ported to bun:test. A case the suite sends to the subgraph is
-// sent as it is. A case the suite sends through Apollo Router is sent here as
-// the subgraph fetch the router plans for it: the `_entities` query with the
+// ./upstream), ported to bun:test. A case the suite sends to the subgraph is
+// sent as it is. A case the suite sends through Apollo Router cannot be: its
+// root field belongs to another subgraph (`inventory`), or its answer needs
+// the fields of one (`@requires`). Each is sent here as the fetch a router
+// plans for this subgraph: the root query when products owns the root field
+// (`@shareable`, `@override`), otherwise the `_entities` query with the
 // representations the other subgraphs would have filled.
 import { describe, expect, test } from 'bun:test';
 import { entitiesQuery, productsClient } from './client';
@@ -84,19 +87,22 @@ describe('@key, resolved by _entities', () => {
 
 describe('fields the subgraph answers itself', () => {
 	test('@provides: the locally computed field, not the owner subgraph value', async () => {
-		const answer = await request({
+		const answer = await request<{
+			product: { createdBy: { email: string; totalProductsCreated: number } };
+		}>({
 			query: `query ($id: ID!) {
 				product(id: $id) { createdBy { email totalProductsCreated } }
 			}`,
 			variables: { id: 'apollo-federation' },
 		});
 		expect(answer).not.toHaveProperty('errors');
-		expect(answer.data.product.createdBy).toEqual({
+		const createdBy = answer.data?.product.createdBy;
+		expect(createdBy).toEqual({
 			email: 'support@apollographql.com',
 			totalProductsCreated: expect.any(Number),
 		});
 		// 4 is what the users subgraph of the suite answers
-		expect(answer.data.product.createdBy.totalProductsCreated).not.toBe(4);
+		expect(createdBy?.totalProductsCreated).not.toBe(4);
 	});
 
 	test('@inaccessible: the field is still served by the subgraph', async () => {
@@ -153,7 +159,20 @@ describe('the subgraph fetch a router plans', () => {
 		});
 	});
 
-	test('@override: User.name, taken over from the users subgraph', async () => {
+	test("@override: the overridden user name, by the suite's own query", async () => {
+		const answer = await request({
+			query: `query GetProduct($id: ID!) {
+				product(id: $id) { createdBy { name } }
+			}`,
+			variables: { id: 'apollo-federation' },
+		});
+		expect(answer).not.toHaveProperty('errors');
+		expect(answer.data).toEqual({
+			product: { createdBy: { name: 'Jane Smith' } },
+		});
+	});
+
+	test('@override: User.name by _entities, as a router asks it for a user of another subgraph', async () => {
 		const answer = await entities('...on User { name }', [
 			{ __typename: 'User', email: 'support@apollographql.com' },
 		]);

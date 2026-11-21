@@ -8,11 +8,8 @@ import { stripIgnoredCharacters } from 'graphql';
 import { createSubgraphSchema } from '../create-subgraph-schema';
 import { FEDERATION_VERSIONS, type FederationVersion } from '../directives';
 import { entitiesQuery, productsClient, serviceSdl } from './client';
-import {
-	createProductsSubgraph,
-	productsSdlFor,
-	UPSTREAM_VERSION,
-} from './subgraph';
+import { createProductsSubgraph, productsSdlFor } from './subgraph';
+import { UPSTREAM_VERSION } from './upstream';
 
 const minor = (version: FederationVersion) => Number(version.slice(3));
 
@@ -93,8 +90,13 @@ describe.each(FEDERATION_VERSIONS)('federation %s', (version) => {
 	);
 });
 
+/** The newest version older than the one the suite links. */
+const below = FEDERATION_VERSIONS.filter(
+	(version) => minor(version) < minor(UPSTREAM_VERSION),
+).at(-1) as FederationVersion;
+
 test(`the suite's schema is refused below ${UPSTREAM_VERSION}, where @interfaceObject does not exist`, () => {
-	expect(() => createProductsSubgraph(productsSdlFor('v2.2'))).toThrow(
+	expect(() => createProductsSubgraph(productsSdlFor(below))).toThrow(
 		'@interfaceObject',
 	);
 });

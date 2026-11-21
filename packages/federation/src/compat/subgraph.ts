@@ -10,21 +10,11 @@ import {
 	type UserRow,
 	user,
 } from './data';
-
-/**
- * The official suite this folder mirrors. Its `products.graphql` is copied
- * here (formatted, otherwise as published) and its cases are the specs beside
- * this file. On a new version of the suite: copy the schema again, port what
- * changed in its `src/tests`, and change this constant.
- */
-export const UPSTREAM_SUITE = '@apollo/federation-subgraph-compatibility@3.0.1';
-
-/** The federation version the suite's schema links. */
-export const UPSTREAM_VERSION: FederationVersion = 'v2.3';
+import { UPSTREAM_VERSION } from './upstream';
 
 const file = new URL('./products.graphql', import.meta.url);
 
-/** The suite's `products` schema, as written. */
+/** The suite's `products` schema (formatted, otherwise as published; see ./NOTICE). */
 export const PRODUCTS_SDL = await Bun.file(file).text();
 
 /** The suite's schema linking another federation version. */

@@ -1,5 +1,5 @@
 // The SDL cases of Apollo's subgraph compatibility suite (UPSTREAM_SUITE in
-// ./subgraph), ported to bun:test: every assertion the suite makes on
+// ./upstream), ported to bun:test: every assertion the suite makes on
 // `_service { sdl }`, with the suite's own regular expressions.
 import { describe, expect, test } from 'bun:test';
 import {

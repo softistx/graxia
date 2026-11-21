@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
 	fedtestArgs,
 	MIN_NODE_MAJOR,
+	pm2KillArgs,
 	portOf,
 	preflight,
+	suiteEnv,
 } from './conformance-subgraph';
 
 describe('conformance:subgraph preflight', () => {
@@ -33,9 +35,9 @@ describe('conformance:subgraph preflight', () => {
 
 describe('conformance:subgraph run', () => {
 	test('fedtest is pinned, runs on PM2 and fails on a required case', () => {
-		const args = fedtestArgs('http://localhost:4001/graphql', ['--debug']);
+		const args = fedtestArgs('http://127.0.0.1:4001/graphql', ['--debug']);
 		expect(args.join(' ')).toMatch(
-			/^--yes --package @apollo\/federation-subgraph-compatibility@\d+\.\d+\.\d+ fedtest pm2 --endpoint http:\/\/localhost:4001\/graphql --failOnRequired --debug$/,
+			/^--yes --package @apollo\/federation-subgraph-compatibility@\d+\.\d+\.\d+ fedtest pm2 --endpoint http:\/\/127\.0\.0\.1:4001\/graphql --failOnRequired --debug$/,
 		);
 	});
 
@@ -43,5 +45,24 @@ describe('conformance:subgraph run', () => {
 		expect(portOf({})).toBe(4001);
 		expect(portOf({ PORT: '4101' })).toBe(4101);
 		expect(() => portOf({ PORT: 'http' })).toThrow('PORT must be a port');
+	});
+
+	test("a port of the suite's own supergraph is refused", () => {
+		for (const port of ['4000', '4002', '4003', '8088']) {
+			expect(() => portOf({ PORT: port })).toThrow(
+				`PORT ${port} is taken by the suite's own supergraph`,
+			);
+		}
+	});
+
+	test('PM2 lives in the run directory, never in the home of the user', () => {
+		const env = suiteEnv(
+			{ PM2_HOME: '/home/me/.pm2', PATH: '/bin' },
+			'/tmp/run',
+		);
+		expect(env).toEqual({ PM2_HOME: '/tmp/run/pm2', PATH: '/bin' });
+		expect(pm2KillArgs().join(' ')).toMatch(
+			/^--yes --package @apollo\/federation-subgraph-compatibility@\d+\.\d+\.\d+ pm2 kill$/,
+		);
 	});
 });

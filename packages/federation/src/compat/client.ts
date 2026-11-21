@@ -6,8 +6,8 @@ export type GraphQLRequest = {
 	operationName?: string;
 };
 
-export type GraphQLAnswer = {
-	data?: any;
+export type GraphQLAnswer<Data = Record<string, unknown>> = {
+	data?: Data | null;
 	errors?: readonly { message: string; path?: readonly unknown[] }[];
 	extensions?: Record<string, unknown>;
 };
@@ -28,10 +28,10 @@ export function entitiesQuery(selection: string): string {
  * answer whose content type is `application/json`.
  */
 export function productsClient(subgraph: Subgraph = createProductsSubgraph()) {
-	return async (
+	return async <Data = Record<string, unknown>>(
 		request: GraphQLRequest,
 		headers: Record<string, string> = {},
-	): Promise<GraphQLAnswer> => {
+	): Promise<GraphQLAnswer<Data>> => {
 		const response = await subgraph.fetch(
 			new Request('http://localhost:4001/graphql', {
 				method: 'POST',
@@ -49,12 +49,15 @@ export function productsClient(subgraph: Subgraph = createProductsSubgraph()) {
 				`The products subgraph answered ${response.status} (${type}): ${await response.text()}`,
 			);
 		}
-		return (await response.json()) as GraphQLAnswer;
+		return (await response.json()) as GraphQLAnswer<Data>;
 	};
 }
 
 /** `_service { sdl }` as the subgraph serves it. */
 export async function serviceSdl(request = productsClient()): Promise<string> {
-	const answer = await request({ query: 'query { _service { sdl } }' });
+	const answer = await request<{ _service: { sdl: string } }>({
+		query: 'query { _service { sdl } }',
+	});
+	if (!answer.data) throw new Error('_service { sdl } answered no data');
 	return answer.data._service.sdl;
 }

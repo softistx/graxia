@@ -22,7 +22,7 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
 
 - **Checked against Apollo's subgraph compatibility suite** — every case of the suite passes on a fixture
   subgraph, on each change, except federated tracing (`ftv1`), which is not supported. See the
-  [compatibility table](../README.md#compatibility).
+  [compatibility table](../README.md#compatibility). Not published yet.
 
 ## Next
 
@@ -32,6 +32,7 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
 ## Later
 
 - Federation versions past v2.9, as the composer supports them.
+- Federated tracing (`ftv1`): the subgraph's timings sent to the router that asks for them.
 
 ## Not planned
 
