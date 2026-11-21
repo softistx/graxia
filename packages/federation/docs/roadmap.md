@@ -28,9 +28,13 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
   given as text or as files. When they do not fit, each error names the subgraph, the file, the line and
   the fix. See [the guide](./guide/composition.md). Not published yet.
 
+- **Breaking-change check** — `checkSupergraph` (`./compose`) compares a new supergraph with the one it
+  replaces, as a client sees them, and classes each change breaking, dangerous or safe, with a fix. A field
+  hidden with `@inaccessible` counts as removed. See
+  [the guide](./guide/composition.md#checking-for-breaking-changes). Not published yet.
+
 ## Next
 
-- **Breaking-change check** — compare a new supergraph with the previous one before it is served.
 - First publish to npm, with `@softistx/graxia-router`.
 
 ## Later

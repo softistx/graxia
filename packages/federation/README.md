@@ -21,11 +21,11 @@ a supergraph with errors that say where and what to fix.
 
 ## Subpaths
 
-| Subpath                               | What it holds                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
-| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer.            |
-| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
+| Subpath                               | What it holds                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                                                             |
+| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer, and `checkSupergraph` against the previous supergraph. |
+| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest.                                             |
 
 Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`, `FEDERATION_VERSIONS`,
 `LATEST_FEDERATION_VERSION`, `FEDERATION_ERROR_CODES` and the types `SubgraphSchemaOptions`, `SubgraphTypeDefs`,
@@ -33,8 +33,10 @@ Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgr
 `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`, `SubgraphAuthOptions`, `FederationErrorCode`,
 `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 
-Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors` and the types `SupergraphSubgraph`,
-`SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`, `CompositionErrorLocation`.
+Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors`, `checkSupergraph`, `apiSchemaFromSupergraph`
+and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`,
+`CompositionErrorLocation`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphCheckFailure`,
+`SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
 Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
 `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
@@ -263,6 +265,33 @@ products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
 
 The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
 the error fields, how positions are found and the frequent codes.
+
+### Check for breaking changes
+
+`checkSupergraph` compares a new supergraph with the one it replaces, as a client of the router sees them:
+both are reduced to their API schema (the `join__` and `@link` machinery taken out, what `@inaccessible`
+hides removed), then compared with graphql's `findSchemaChanges`.
+
+```ts
+import { checkSupergraph } from '@softistx/graxia-federation/compose';
+
+// the supergraph being served, and the one just composed (`result.supergraphSdl`)
+declare const previousSdl: string;
+declare const nextSdl: string;
+
+const check = checkSupergraph(previousSdl, nextSdl);
+if (!check.ok) throw new Error(check.errors[0]?.message); // an SDL that cannot be read
+for (const { type, message, fix } of check.breaking) {
+	console.error(`${type}: ${message}\n  Fix: ${fix}`);
+}
+if (check.breaking.length > 0) process.exit(1);
+```
+
+Each change is `breaking`, `dangerous` or `safe`, with graphql's `type` and `message` and a `fix`. `ok: true`
+says the comparison ran; the new supergraph is safe to serve when `breaking` is empty. A field that gains
+`@inaccessible` counts as removed, and a field that moves between subgraphs is no change.
+`apiSchemaFromSupergraph(sdl)` gives the API schema alone. See
+[checking for breaking changes](./docs/guide/composition.md#checking-for-breaking-changes).
 
 ## The directives alone
 
