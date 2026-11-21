@@ -66,6 +66,7 @@ answers a 500.
 
 The after-hooks of `onExecute` and `onSubscribe` compose: `result` is read when the hook reads it, so
 an after-hook sees the result an after-hook that ran before it (a later plugin's) set with `setResult`.
+`result` is read-only: replace it with `setResult`.
 
 ```ts
 const timing = definePlugin({
@@ -250,7 +251,7 @@ the sequence stops there (later plugins do not run `setup`), `graxia.ready` reje
 with `phase: "setup"`. Requests then answer a 500 until the process is fixed and restarted.
 
 `setup` receives `{ plugins, transports, schema }`: `schema` is the instance's `GraphQLSchema` (so a plugin can
-read it once, at boot, as `@softistx/graxia-envelop` does for Envelop's `onSchemaChange`), `plugins` lists the plugin names in execution order, and
+read it once, at boot, as `@softistx/graxia-envelop` does for Envelop's `onSchemaChange`), `plugins` lists the names of the `plugins` option in execution order (not a package's [internal plugins](#internal-plugins-of-a-package-built-on-graxia)), and
 `transports` (`{ sse: boolean, ws: boolean }`, read-only) tells which subscription transports the
 instance has on, from its resolved `subscriptions.sse` and `subscriptions.ws` options. A plugin
 that serves a client (a GraphiQL page, say) uses it to pick the transport without a setting.
@@ -310,6 +311,13 @@ export function createMyServer(
   one. The name still shows in the `GraxiaPluginError` of a failing `setup`, so prefix it with the
   package's (`my-server:…`).
 - **No context check.** The required context of an internal plugin is not checked at compile time.
+- **Not for a plugin that others look for.** A plugin that detects a peer by its name in
+  `setup({ plugins })` (a check that only one explorer page is installed, say) does not see an internal
+  plugin: do not pass as internal a plugin that such a check must find.
+- **Always after the host's.** `enforce: 'pre'` only sorts an internal plugin among the internal ones;
+  running before the host's plugins would need a new option.
+- **One list per plugin.** The same plugin object given in both lists, or twice in `internalPlugins`,
+  runs its hooks, its `setup` and its `onDispose` twice.
 
 An application passes its plugins as `plugins`; `internalPlugins` is for the package between it and
 graxia.

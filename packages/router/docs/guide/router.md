@@ -111,7 +111,7 @@ introspection shows when it is on.
 
 ## Edge options
 
-`RouterOptions` is every option of `createGraxia` except `schema`, plus the router's own (see
+`RouterOptions` is every option of `createGraxia` except `schema` and `internalPlugins`, plus the router's own (see
 [Options](#options)). The core options are passed to core unchanged, and each check runs once, at the
 router, on the client's operation, before any subgraph is called:
 

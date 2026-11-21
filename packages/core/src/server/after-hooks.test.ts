@@ -1,16 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExecutionResult } from 'graphql';
 import { definePlugin } from '../plugins/define';
+import type { OnExecuteDone } from '../plugins/types';
 import { createGraxia } from './create-graxia';
 import { schema } from './fixtures.test-util';
 
-/** A plugin whose `onExecute` after-hook adds `key` to the result's extensions, over the ones it reads. */
-function stamping(name: string, key: string, seen: unknown[] = []) {
+/** A plugin whose after-hook of `stage` adds `key` to the result's extensions, over the ones it reads. */
+function stamping(
+	name: string,
+	key: string,
+	seen: unknown[] = [],
+	stage: 'onExecute' | 'onSubscribe' = 'onExecute',
+) {
 	return definePlugin({
 		name,
-		onExecute:
+		[stage]:
 			() =>
-			({ result, setResult }) => {
+			({ result, setResult }: OnExecuteDone) => {
 				const single = result as ExecutionResult;
 				seen.push(single.extensions);
 				setResult({
@@ -54,5 +60,37 @@ describe('onExecute after-hooks compose', () => {
 		});
 		await graxia.execute({ document: '{ hello }' });
 		expect(late).toEqual({ data: { hello: 'replaced' } });
+	});
+
+	test('onSubscribe after-hooks compose the same way', async () => {
+		const seen: unknown[] = [];
+		const answering = definePlugin({
+			name: 'answering',
+			enforce: 'pre',
+			onSubscribe: ({ setResult }) => setResult({ data: { tick: 7 } }),
+		});
+		const graxia = createGraxia({
+			schema,
+			plugins: [
+				answering,
+				stamping('outer', 'outer', seen, 'onSubscribe'),
+				stamping('inner', 'inner', [], 'onSubscribe'),
+			],
+			onUnexpected: false,
+		});
+		const response = await graxia.fetch(
+			new Request('http://x/graphql', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					accept: 'text/event-stream',
+				},
+				body: JSON.stringify({ query: 'subscription { tick }' }),
+			}),
+		);
+		expect(await response.text()).toContain(
+			'data: {"data":{"tick":7},"extensions":{"inner":true,"outer":true}}',
+		);
+		expect(seen).toEqual([{ inner: true }]);
 	});
 });

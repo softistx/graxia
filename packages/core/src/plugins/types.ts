@@ -176,7 +176,8 @@ export interface OnExecutePayload<Ctx = Empty> extends BasePayload {
 }
 /** After-hook of `onExecute` / `onSubscribe`. */
 export interface OnExecuteDone {
-	result: ExecutionOutput | undefined;
+	/** The result as it stands when read: what was executed, or what an earlier after-hook set. Read-only: replace it with `setResult`. */
+	readonly result: ExecutionOutput | undefined;
 	setResult(result: ExecutionOutput): void;
 }
 /** Payload of `onSubscribe`; same shape as `onExecute`. */
