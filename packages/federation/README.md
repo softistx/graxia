@@ -17,8 +17,7 @@ and resolve entities for `_entities`, one by one or in one batched call per type
 
 Exports: `createSubgraphSchema`, `entity`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
 `SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`,
-`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `ReferencesContext`, `ReferenceContextCheck`,
-`EntityResolvers`, `EntityKey`, `EntityReference`.
+`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`.
 
 ## A subgraph schema
 
@@ -30,8 +29,14 @@ import { createGraxia } from '@softistx/graxia';
 import { createSubgraphSchema } from '@softistx/graxia-federation';
 import { Source } from 'graphql';
 
+type ProductRow = { id: string; sku: string; name: string };
+
 type AppContext = {
-	products: { byId(id: string): { id: string; name: string } | undefined };
+	products: {
+		byId(id: string): ProductRow | undefined;
+		bySku(sku: string): ProductRow | undefined;
+		byIds(ids: readonly string[]): Promise<ProductRow[]>;
+	};
 };
 
 const typeDefs = new Source(
@@ -122,8 +127,6 @@ Without codegen, `entity` types one entity from a row type and the names of its 
 
 ```ts
 import { createSubgraphSchema, entity } from '@softistx/graxia-federation';
-
-type ProductRow = { id: string; sku: string; name: string };
 
 const schema = createSubgraphSchema<AppContext>()({
 	typeDefs,

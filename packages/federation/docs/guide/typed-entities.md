@@ -130,7 +130,12 @@ The context is checked in two places, and both refuse the `resolvers` option wit
 - `createSchema`'s check reads the field resolvers of the map;
 - `createSubgraphSchema` adds its own for `__resolveReference` and `__resolveReferences`, which that
   check skips. So a map with reference resolvers only, or a `SubgraphResolvers<Other, Resolvers>`
-  wrapped for another context, is refused as well.
+  wrapped for another context and given as the second generic, is refused as well.
+
+A `SubgraphResolvers<Other, Resolvers>` value given to `createSubgraphSchema<AppContext, Resolvers>()`
+is refused too, but with a plain assignability error (`Types of parameters 'ctx' and 'ctx' are
+incompatible … Property '…' is missing in type 'AppContext'`), not with the `createSchema<Ctx>` property:
+the call wraps `Resolvers` for `AppContext`, and the value does not fit that type.
 
 A map typed for a supertype of `Ctx`, or with `any`, is accepted. Nothing is checked when
 `createSubgraphSchema` is given no context (`createSubgraphSchema()`).
@@ -217,9 +222,6 @@ sit in one `resolvers` map.
 | `EntityKey<Row>`                 | a field of `Row`, or a tuple of fields                                                           |
 | `EntityReference<Row, Key>`      | `{ __typename: string }` and the key fields of `Row`                                             |
 | `ReferenceResult<Result>`        | one item of a batch: `Result`, an `Error`, or a promise of either                                |
-
-`ReferencesContext<R>` is the context the reference resolvers of a map expect, and
-`ReferenceContextCheck<Ctx, R>` the check `createSubgraphSchema` makes with it.
 
 `SubgraphResolvers<Ctx, R>` works on any typed map, not only codegen's: for each type of `R` with a
 `__resolveReference(reference, ctx, info)`, the batched resolver takes `readonly` references of the same

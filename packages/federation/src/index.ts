@@ -6,16 +6,16 @@ export {
 	federationDirectives,
 	LATEST_FEDERATION_VERSION,
 } from './directives';
-export { entity } from './entity';
+export {
+	type EntityKey,
+	type EntityReference,
+	type EntityResolvers,
+	entity,
+} from './entity';
 export type { SubgraphTypeDefs } from './source';
 export type {
-	EntityKey,
-	EntityReference,
-	EntityResolvers,
-	ReferenceContextCheck,
 	ReferenceResolver,
 	ReferenceResult,
-	ReferencesContext,
 	ReferencesResolver,
 	SubgraphResolvers,
 	SubgraphTypeResolvers,

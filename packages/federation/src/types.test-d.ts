@@ -1,4 +1,4 @@
-import type { SchemaWithContext } from '@softistx/graxia';
+import type { createSchema, SchemaWithContext } from '@softistx/graxia';
 import { type GraphQLResolveInfo, Source } from 'graphql';
 import {
 	createSubgraphSchema,
@@ -12,6 +12,7 @@ import {
 	type SubgraphSchemaOptions,
 	type SubgraphTypeResolvers,
 } from './index';
+import type { ReferenceContextCheck } from './types';
 
 type Equal<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
@@ -281,3 +282,36 @@ entity<Ctx>()<ProductRow, 'id'>({
 });
 // @ts-expect-error a key has at least one field
 entity<Ctx>()<ProductRow, []>({ __resolveReference: () => null });
+
+// The refusal of ReferenceContextCheck carries the property name core's
+// ContextCheck gives a mismatched field map: the wording is a copy, pinned here.
+{
+	type FieldMap = {
+		Query: {
+			me: (parent: unknown, args: unknown, ctx: { db: string }) => string;
+		};
+	};
+	type ReferenceMap = {
+		Product: {
+			__resolveReference: (
+				reference: { id: string },
+				ctx: { db: string },
+			) => null;
+		};
+	};
+	type CoreResolvers = Parameters<
+		ReturnType<typeof createSchema<Ctx, FieldMap>>
+	>[0]['resolvers'];
+	type CoreKey = Exclude<keyof CoreResolvers, keyof FieldMap>;
+	type FederationKey = keyof ReferenceContextCheck<
+		Ctx,
+		ReferenceMap
+	>['resolvers'];
+	assertType<
+		Equal<
+			CoreKey,
+			'createSchema<Ctx>: these resolvers expect another context (see expected)'
+		>
+	>();
+	assertType<Equal<FederationKey, CoreKey>>();
+}
