@@ -34,6 +34,16 @@ a deliberate change, named in its PR. Up to 0.14 the packages were published as 
   to compare against another base, e.g. `CHANGESET_BASE=origin/feat/m1-http-core bun run changeset:status`
   from a slice branch of an integration branch.
 
+- `bun run conformance:subgraph` runs Apollo's official subgraph compatibility suite
+  (`fedtest pm2 --failOnRequired`, pinned by `UPSTREAM_SUITE` in `packages/federation/src/compat/subgraph.ts`)
+  against the `products` fixture subgraph of `packages/federation/src/compat`. It is not in the PR bar and has
+  no workflow: it runs in the daily full pass, after `bun run build`. It needs Node 24 or later and
+  `APOLLO_ELV2_LICENSE=accept` (Rover downloads Apollo Router and composition, Elastic License 2.0), fetches
+  the suite with `npx` (no dependency here, no Docker) and uses ports 4000 to 4003 and 8088; `--serve` only
+  serves the fixture. The bar runs the port instead: `packages/federation/src/compat/*.test.ts`. On a new
+  version of the suite, copy its `products.graphql`, port what changed in its `src/tests`, and move
+  `UPSTREAM_SUITE` and the README's compatibility table.
+
 ## Generated files
 
 Three files are generated and never edited by hand; a spec fails when one is stale.

@@ -13,6 +13,7 @@
 		"test",
 		"**/*.spec.ts",
 		"src/codegen-fixture",
+		"src/compat",
 		"**/*.test.ts",
 		"**/*.test-util.ts",
 		"**/*.test-d.ts"

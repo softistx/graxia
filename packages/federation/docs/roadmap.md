@@ -20,6 +20,10 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
   skew, an optional nonce cache against replay, and a WebSocket form. `./token` signs and verifies for any
   other caller. See [the guide](./guide/securing-a-subgraph.md). Not published yet.
 
+- **Checked against Apollo's subgraph compatibility suite** — every case of the suite passes on a fixture
+  subgraph, on each change, except federated tracing (`ftv1`), which is not supported. See the
+  [compatibility table](../README.md#compatibility).
+
 ## Next
 
 - **Composition** — compose and check a supergraph from subgraph SDL, with file and line in the errors.
