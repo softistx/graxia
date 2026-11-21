@@ -6,7 +6,7 @@ subscriptions over server-sent events and WebSocket, `@defer` and `@stream`, a t
 key-value cache contract, in-process `execute` and a test client. `@softistx/graxia-redis` swaps the PubSub
 and the cache for Redis and adds a shared field rate limit. Trusted documents (manifests, `documentId`, automatic persisted queries, strict mode) are built; telemetry runs on `@softistx/telemetry` (optional peer), and `@softistx/graxia-mcp` serves it to agents over MCP.
 
-> Status: `@softistx/graxia`, `@softistx/graxia-redis`, `@softistx/graxia-graphiql`, `@softistx/graxia-mcp` and `@softistx/graxia-envelop` are public on npm. The packages moved from the `@graxia` scope: see the [migration guide](packages/core/docs/guide/migrating-from-graxia-scope.md). See the [roadmap](docs/roadmap.md) and the [plan](docs/plan.md).
+> Status: `@softistx/graxia`, `@softistx/graxia-redis`, `@softistx/graxia-graphiql`, `@softistx/graxia-mcp` and `@softistx/graxia-envelop` are published on npm (restricted access, for the org's members). The packages moved from the `@graxia` scope: see the [migration guide](packages/core/docs/guide/migrating-from-graxia-scope.md). See the [roadmap](docs/roadmap.md) and the [plan](docs/plan.md).
 
 | package                                          | what it is                                                     |
 | ------------------------------------------------ | -------------------------------------------------------------- |

@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { $ } from 'bun';
 import { type Pkg, ROOT, readPackages } from './artifacts/packages';
 import { readTarball } from './artifacts/tarball';
+import { npmHeaders } from './npm-auth';
 
 const FIELDS = [
 	'dependencies',
@@ -90,6 +91,7 @@ export async function isPublished(
 ): Promise<boolean> {
 	const res = await fetcher(
 		`https://registry.npmjs.org/${name.replace('/', '%2F')}`,
+		{ headers: npmHeaders() },
 	);
 	if (res.status === 404) return false;
 	if (!res.ok) throw new Error(`${name}: npm answered ${res.status}`);
@@ -171,7 +173,7 @@ async function main(): Promise<void> {
 					? ['--provenance']
 					: [];
 			const result =
-				await $`npm publish ${join(dest, tgz)} --access public ${provenance}`
+				await $`npm publish ${join(dest, tgz)} --access restricted ${provenance}`
 					.quiet()
 					.nothrow();
 			process.stdout.write(result.stdout);

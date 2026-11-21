@@ -33,7 +33,7 @@
 		"directory": "packages/redis"
 	},
 	"publishConfig": {
-		"access": "public"
+		"access": "restricted"
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",
