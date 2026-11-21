@@ -5,6 +5,13 @@ Where graxia is going, as what you get. A direction, not a commitment.
 ## Now
 
 - **Moving to the `@softistx` scope** — the five packages are now `@softistx/graxia`, `@softistx/graxia-envelop`, `@softistx/graxia-graphiql`, `@softistx/graxia-mcp` and `@softistx/graxia-redis` (they were `@graxia/*`). Same code and API; replace the dependencies and the imports ([migration guide](packages/core/docs/guide/migrating-from-graxia-scope.md)). The old names are deprecated.
+- **Federation and a router** (M7): split a graph into services and serve it as one.
+  - `@softistx/graxia-federation` turns a graxia schema into an Apollo Federation v2 subgraph: `@key`, `@shareable`, `@requires`, `@provides`, `@override`, `@inaccessible`, `@tag`, `@interfaceObject`, `@composeDirective`. Entities resolve one by one or in one batched call per type, and their references are typed from the keys.
+  - It composes subgraphs into a supergraph for CI, with errors that name the file, the line and a fix, and a check for breaking changes against the previous supergraph.
+  - `@softistx/graxia-router` serves the supergraph on `Bun.serve` with everything a graxia endpoint already has: limits and cost, CSRF, trusted documents, telemetry, `@defer`, subscriptions over SSE and WebSocket, MCP.
+  - The router also brings typed plugin phases around each subgraph call, header propagation by allow-list, signed subgraph calls so subgraphs refuse direct traffic, hot reload of the supergraph without dropped requests, and subgraphs run in process for tests and single-service deployments.
+  - One command runs subgraphs and router in watch, with a query-plan view in GraphiQL.
+  - Later: schema registry adapters, a response cache, subgraph-level `@defer`.
 
 ## Not planned
 
