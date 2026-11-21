@@ -91,8 +91,8 @@ Skeleton copied from nxgt-data (`lay-out-a-library-monorepo`); declared differen
   or a package is 0.0.0, and it never tags: after the Version PR merges, from an
   up-to-date `develop`, run `bunx changeset git-tag && git push --follow-tags`.
   `bun run publish:dry-run` packs and asserts only. `publishConfig` is
-  `{ "access": "public" }`, and `scripts/artifacts/manifest.ts` `accessProblems` checks
-  that instead of `npm.softistx.com` + `restricted`; `verify:artifacts` also fails on a
+  `{ "access": "restricted" }` (the org is on npm Teams; `npm publish --access restricted`), and `scripts/artifacts/manifest.ts` `accessProblems` checks
+  that; `verify:artifacts` also fails on a
   `workspace:` range in any packed manifest.
 - **`publish.yml` instead of `release.yml`**: runs `scripts/publish.ts` on tags `v*` and `**@*` (also `release: published` and
   `workflow_dispatch`), org secret `NPM_TOKEN`. The "Version packages" PR is made

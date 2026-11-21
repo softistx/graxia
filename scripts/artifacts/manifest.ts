@@ -38,9 +38,8 @@ import { type Tarball, tarballProblems } from './tarball';
  *     publish without a word.
  *   - **test code**: a `*.spec.*`, a `*.test.*`, a snapshot, or a
  *     `<subject>.fixtures.*` file.
- *   - a **package not published publicly to npmjs**: its `publishConfig`
- *     must be `{ "access": "public" }`; a scoped package on npm's defaults
- *     is refused as restricted.
+ *   - a **package not published as restricted to npmjs**: its `publishConfig`
+ *     must be `{ "access": "restricted" }` (the org is on npm Teams).
  */
 export async function manifestProblems(
 	tarballs: readonly Tarball[],
@@ -77,16 +76,16 @@ export async function manifestProblems(
 }
 
 /**
- * A package that does not publish publicly to npmjs: `publishConfig` must
- * be `{ "access": "public" }` (a `registry` is accepted only when it is
- * npmjs). `changeset publish` reads the manifest, and a scoped package left on
- * npm's defaults would be refused as restricted.
+ * A package that does not publish as restricted to npmjs: `publishConfig`
+ * must be `{ "access": "restricted" }` (a `registry` is accepted only when it
+ * is npmjs). `changeset publish` reads the manifest, so the access is stated
+ * there rather than left to npm's defaults.
  */
 export function accessProblems(manifest: Record<string, unknown>): string[] {
 	const name = manifest.name as string;
 	const config = manifest.publishConfig as Record<string, unknown> | undefined;
 	const registry = config?.registry;
-	return config?.access === 'public' &&
+	return config?.access === 'restricted' &&
 		(registry === undefined || registry === 'https://registry.npmjs.org')
 		? []
 		: [
