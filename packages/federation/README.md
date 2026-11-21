@@ -5,8 +5,8 @@ SDL with its federation `@link`, get the directive definitions of the linked ver
 and resolve entities for `_entities`, one by one or in one batched call per type.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
-> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema and serves `_service` and
-> `_entities`, with references typed from the keys.
+> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
+> `_entities` with references typed from the keys, and refuses the calls its router did not sign.
 
 ## Requirements
 
@@ -15,9 +15,23 @@ and resolve entities for `_entities`, one by one or in one batched call per type
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
 
-Exports: `createSubgraphSchema`, `entity`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
-`SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`,
-`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`.
+## Subpaths
+
+| Subpath                             | What it holds                                                                                |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation`       | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
+| `@softistx/graxia-federation/token` | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
+
+Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`, `FEDERATION_VERSIONS`,
+`LATEST_FEDERATION_VERSION`, `FEDERATION_ERROR_CODES` and the types `SubgraphSchemaOptions`, `SubgraphTypeDefs`,
+`FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`, `ReferenceResolver`, `ReferencesResolver`,
+`ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`, `SubgraphAuthOptions`, `FederationErrorCode`,
+`SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
+
+Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
+`FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
+`SignSubgraphTokenOptions`, `VerifySubgraphTokenOptions`, `SubgraphTokenVerdict`, `SubgraphTokenSubject`,
+`SubgraphTokenRefusalCode`, `FederationErrorCode`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 
 ## A subgraph schema
 
@@ -178,9 +192,10 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
+const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
 const body = JSON.stringify({ query: '{ _service { sdl } }' });
 const token = await signSubgraphToken({ name: 'products', key, body });
-await fetch(url, {
+await fetch('https://products.internal/graphql', {
 	method: 'POST',
 	headers: {
 		'content-type': 'application/json',
@@ -190,7 +205,8 @@ await fetch(url, {
 });
 ```
 
-Two keys for rotation, the clock skew, a nonce cache against replay and the WebSocket form are in the
+The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
+life a token may claim, a nonce cache against replay and the WebSocket form are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
 ## The directives alone

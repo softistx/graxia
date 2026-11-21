@@ -15,6 +15,7 @@ import {
 	createSubgraphSchema,
 	subgraphAuth,
 } from '@softistx/graxia-federation';
+import { resolvers, typeDefs } from './schema'; // your SDL and resolvers
 
 const graxia = createGraxia({
 	schema: createSubgraphSchema()({ typeDefs, resolvers }),
@@ -34,7 +35,20 @@ const graxia = createGraxia({
 - `keys` holds the key in use (`current`) and, while you rotate, the one before (`previous`). A key is a
   `kid` (any one-line label) and a `secret` of at least 32 bytes, as a string or a `Uint8Array`. Generate
   one with `openssl rand -base64 48`.
-- Put the plugin first in `plugins`. It runs before the others (`enforce: 'pre'`).
+- Put the plugin first in `plugins`. It runs before the others (`enforce: 'pre'`), and a later plugin
+  cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
+  override.
+
+| Option          | Type                                       | Default    | Effect                                                                                                  |
+| --------------- | ------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------- |
+| `name`          | `string`                                   | required   | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
+| `keys`          | `{ current, previous? }` or a list of keys | required   | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
+| `protect`       | `'all'` or `'federation'`                  | `'all'`    | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
+| `skewSeconds`   | `number`, zero or more                     | `5`        | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
+| `maxTtlSeconds` | `number`, above zero                       | `300`      | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
+| `nonces`        | `KeyValueCache`                            | none       | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
+| `maxBodyBytes`  | whole `number`, above zero                 | `1048576`  | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
+| `now`           | `() => number`                             | `Date.now` | The clock, in milliseconds. For tests.                                                                  |
 
 ## What `protect` refuses
 
@@ -55,13 +69,13 @@ subgraph's SDL without the subgraph opening its introspection.
 
 ## The refusals
 
-Each is a `401` with `cache-control: no-store`, a code and a `fix`:
+Each is a `401` with `cache-control: no-store`, `www-authenticate: GraxiaSubgraph`, a code and a `fix`:
 
-| Code                      | When                                                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                        |
-| `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice (with `nonces`), or sent with a `GET`. |
-| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew.                                                                       |
+| Code                      | When                                                                                                                                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                                                                                                                                    |
+| `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice or without a nonce (with `nonces`), sent with a `GET`, over a body larger than `maxBodyBytes`, or set to expire later than `maxTtlSeconds` allows. |
+| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew.                                                                                                                                                                                   |
 
 ```json
 {
@@ -85,9 +99,10 @@ The codes are typed: importing `@softistx/graxia-federation` adds them to `Graxi
 
 ## Sign a call
 
-`@softistx/graxia-router` signs for you. Anything else that calls a protected subgraph (a script that
-fetches the SDL for composition, a test, your own gateway) signs with the `./token` subpath, which has
-no dependency on the rest of the package:
+`@softistx/graxia-router` will sign for you: it is an upcoming part of the federation work (see the
+[roadmap](../roadmap.md)). Until then, and for anything else that calls a protected subgraph (a script
+that fetches the SDL for composition, a test, your own gateway), sign with the `./token` subpath, which
+has no dependency on the rest of the package:
 
 ```ts
 import {
@@ -115,14 +130,14 @@ const response = await fetch('https://products.internal/graphql', {
 Sign the exact bytes you send: serialize once, sign that string, send that string. A signed call is a
 `POST`; a `GET` has no body for the token to cover and is refused.
 
-| Option       | Default    | Meaning                                                           |
-| ------------ | ---------- | ----------------------------------------------------------------- |
-| `name`       |            | The subgraph the call goes to.                                    |
-| `key`        |            | A key, or a key set (its `current` signs).                        |
-| `body`       |            | The request body, as a string or bytes. Or `ws: true`, see below. |
-| `ttlSeconds` | `30`       | How long the token lives.                                         |
-| `nonce`      | off        | `true` adds a random single-use value; see [Replay](#replay).     |
-| `now`        | `Date.now` | The clock, in milliseconds.                                       |
+| Option       | Default    | Meaning                                                                                                                                     |
+| ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       |            | The subgraph the call goes to.                                                                                                              |
+| `key`        |            | A key, or a key set (its `current` signs).                                                                                                  |
+| `body`       |            | The request body, as a string or bytes. Or `ws: true`, see below.                                                                           |
+| `ttlSeconds` | `30`       | How long the token lives.                                                                                                                   |
+| `nonce`      | off        | `true` adds a random single-use value; a string (1 to 64 characters of the base64url alphabet) is used as the nonce. See [Replay](#replay). |
+| `now`        | `Date.now` | The clock, in milliseconds.                                                                                                                 |
 
 ## The token
 
@@ -159,12 +174,22 @@ import {
 	verifySubgraphToken,
 } from '@softistx/graxia-federation/token';
 
-const verdict = await verifySubgraphToken(
-	request.headers.get(SUBGRAPH_TOKEN_HEADER),
-	{ name: 'products', keys, body: await request.clone().text() },
-);
-if (!verdict.ok) console.warn(verdict.code, verdict.reason);
+const keys = {
+	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+};
+
+async function isFromTheRouter(request: Request): Promise<boolean> {
+	const verdict = await verifySubgraphToken(
+		request.headers.get(SUBGRAPH_TOKEN_HEADER),
+		{ name: 'products', keys, body: await request.clone().text() },
+	);
+	if (!verdict.ok) console.warn(verdict.code, verdict.reason);
+	return verdict.ok;
+}
 ```
+
+It takes `skewSeconds`, `maxTtlSeconds` and `now` as the plugin does, and `ws: true` in place of `body`
+for a socket's token.
 
 It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce? }` or
 `{ ok: false, code, reason }`. The signature is checked before the expiry, so only a token that was
@@ -197,10 +222,22 @@ A token lives 30 seconds, and the subgraph accepts it up to `skewSeconds` (5 by 
 expiry, for the difference between two machines' clocks. Raise `skewSeconds` only when the clocks cannot
 be kept closer; it lengthens the life of every token by as much.
 
+A subgraph also refuses a token that would live too long: one whose expiry is more than
+`maxTtlSeconds` (300 by default) plus the skew away is `SUBGRAPH_TOKEN_INVALID`, so a caller cannot
+sign a token good for days. Lower it to the `ttlSeconds` your router signs with for the tightest
+bound.
+
 ## Replay
 
 A token is good for one body, for one subgraph, until it expires. Within that time, whoever captured
-the request can send it again and get the same answer. Three things bound that:
+the request can send it again and get the same answer.
+
+The token covers the body only. The request's headers and its URL are not signed: a captured token can
+be sent again with the same body and other headers. So a subgraph must not read who the user is from a
+header, even on a signed request. Carry the identity in the body (the operation's `extensions`, which
+the signature covers), or turn nonces on, so a captured token cannot be sent a second time.
+
+Three things bound a replay:
 
 - Serve the subgraph over TLS, so the request is not captured in the first place.
 - Keep the token's life short (the default 30 seconds).
@@ -208,6 +245,11 @@ the request can send it again and get the same answer. Three things bound that:
 
 ```ts
 import { createMemoryCache } from '@softistx/graxia';
+import { subgraphAuth } from '@softistx/graxia-federation';
+
+const keys = {
+	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+};
 
 subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
 ```
@@ -215,7 +257,8 @@ subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
 With `nonces`, the router has to sign with `nonce: true`; a token without a nonce is refused. Each
 nonce is kept until its token expires. A subgraph that runs in several processes shares the cache
 (`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The cache is
-read, then written: two copies of one token that arrive at the same instant can both pass.
+read, then written: two copies of one token that arrive at the same instant can both pass. When the
+cache cannot be read, the call is not answered (a `500`): the check fails closed.
 
 ## WebSocket
 
@@ -228,7 +271,14 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
+const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const socket = new WebSocket(
+	'wss://products.internal/graphql',
+	'graphql-transport-ws',
+);
+
 const token = await signSubgraphToken({ name: 'products', key, ws: true });
+await new Promise((resolve) => socket.addEventListener('open', resolve));
 socket.send(
 	JSON.stringify({
 		type: 'connection_init',
@@ -239,6 +289,8 @@ socket.send(
 
 - The token is checked when the socket sends its first operation, and holds for the connection: a
   long-lived subscription is not cut when the token expires.
+- A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
+  stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`
   message carrying the code (with `protect: 'federation'`, only those asking `_entities` or `_service`).
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
@@ -250,8 +302,36 @@ socket.send(
   default of `limits.bodyBytes`). A larger signed body is refused with `SUBGRAPH_TOKEN_INVALID`. Raise
   both together.
 - `graxia.execute` and the test client go through the same checks as HTTP. With `protect: 'all'` they
-  are refused too: pass a signed `headers`, or leave the plugin out of the instance you test in process.
+  are refused too. The simplest is to leave the plugin out of the instance you test in process. To keep
+  it, sign the body `execute` builds, which is `JSON.stringify` of `query`, then `variables`, then
+  `operationName`, each only when given, with the document passed as a string (`graxia` is the instance
+  of the first example):
+
+  ```ts
+  import {
+  	SUBGRAPH_TOKEN_HEADER,
+  	signSubgraphToken,
+  } from '@softistx/graxia-federation/token';
+
+  const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+  const document = 'query Product($id: ID!) { product(id: $id) { name } }';
+  const variables = { id: '1' };
+
+  const body = JSON.stringify({ query: document, variables });
+  const result = await graxia.execute({
+  	document,
+  	variables,
+  	headers: {
+  		[SUBGRAPH_TOKEN_HEADER]: await signSubgraphToken({
+  			name: 'products',
+  			key,
+  			body,
+  		}),
+  	},
+  });
+  ```
 - A `GET` is checked for CSRF before plugins run, so an unsigned `GET` without a CSRF header gets core's
   `403`, not the `401`.
-- The token proves the call comes from a holder of the secret. It carries no user: forward the user's
-  identity in headers of your own, and trust them only on signed requests.
+- The token proves the call comes from a holder of the secret, for this body. It carries no user, and
+  it does not cover the headers or the URL: see [Replay](#replay) before forwarding a user's identity.
+- A socket without a good token is not closed: each of its operations is refused.

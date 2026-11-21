@@ -27,7 +27,14 @@ const TEXT: Record<FederationErrorCode, { message: string; fix: string }> = {
 	},
 };
 
-const NO_STORE = { 'cache-control': 'no-store' };
+/**
+ * The headers of a 401: never cached, and the challenge RFC 9110 asks a 401
+ * to carry. `GraxiaSubgraph` names this scheme; it takes no parameter.
+ */
+const NO_STORE = {
+	'cache-control': 'no-store',
+	'www-authenticate': 'GraxiaSubgraph',
+};
 
 /** The refusal as an error graxia answers with a 401, on every transport. */
 export function refusalError({ code, fix }: Refusal): GraxiaError {

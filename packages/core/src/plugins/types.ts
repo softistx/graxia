@@ -128,13 +128,28 @@ export interface OnParseDone {
 	document: DocumentNode | undefined;
 }
 
-/** `onValidate`: swap the validator, add a rule, or provide the errors (skips validation). */
+/** `onValidate`: swap the validator, add a rule, provide the errors (skips validation), or refuse the document. */
 export interface OnValidatePayload extends BasePayload, WithServerContext {
 	schema: GraphQLSchema;
 	document: DocumentNode;
 	setValidationFn(fn: ValidationFn): void;
 	addRule(rule: ValidationRule): void;
+	/**
+	 * Provides the validation result and skips validation. Later hooks still
+	 * run and the last `setResult` wins, so a plugin after this one (a
+	 * validation cache) can replace the errors: to deny access, use `refuse`.
+	 */
 	setResult(errors: readonly GraphQLError[]): void;
+	/**
+	 * Refuses the document with these errors and ends the stage, as `respond`
+	 * ends `onRequest`: the hooks of later plugins do not run, so none can
+	 * replace the refusal, and validation is skipped. The after-hooks of the
+	 * plugins that ran before still run. For a decision that is about the
+	 * caller, not the document (authorization).
+	 *
+	 * @throws {GraxiaConfigError} when `errors` is empty.
+	 */
+	refuse(errors: readonly GraphQLError[]): void;
 }
 /** After-hook of `onValidate`. */
 export interface OnValidateDone {

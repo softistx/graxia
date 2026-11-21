@@ -33,7 +33,8 @@ import type {
 type Hooks = { plugin: string; run: (payload: never) => never }[];
 
 // Each spec says how a stage builds its payload (with its setters) and what
-// it collects. Setters write into `out`; only `respond` calls `stop`.
+// it collects. Setters write into `out`; only `respond` and the `refuse` of
+// `onValidate` call `stop`.
 
 const requestSpec: StageSpec<Base & Host, RequestOut> = {
 	init: () => ({}),
@@ -79,7 +80,7 @@ const parseSpec: StageSpec<Base & Host, ParseOut> = {
 
 const validateSpec: StageSpec<Base & Host, ValidateOut> = {
 	init: () => ({ rules: [] }),
-	payload: (input, out) => ({
+	payload: (input, out, stop) => ({
 		...input,
 		responseHeaders: input.state.responseHeaders,
 		setValidationFn: (fn: ValidationFn) => {
@@ -90,6 +91,15 @@ const validateSpec: StageSpec<Base & Host, ValidateOut> = {
 		},
 		setResult: (errors: readonly GraphQLError[]) => {
 			out.errors = errors;
+		},
+		refuse: (errors: readonly GraphQLError[]) => {
+			if (errors.length === 0) {
+				throw new GraxiaConfigError(
+					'onValidate: refuse(errors) needs at least one error; to accept the document without validating it, call setResult([]).',
+				);
+			}
+			out.errors = errors;
+			stop();
 		},
 	}),
 };

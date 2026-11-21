@@ -9,4 +9,8 @@ export type {
 	SubgraphTokenVerdict,
 	VerifySubgraphTokenOptions,
 } from './verify';
-export { DEFAULT_SKEW_SECONDS, verifySubgraphToken } from './verify';
+export {
+	DEFAULT_MAX_TTL_SECONDS,
+	DEFAULT_SKEW_SECONDS,
+	verifySubgraphToken,
+} from './verify';

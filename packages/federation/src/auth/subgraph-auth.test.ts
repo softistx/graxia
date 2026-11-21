@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
 	createGraxia,
 	createMemoryCache,
+	definePlugin,
 	GraxiaConfigError,
+	type KeyValueCache,
 } from '@softistx/graxia';
 import { createSubgraphSchema } from '../create-subgraph-schema';
 import {
@@ -105,6 +107,53 @@ const codeOf = (answer: Answer) => answer.errors?.[0]?.extensions?.['code'];
 const ENTITIES =
 	'query ($r: [_Any!]!) { _entities(representations: $r) { ... on Product { name } } }';
 const REPRESENTATIONS = { r: [{ __typename: 'Product', id: '1' }] };
+
+/** Opens a socket, sends connection_init with the payload, then one query; resolves with its messages. */
+const socketRun = (
+	servers: { stop(force?: boolean): unknown }[],
+	graxia: ReturnType<typeof subgraph>,
+	payload: Record<string, unknown> | undefined,
+	queries: string[],
+) => {
+	const server = graxia.serve({ port: 0 });
+	servers.push(server);
+	const socket = new WebSocket(
+		`ws://localhost:${server.port}/graphql`,
+		'graphql-transport-ws',
+	);
+	const messages: Record<string, unknown>[] = [];
+	return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+		let ended = 0;
+		socket.onopen = () =>
+			socket.send(JSON.stringify({ type: 'connection_init', payload }));
+		socket.onerror = () => reject(new Error('socket error'));
+		socket.onclose = () => resolve(messages);
+		socket.onmessage = (event) => {
+			const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+			messages.push(message);
+			if (message['type'] === 'connection_ack') {
+				queries.forEach((query, index) => {
+					socket.send(
+						JSON.stringify({
+							id: String(index),
+							type: 'subscribe',
+							payload: { query },
+						}),
+					);
+				});
+			}
+			if (message['type'] === 'complete' || message['type'] === 'error') {
+				ended += 1;
+				if (ended === queries.length) socket.close();
+			}
+		};
+	});
+};
+
+const socketErrorCode = (message: Record<string, unknown> | undefined) =>
+	(
+		message?.['payload'] as { extensions?: { code?: string } }[] | undefined
+	)?.[0]?.extensions?.code;
 
 describe("subgraphAuth, protect: 'all'", () => {
 	test('an unsigned request is refused with a 401 and a fix', async () => {
@@ -241,13 +290,121 @@ describe("subgraphAuth, protect: 'all'", () => {
 		expect((await signed(graxia, '{ hello }')).status).toBe(200);
 	});
 
-	test('a forged Upgrade header on a POST does not pass', async () => {
-		const answer = await post(subgraph(), bodyOf('{ hello }'), {
+	test('a forged Upgrade header on a POST is refused in onRequest, before the body is read', async () => {
+		// A body that is not JSON: only a refusal made before parsing answers 401.
+		const answer = await post(subgraph(), '{ not json', {
 			upgrade: 'websocket',
 		});
 		expect(answer.data).toBeUndefined();
 		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
 		expect(answer.status).toBe(401);
+	});
+
+	test('a 401 carries the GraxiaSubgraph challenge, from onRequest and from validation', async () => {
+		const early = await post(subgraph(), bodyOf('{ hello }'));
+		expect(early.headers.get('www-authenticate')).toBe('GraxiaSubgraph');
+		const late = await post(
+			subgraph({ protect: 'federation' }),
+			bodyOf('{ _service { sdl } }'),
+		);
+		expect(late.status).toBe(401);
+		expect(late.headers.get('www-authenticate')).toBe('GraxiaSubgraph');
+	});
+
+	test('a token that cannot be right is refused without reading the body', async () => {
+		const graxia = subgraph();
+		const body = bodyOf('{ hello }');
+		const unknownKid = await signSubgraphToken({
+			name: NAME,
+			key: older,
+			body,
+		});
+		for (const token of ['garbage', 'v1.a.b', unknownKid]) {
+			const request = new Request(URL, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					[SUBGRAPH_TOKEN_HEADER]: token,
+				},
+				body,
+			});
+			let clones = 0;
+			const clone = request.clone.bind(request);
+			request.clone = () => {
+				clones += 1;
+				return clone();
+			};
+			const answer = await answerOf(await graxia.fetch(request));
+			expect(answer.status).toBe(401);
+			expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+			expect(clones).toBe(0);
+			expect(request.bodyUsed).toBe(false);
+		}
+	});
+
+	test('a token that lives past maxTtlSeconds is refused as invalid', async () => {
+		const long = await signed(subgraph(), '{ hello }', { ttlSeconds: 3600 });
+		expect(long.status).toBe(401);
+		expect(codeOf(long)).toBe('SUBGRAPH_TOKEN_INVALID');
+		const graxia = subgraph({ maxTtlSeconds: 10, skewSeconds: 0 });
+		expect((await signed(graxia, '{ hello }', { ttlSeconds: 10 })).status).toBe(
+			200,
+		);
+		expect((await signed(graxia, '{ hello }', { ttlSeconds: 12 })).status).toBe(
+			401,
+		);
+	});
+
+	test('a signed batch is answered: the token covers the whole body', async () => {
+		const graxia = createGraxia({
+			schema,
+			batching: true,
+			onUnexpected: false,
+			plugins: [subgraphAuth({ name: NAME, keys: [key] })],
+		});
+		const body = JSON.stringify([
+			{ query: '{ hello }' },
+			{ query: '{ _service { sdl } }' },
+		]);
+		const token = await signSubgraphToken({ name: NAME, key, body });
+		const response = await graxia.fetch(
+			new Request(URL, {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					[SUBGRAPH_TOKEN_HEADER]: token,
+				},
+				body,
+			}),
+		);
+		expect(response.status).toBe(200);
+		const results = (await response.json()) as {
+			data?: Record<string, unknown>;
+		}[];
+		expect(results).toHaveLength(2);
+		expect(results[0]?.data).toEqual({ hello: 'world' });
+		expect(results[1]?.data?.['_service']).toBeDefined();
+		const unsigned = await graxia.fetch(
+			new Request(URL, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body,
+			}),
+		);
+		expect(unsigned.status).toBe(401);
+	});
+
+	test('graxia.execute is answered when its body is signed', async () => {
+		const graxia = subgraph();
+		const document = 'query Hello { hello }';
+		const body = JSON.stringify({ query: document, operationName: 'Hello' });
+		const token = await signSubgraphToken({ name: NAME, key, body });
+		const result = await graxia.execute({
+			document,
+			operationName: 'Hello',
+			headers: { [SUBGRAPH_TOKEN_HEADER]: token },
+		});
+		expect(result.data).toEqual({ hello: 'world' });
 	});
 
 	test('graxia.execute is an unsigned request too', async () => {
@@ -332,6 +489,80 @@ describe("subgraphAuth, protect: 'federation'", () => {
 	});
 });
 
+describe('subgraphAuth: a later plugin cannot replace the refusal', () => {
+	const SDL = '{ _service { sdl } }';
+	/** What a validation cache does: it answers "valid" for every document. */
+	const accepting = definePlugin({
+		name: 'accept-all',
+		onValidate: ({ setResult }) => setResult([]),
+	});
+	const withCache = (options: Partial<SubgraphAuthOptions> = {}) =>
+		createGraxia({
+			schema,
+			onUnexpected: false,
+			plugins: [
+				subgraphAuth({ name: NAME, keys: [key], ...options }),
+				accepting,
+			],
+		}) as ReturnType<typeof subgraph>;
+
+	test("HTTP, 'federation': signed then unsigned", async () => {
+		const graxia = withCache({ protect: 'federation' });
+		expect((await signed(graxia, SDL)).status).toBe(200);
+		const unsigned = await post(graxia, bodyOf(SDL));
+		expect(unsigned.status).toBe(401);
+		expect(unsigned.data).toBeUndefined();
+		expect(codeOf(unsigned)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test("HTTP, 'federation': unsigned then signed", async () => {
+		const graxia = withCache({ protect: 'federation' });
+		const unsigned = await post(graxia, bodyOf(SDL));
+		expect(unsigned.status).toBe(401);
+		expect(codeOf(unsigned)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+		const answer = await signed(graxia, SDL);
+		expect(answer.status).toBe(200);
+		expect(answer.data?.['_service']).toBeDefined();
+		expect((await post(graxia, bodyOf(SDL))).status).toBe(401);
+	});
+
+	const servers: { stop(force?: boolean): unknown }[] = [];
+	afterEach(() => {
+		for (const server of servers.splice(0)) server.stop(true);
+	});
+	const overSocket = (
+		graxia: ReturnType<typeof subgraph>,
+		payload: Record<string, unknown>,
+	) => socketRun(servers, graxia, payload, [SDL]);
+
+	test.each([
+		['signed then unsigned', [true, false]],
+		['unsigned then signed', [false, true]],
+	] as const)('a socket: %s', async (_label, order) => {
+		const graxia = withCache();
+		for (const isSigned of order) {
+			const payload = isSigned
+				? {
+						graxiaSubgraphToken: await signSubgraphToken({
+							name: NAME,
+							key,
+							ws: true,
+						}),
+					}
+				: {};
+			const [message] = (await overSocket(graxia, payload)).filter(
+				(entry) => entry['id'] === '0',
+			);
+			if (isSigned) {
+				expect(message?.['type']).toBe('next');
+			} else {
+				expect(message?.['type']).toBe('error');
+				expect(socketErrorCode(message)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+			}
+		}
+	});
+});
+
 describe('subgraphAuth: nonces', () => {
 	test('a token is accepted once', async () => {
 		const graxia = subgraph({ nonces: createMemoryCache() });
@@ -367,6 +598,30 @@ describe('subgraphAuth: nonces', () => {
 		expect((await post(graxia, body, headers)).status).toBe(200);
 	});
 
+	test('a nonce stripped from the token is refused', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const body = bodyOf('{ hello }');
+		const [v, kid, exp, , sig] = (
+			await signSubgraphToken({ name: NAME, key, body, nonce: true })
+		).split('.');
+		const answer = await post(graxia, body, {
+			[SUBGRAPH_TOKEN_HEADER]: [v, kid, exp, sig].join('.'),
+		});
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('a cache that fails does not let the call through', async () => {
+		const failing: KeyValueCache = {
+			...createMemoryCache(),
+			get: () => Promise.reject(new Error('cache down')),
+		};
+		const graxia = subgraph({ nonces: failing });
+		const answer = await signed(graxia, '{ hello }', { nonce: true });
+		expect(answer.status).toBeGreaterThanOrEqual(500);
+		expect(answer.data).toBeUndefined();
+	});
+
 	test('a refused token does not spend its nonce', async () => {
 		const graxia = subgraph({ nonces: createMemoryCache() });
 		const body = bodyOf('{ hello }');
@@ -388,54 +643,12 @@ describe('subgraphAuth over a WebSocket', () => {
 		for (const server of servers.splice(0)) server.stop(true);
 	});
 
-	/** Opens a socket, sends connection_init with the payload, then one query; resolves with its messages. */
 	const run = (
 		graxia: ReturnType<typeof subgraph>,
 		payload: Record<string, unknown> | undefined,
 		queries: string[],
-	) => {
-		const server = graxia.serve({ port: 0 });
-		servers.push(server);
-		const socket = new WebSocket(
-			`ws://localhost:${server.port}/graphql`,
-			'graphql-transport-ws',
-		);
-		const messages: Record<string, unknown>[] = [];
-		return new Promise<Record<string, unknown>[]>((resolve, reject) => {
-			let ended = 0;
-			socket.onopen = () =>
-				socket.send(JSON.stringify({ type: 'connection_init', payload }));
-			socket.onerror = () => reject(new Error('socket error'));
-			socket.onclose = () => resolve(messages);
-			socket.onmessage = (event) => {
-				const message = JSON.parse(String(event.data)) as Record<
-					string,
-					unknown
-				>;
-				messages.push(message);
-				if (message['type'] === 'connection_ack') {
-					queries.forEach((query, index) => {
-						socket.send(
-							JSON.stringify({
-								id: String(index),
-								type: 'subscribe',
-								payload: { query },
-							}),
-						);
-					});
-				}
-				if (message['type'] === 'complete' || message['type'] === 'error') {
-					ended += 1;
-					if (ended === queries.length) socket.close();
-				}
-			};
-		});
-	};
-
-	const errorCode = (message: Record<string, unknown> | undefined) =>
-		(
-			message?.['payload'] as { extensions?: { code?: string } }[] | undefined
-		)?.[0]?.extensions?.code;
+	) => socketRun(servers, graxia, payload, queries);
+	const errorCode = socketErrorCode;
 	const byId = (messages: Record<string, unknown>[], id: string) =>
 		messages.filter((message) => message['id'] === id);
 
@@ -531,6 +744,17 @@ describe('subgraphAuth: options', () => {
 		],
 		['an unknown protect', { name: NAME, keys: [key], protect: 'none' }],
 		['a negative skew', { name: NAME, keys: [key], skewSeconds: -1 }],
+		[
+			'a skew that is not a number',
+			{ name: NAME, keys: [key], skewSeconds: Number.NaN },
+		],
+		['an infinite skew', { name: NAME, keys: [key], skewSeconds: Infinity }],
+		['a maxTtlSeconds of zero', { name: NAME, keys: [key], maxTtlSeconds: 0 }],
+		[
+			'an infinite maxTtlSeconds',
+			{ name: NAME, keys: [key], maxTtlSeconds: Infinity },
+		],
+		['a key set without current', { name: NAME, keys: { previous: key } }],
 		['a maxBodyBytes of zero', { name: NAME, keys: [key], maxBodyBytes: 0 }],
 	])('%s throws a GraxiaConfigError', (_label, options) => {
 		expect(bad(options)).toThrow(GraxiaConfigError);

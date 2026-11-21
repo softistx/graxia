@@ -1,7 +1,8 @@
 import { SUBGRAPH_TOKEN_PARAM } from '../token/payload';
 import {
+	checkOpenedToken,
+	openToken,
 	type SubgraphTokenVerdict,
-	verifySubgraphToken,
 } from '../token/verify';
 import { readBody } from './body';
 import type { ResolvedSubgraphAuth } from './options';
@@ -58,6 +59,11 @@ export async function checkHttp(
 			fix: 'Send a signed call with POST: the token covers the request body, and a GET has none.',
 		});
 	}
+	// The shape and the key id first: a token that cannot be right costs no body read and no hash.
+	const opened = openToken(token, config.keys);
+	if (typeof opened === 'string') {
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+	}
 	const body = await readBody(request, config.maxBodyBytes);
 	if (!body) {
 		return refused({
@@ -65,10 +71,9 @@ export async function checkHttp(
 			fix: `The body is over the ${config.maxBodyBytes} bytes subgraphAuth hashes; send a smaller operation or raise maxBodyBytes (and limits.bodyBytes).`,
 		});
 	}
-	const { name, keys, skewSeconds, now } = config;
 	return standingOf(
 		config,
-		await verifySubgraphToken(token, { name, keys, skewSeconds, now, body }),
+		await checkOpenedToken(opened, config.name, { body }, config, config.now),
 	);
 }
 
@@ -96,15 +101,18 @@ async function checkSocket(
 	if (token === undefined || token === null) {
 		return refused({ code: 'SUBGRAPH_TOKEN_REQUIRED' });
 	}
-	const { name, keys, skewSeconds, now } = config;
+	const opened = openToken(token, config.keys);
+	if (typeof opened === 'string') {
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+	}
 	return standingOf(
 		config,
-		await verifySubgraphToken(token, {
-			name,
-			keys,
-			skewSeconds,
-			now,
-			ws: true,
-		}),
+		await checkOpenedToken(
+			opened,
+			config.name,
+			{ ws: true },
+			config,
+			config.now,
+		),
 	);
 }

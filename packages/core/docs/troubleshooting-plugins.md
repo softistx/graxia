@@ -141,6 +141,36 @@ with an explicit type argument on the direct call (do not write `createGraxia<�
 `ContextInit<{ db: Db }>`, or write `createGraxia<{ db: Db }>()({ … })`). See
 [Context](./guide/context.md#write-the-context-once).
 
+## onValidate: refuse(errors) needs at least one error
+
+A `GraxiaConfigError` thrown by `refuse([])` in an `onValidate` hook; the operation answers with an
+unexpected error. `refuse` ends validation with the errors it is given, so it needs one. Build the
+error before the call, and to accept a document without validating it (a cache hit), call
+`setResult([])` instead:
+
+```ts
+import { definePlugin, exposedError } from '@softistx/graxia';
+
+export const membersOnly = definePlugin({
+	name: 'members-only',
+	onValidate: ({ request, refuse }) => {
+		if (request.headers.has('authorization')) return;
+		refuse([
+			exposedError('UNAUTHENTICATED', 'Sign in to run this operation.', {
+				extensions: { http: { status: 401 } },
+			}),
+		]);
+	},
+});
+```
+
+## A plugin's validation refusal is ignored: the operation runs anyway
+
+A plugin that refuses a document with `setResult([error])` in `onValidate` can be overridden by a
+later plugin that calls `setResult` too, such as a validation cache answering `[]`. Refuse with
+`refuse([error])`: it ends the stage, so later `onValidate` hooks do not run. See
+[Plugins](./guide/plugins.md#refusing-a-document).
+
 ## Property 'fetch' does not exist on type '<Schema …>(options: CheckedOptions<…>) => Graxia<…>'
 
 `createGraxia()` was called with no options: with no argument it returns the curried function (the

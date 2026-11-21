@@ -58,8 +58,19 @@ export function assertKey(key: SubgraphKey): void {
 	}
 }
 
+const NO_KEY =
+	'No subgraph key was given: pass the key the router signs with, { kid, secret }.';
+
 /** The keys a subgraph accepts, as a list: `current` first. */
 export function listKeys(keys: SubgraphKeys): readonly SubgraphKey[] {
+	if (typeof keys !== 'object' || keys === null) {
+		throw new GraxiaConfigError(NO_KEY);
+	}
+	if (!Array.isArray(keys) && (keys as SubgraphKeySet).current == null) {
+		throw new GraxiaConfigError(
+			'The subgraph key set has no "current" key: pass keys: { current: { kid, secret } }, with "previous" beside it during a rotation.',
+		);
+	}
 	const list = Array.isArray(keys)
 		? (keys as readonly SubgraphKey[])
 		: [
@@ -69,9 +80,7 @@ export function listKeys(keys: SubgraphKeys): readonly SubgraphKey[] {
 					: []),
 			];
 	if (list.length === 0) {
-		throw new GraxiaConfigError(
-			'No subgraph key was given: pass the key the router signs with, { kid, secret }.',
-		);
+		throw new GraxiaConfigError(NO_KEY);
 	}
 	const seen = new Set<string>();
 	for (const key of list) {

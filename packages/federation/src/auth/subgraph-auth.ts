@@ -13,7 +13,9 @@ const standingKey = createStateKey<Standing>('subgraphAuth');
 
 const REQUIRED: Refusal = { code: 'SUBGRAPH_TOKEN_REQUIRED' };
 
+/** A WebSocket handshake is a GET: an `Upgrade` header on a POST is an HTTP call like any other. */
 const isUpgrade = (request: Request): boolean =>
+	request.method === 'GET' &&
 	request.headers.get('upgrade')?.toLowerCase() === 'websocket';
 
 /**
@@ -31,7 +33,8 @@ const isUpgrade = (request: Request): boolean =>
  *   when `introspection` is off too: the router reads the SDL in production.
  * - Over a WebSocket the token comes in the `connection_init` payload
  *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
- *   socket's first operation and holds for the connection.
+ *   socket's first operation and holds for the connection, a refusal
+ *   included: a refused socket reconnects with a new token.
  * - `nonces` makes each token single-use.
  *
  * Put it first in `plugins`.
@@ -77,14 +80,17 @@ export function subgraphAuth(
 				state.set(standingKey, await checkSocket(connectionParams));
 			}
 		},
-		onValidate({ state, document, setResult }) {
+		// A socket is refused here, not in onParams: over a socket, core
+		// answers an onParams `respond` with a generic error that loses the code.
+		onValidate({ state, document, refuse }) {
 			const standing = state.get(standingKey);
 			if (standing?.signed) return;
 			// A socket's wrong token is refused whatever the operation, as over HTTP.
 			const wrong =
 				standing && standing.refusal.code !== 'SUBGRAPH_TOKEN_REQUIRED';
 			if (everything || wrong || selectsFederationField(document)) {
-				setResult([refusalError(standing?.refusal ?? REQUIRED)]);
+				// `refuse`, not `setResult`: no later plugin can replace the refusal.
+				refuse([refusalError(standing?.refusal ?? REQUIRED)]);
 			}
 		},
 	});

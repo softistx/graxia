@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createHash, createHmac } from 'node:crypto';
 import { GraxiaConfigError } from '@softistx/graxia';
 import {
+	DEFAULT_MAX_TTL_SECONDS,
 	DEFAULT_SKEW_SECONDS,
 	DEFAULT_TOKEN_TTL_SECONDS,
 	FEDERATION_ERROR_CODES,
@@ -187,6 +188,31 @@ describe('verifySubgraphToken', () => {
 		).toBe(true);
 	});
 
+	test('a token that lives past maxTtlSeconds is invalid', async () => {
+		expect(DEFAULT_MAX_TTL_SECONDS).toBe(300);
+		const edge = await sign({ ttlSeconds: 305 });
+		expect((await verify(edge)).ok).toBe(true);
+		const long = refusalOf(await verify(await sign({ ttlSeconds: 306 })));
+		expect(long.code).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(long.reason).toContain('maxTtlSeconds');
+		const token = await sign({ ttlSeconds: 60 });
+		expect((await verify(token, { maxTtlSeconds: 60 })).ok).toBe(true);
+		expect(
+			(await verify(token, { maxTtlSeconds: 50, skewSeconds: 0 })).ok,
+		).toBe(false);
+		// Later, the same token is within its life again.
+		expect(
+			(await verify(token, { maxTtlSeconds: 50, now: at(T0 + 10) })).ok,
+		).toBe(true);
+	});
+
+	test('the reason quotes an unknown key id as JSON', async () => {
+		const verdict = refusalOf(
+			await verify(await sign({ key: { ...older, kid: 'a"b' } })),
+		);
+		expect(verdict.reason).toBe('no key has the kid "a\\"b"');
+	});
+
 	test('an expired token with a wrong signature is invalid, not expired', async () => {
 		const verdict = refusalOf(
 			await verify(await sign(), { now: at(T0 + 600), body: 'other' }),
@@ -276,6 +302,34 @@ describe('configuration errors', () => {
 				body,
 			}),
 		).rejects.toBeInstanceOf(GraxiaConfigError);
+	});
+
+	test('a skew or a longest life out of range', async () => {
+		for (const skewSeconds of [Number.NaN, Infinity, -1]) {
+			await expect(
+				verifySubgraphToken('x', { name: 'a', keys: [key], body, skewSeconds }),
+			).rejects.toThrow('"skewSeconds" must be zero or a positive number');
+		}
+		for (const maxTtlSeconds of [Number.NaN, Infinity, 0, -1]) {
+			await expect(
+				verifySubgraphToken('x', {
+					name: 'a',
+					keys: [key],
+					body,
+					maxTtlSeconds,
+				}),
+			).rejects.toBeInstanceOf(GraxiaConfigError);
+		}
+	});
+
+	test('a key set without its current key', async () => {
+		await expect(
+			verifySubgraphToken('x', {
+				name: 'a',
+				keys: { previous: key } as never,
+				body,
+			}),
+		).rejects.toThrow('The subgraph key set has no "current" key');
 	});
 
 	test('a ttl or a nonce out of range', async () => {
