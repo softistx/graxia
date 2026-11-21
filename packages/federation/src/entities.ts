@@ -78,6 +78,8 @@ function assertKeyFields(
 			);
 		}
 		const field = selection.name.value;
+		// a meta field every type has; not one the document declares
+		if (field === '__typename') continue;
 		const fieldType = type.fields.get(field);
 		if (fieldType === undefined) {
 			throw errorAt(

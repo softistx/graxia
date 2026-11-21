@@ -12,7 +12,7 @@ graxia is a Bun-only GraphQL server engine on graphql 17: typed plugins,
 GraphQL over HTTP, SSE, graphql-transport-ws on Bun's WebSocket, `@defer`/`@stream`,
 trusted documents, telemetry on `@softistx/telemetry`, an MCP server. It is open source (MIT) and
 published to npm under `@softistx/graxia*`. The plan is `docs/plan.md`, the consumer
-roadmap `docs/roadmap.md`, the slices are the GitHub issues `S0`..`S29`
+roadmap `docs/roadmap.md`, the slices are the GitHub issues `S0`..`S51` (M7 is `S30`..`S51`)
 (tracking issue "graxia v0 roadmap").
 
 | package                       | what it is                                                                                                                                                            |

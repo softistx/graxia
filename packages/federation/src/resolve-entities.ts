@@ -11,7 +11,8 @@ import type { ReferenceEntry, ReferenceRegistry } from './registry';
 /**
  * The type name of each entity `_entities` returned, read by `_Entity`'s
  * `__resolveType`. Kept beside the object rather than written on it, so a
- * frozen row or a class instance works and nothing is added to it.
+ * frozen row or a class instance works and nothing is added to it. An object
+ * returned for a second type is not recorded twice: see `finish`.
  */
 const typenames = new WeakMap<object, string>();
 
@@ -47,13 +48,21 @@ async function runtimeTypeName(
 	return runtime.name;
 }
 
-/** Turns what a reference resolver gave for one representation into the list item: the entity with its type recorded, `null`, or a throw. */
+/**
+ * Turns what a reference resolver gave for one representation into the list
+ * item: the entity with its type recorded, `null`, or a throw. A promise (an
+ * item of a batch may be one) is awaited first. An object already recorded
+ * under another type is answered through `Object.create(value)`, which reads
+ * the same fields and carries its own type, so one row can stand for two
+ * entity types.
+ */
 async function finish(
-	value: unknown,
+	given: unknown,
 	typename: string,
 	ctx: unknown,
 	info: GraphQLResolveInfo,
 ): Promise<object | null> {
+	const value = await given;
 	if (value === null || value === undefined) return null;
 	if (value instanceof Error) throw value;
 	if (typeof value !== 'object') {
@@ -62,13 +71,14 @@ async function finish(
 		);
 	}
 	const type = info.schema.getType(typename);
-	typenames.set(
-		value,
-		isInterfaceType(type)
-			? await runtimeTypeName(value, type, ctx, info)
-			: typename,
-	);
-	return value;
+	const name = isInterfaceType(type)
+		? await runtimeTypeName(value, type, ctx, info)
+		: typename;
+	const recorded = typenames.get(value);
+	const entity: object =
+		recorded === undefined || recorded === name ? value : Object.create(value);
+	typenames.set(entity, name);
+	return entity;
 }
 
 /** Calls a batched resolver once and checks that it answers every reference. */

@@ -317,6 +317,35 @@ describe('_entities', () => {
 		]);
 	});
 
+	test('one object returned for two entity types keeps each type', async () => {
+		const shared = Object.freeze({ id: 's', name: 'shared', title: 'shared' });
+		const service = subgraph({
+			User: { __resolveReference: () => shared },
+			Media: { __resolveReference: () => shared },
+			Product: {
+				__resolveReferences: (references) => references.map(() => shared),
+			},
+		});
+		const representations = [
+			{ __typename: 'User', id: 's' },
+			{ __typename: 'Media', id: 's' },
+			{ __typename: 'Product', id: 's' },
+			{ __typename: 'User', id: 's' },
+		];
+		const expected = [
+			{ __typename: 'User', id: 's', name: 'shared' },
+			{ __typename: 'Media', id: 's', title: 'shared' },
+			{ __typename: 'Product', id: 's', name: 'shared' },
+			{ __typename: 'User', id: 's', name: 'shared' },
+		];
+		// twice: the second request finds the object already recorded
+		for (const _ of [1, 2]) {
+			const { data, errors } = await entities(service, representations);
+			expect(errors).toBeUndefined();
+			expect(data?._entities).toEqual(expected);
+		}
+	});
+
 	test('an entity interface resolves to the object type of its value', async () => {
 		const service = subgraph();
 		const { data, errors } = await entities(service, [
@@ -354,6 +383,32 @@ describe('_entities', () => {
 });
 
 describe('null and error per item', () => {
+	test('a batch may answer promises; one that rejects fails only its own item', async () => {
+		const service = subgraph({
+			Product: {
+				__resolveReferences: (references) =>
+					references.map(({ id }) =>
+						id === '2'
+							? Promise.reject(exposedError('FORBIDDEN', 'Not yours.'))
+							: Promise.resolve(id === '3' ? null : { id, name: 'later' }),
+					),
+			},
+		});
+		const { data, errors } = await entities(service, [
+			{ __typename: 'Product', id: '1' },
+			{ __typename: 'Product', id: '2' },
+			{ __typename: 'Product', id: '3' },
+		]);
+		expect(data?._entities).toEqual([
+			{ __typename: 'Product', id: '1', name: 'later' },
+			null,
+			null,
+		]);
+		expect(errors?.map((error) => [error.path, error.message])).toEqual([
+			[['_entities', 1], 'Not yours.'],
+		]);
+	});
+
 	test('a throw, a rejection and an Error in a batch each fail their own item', async () => {
 		const service = subgraph({
 			User: {
@@ -556,6 +611,15 @@ describe('errors when the schema is built', () => {
 		).toContain(
 			'@key(fields: "org { uid }") names the field "uid", which Org does not have',
 		);
+	});
+
+	test('a key may select __typename', () => {
+		expect(() =>
+			createSubgraphSchema()({
+				typeDefs: `${LINK} ${QUERY} type Product @key(fields: "__typename id owner { __typename id }") { id: ID! owner: Owner } type Owner { id: ID! }`,
+				resolvers: { Product: self },
+			}),
+		).not.toThrow();
 	});
 
 	test('a field added by an extension is a field of the type', () => {

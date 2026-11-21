@@ -75,7 +75,8 @@ const schema = createSubgraphSchema<AppContext>()({
 - It is called once per type and per `_entities` field, whatever the position of that type's
   representations among the others. The answer of `_entities` keeps the order of the request.
 - It returns an array with **one result per reference, in the same order**: an entity, `null`, or an
-  `Error` for the items that failed (see below).
+  `Error` for the items that failed (see below). An item may also be a promise of one of these; a
+  promise that rejects fails its own item only.
 - A type has `__resolveReference` or `__resolveReferences`, not both.
 
 ## Which types are entities
@@ -133,8 +134,10 @@ resolver runs.
 ## What a reference resolver may return
 
 Any object: a plain row, a frozen object, a class instance. It is never changed: the type of each
-result is kept beside it, not written on it, so the same object can be returned from a cache. A
-non-object (a string, a number) is an error for that item.
+result is kept beside it, not written on it, so the same object can be returned from a cache. When one
+object is returned for two entity types (a row that is both a `User` and an `Account`), the second type
+gets `Object.create(row)`: it reads the same fields, and your field resolvers get that wrapper as their
+parent rather than the row itself. A non-object (a string, a number) is an error for that item.
 
 ## The key is checked when the schema is built
 
@@ -172,7 +175,10 @@ are `any` for now; references typed from the keys are on the [roadmap](../roadma
 For a subgraph moved from Apollo's library:
 
 - **A reference resolver is required** for each entity. Apollo's answers the representation itself when
-  there is none.
+  there is none; to keep that, write `__resolveReference: (reference) => reference`.
+- **An entity interface needs its resolver on the interface**: `interface I @key(...)` takes
+  `I.__resolveReference` (or `I.__resolveReferences`), beside those of its implementations.
+- **Both resolvers on one type are refused.** Keep `__resolveReference` or `__resolveReferences`.
 - **`_Entity` leaves out the types whose keys are all `resolvable: false`.** Apollo's lists them.
 - **An unknown `__typename` fails its item, not the whole `_entities` field.**
 - **A throw in `__resolveReference` fails its item**, also when the resolver is not `async`.
