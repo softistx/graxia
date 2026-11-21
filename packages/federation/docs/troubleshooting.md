@@ -19,8 +19,9 @@ extend schema
 
 ## Unknown federation version "v2.x" in @link
 
-The url names a version this package does not define. It knows `v2.0` to `v2.9`; link one of them, or
-upgrade the package when it gains the version you need.
+The url names a version this package does not define, or does not end with the version (a trailing
+slash, a missing `/v2.x`). It knows `v2.0` to `v2.9`; link one of them, or upgrade the package when it
+gains the version you need.
 
 ## A subgraph links the federation specification once
 
@@ -51,6 +52,10 @@ extend schema
 
 An import names something no version has. A directive is imported with its `@` (`"@key"`), a type
 without (`"FieldSet"`). The message lists what the version has.
+
+## "@shareable" and "@key" are both imported as "@x"
+
+Two imports were renamed to the same name. Give each its own `as:`.
 
 ## An @link import is a string such as "@key", or an object such as { name: "@key", as: "@primaryKey" }
 

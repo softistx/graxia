@@ -95,8 +95,8 @@ describe('federationDirectives', () => {
 		};
 		expect(of('v2.1', 'shareable').isRepeatable).toBe(false);
 		expect(of('v2.2', 'shareable').isRepeatable).toBe(true);
-		expect(of('v2.3', 'tag').locations).not.toContain('SCHEMA');
-		expect(of('v2.4', 'tag').locations).toContain('SCHEMA');
+		expect(of('v2.2', 'tag').locations).not.toContain('SCHEMA');
+		expect(of('v2.3', 'tag').locations).toContain('SCHEMA');
 		expect(of('v2.6', 'override').args.map((arg) => arg.name)).toEqual([
 			'from',
 		]);

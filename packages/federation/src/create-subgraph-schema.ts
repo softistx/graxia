@@ -5,13 +5,9 @@ import {
 	type SchemaWithContext,
 } from '@softistx/graxia';
 import { type DefinitionNode, type DocumentNode, Kind } from 'graphql';
+import { assertComposeDirectives, assertDirectivesAvailable } from './checks';
 import { federationDefinitions, LINK_DEFINITIONS } from './directives';
-import {
-	assertComposeDirectives,
-	assertFederationDirectivesAvailable,
-	type FederationLink,
-	readFederationLink,
-} from './link';
+import { type FederationLink, readFederationLink } from './link';
 import {
 	printSubgraphSdl,
 	queryTypeName,
@@ -82,9 +78,10 @@ export function createSubgraphSchema<Ctx = unknown, R = Resolvers<Ctx>>() {
 	return (
 		options: SubgraphSchemaOptions<R> & ContextCheck<Ctx, R>,
 	): SchemaWithContext<Ctx> => {
-		const written = toSubgraphDocument(options.typeDefs);
+		const { typeDefs, resolvers: given, ...rest } = options;
+		const written = toSubgraphDocument(typeDefs);
 		const link = readFederationLink(written);
-		assertFederationDirectivesAvailable(written, link);
+		assertDirectivesAvailable(written, link);
 		assertComposeDirectives(written, link);
 		const query = queryTypeName(written);
 		const document: DocumentNode = {
@@ -95,14 +92,13 @@ export function createSubgraphSchema<Ctx = unknown, R = Resolvers<Ctx>>() {
 				...serviceDefinitions(written, query),
 			],
 		};
-		const given = options.resolvers;
 		const maps = (
 			Array.isArray(given) ? given : given ? [given] : []
 		) as readonly Resolvers<unknown>[];
 		return createSchema<unknown>()({
+			...rest,
 			typeDefs: document,
 			resolvers: [serviceResolvers(query, printSubgraphSdl(written)), ...maps],
-			...(options.incremental === false ? { incremental: false } : {}),
 		}) as SchemaWithContext<Ctx>;
 	};
 }

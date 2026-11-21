@@ -86,8 +86,8 @@ directives exist and their shape:
 | v2.0    | `@key`, `@requires`, `@provides`, `@external`, `@shareable`, `@extends`, `@override`, `@inaccessible`, `@tag`, `FieldSet` |
 | v2.1    | `@composeDirective`                                                                                                       |
 | v2.2    | `@shareable` becomes repeatable                                                                                           |
-| v2.3    | `@interfaceObject`                                                                                                        |
-| v2.4    | `@tag` on `SCHEMA`                                                                                                        |
+| v2.3    | `@interfaceObject`; `@tag` on `SCHEMA`                                                                                    |
+| v2.4    | nothing new                                                                                                               |
 | v2.5    | `@authenticated`, `@requiresScopes`, `Scope`                                                                              |
 | v2.6    | `@policy`, `Policy`                                                                                                       |
 | v2.7    | `@override(label:)`                                                                                                       |
@@ -149,9 +149,14 @@ the missing ones are added.
 ### `@cost` and `@listSize`
 
 graxia already defines `@cost` and `@listSize` for its cost limit, with the same shape as federation
-v2.9. Without an import they are graxia's and stay local to the subgraph. Import them
-(`import: ["@cost", "@listSize"]`, v2.9) and they are the federation ones: the same limit applies in the
-subgraph, and the composer carries them to the supergraph.
+v2.9.
+
+- **Imported** (`import: ["@cost", "@listSize"]`, v2.9): they are the federation ones. graxia's cost
+  limit reads them in the subgraph as before.
+- **Not imported**: they are graxia's own and local to the subgraph. `_service.sdl` then applies two
+  directives the federation link does not give, and a composer refuses that SDL (Apollo's does). Import
+  them in a subgraph that is composed. How graxia handles the local ones at composition is decided with
+  the composition work (S36 of the plan).
 
 ## `_service { sdl }`
 

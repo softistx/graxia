@@ -34,6 +34,12 @@ export function positionOf(node: {
 	return node.loc ? position(node.loc.source, node.loc.start) : undefined;
 }
 
+/** The file name of the first definition parsed with locations, for an error about the whole document. */
+export function sourceNameOf(document: DocumentNode): string | undefined {
+	return document.definitions.find((definition) => definition.loc)?.loc?.source
+		.name;
+}
+
 /** A `GraxiaConfigError` whose message starts with the node's `file:line:column`. */
 export function errorAt(
 	node: { readonly loc?: Location | undefined } | undefined,

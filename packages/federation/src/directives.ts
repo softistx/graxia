@@ -94,14 +94,13 @@ const ELEMENT_LIST: readonly Element[] = [
 		name: '@tag',
 		since: 0,
 		sdl: (minor) =>
-			`directive @tag(name: String!) repeatable on ${ELEMENTS}${minor >= 4 ? ' | SCHEMA' : ''}`,
+			`directive @tag(name: String!) repeatable on ${ELEMENTS}${minor >= 3 ? ' | SCHEMA' : ''}`,
 	},
 	{ name: 'FieldSet', since: 0, sdl: () => 'scalar FieldSet' },
 	{
 		name: '@composeDirective',
 		since: 1,
-		sdl: () =>
-			'directive @composeDirective(name: String!) repeatable on SCHEMA',
+		sdl: () => 'directive @composeDirective(name: String) repeatable on SCHEMA',
 	},
 	{
 		name: '@interfaceObject',
@@ -220,8 +219,11 @@ export const LINK_DEFINITIONS: readonly DefinitionNode[] = parse(
 	{ noLocation: true },
 ).definitions;
 
-/** `@cost` and `@listSize` are core's `costDirectives`: the same definitions. */
-const CORE_OWNED = new Set(['cost', 'listSize']);
+/**
+ * `@cost` and `@listSize` are core's `costDirectives`, with the same
+ * definitions: without an import these two names are graxia's own.
+ */
+export const CORE_OWNED: ReadonlySet<string> = new Set(['cost', 'listSize']);
 const SPECIFIED = new Set(specifiedDirectives.map(({ name }) => name));
 
 /**

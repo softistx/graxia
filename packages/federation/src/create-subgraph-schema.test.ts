@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { createGraxia, GraxiaConfigError } from '@softistx/graxia';
+import {
+	computeOperationCost,
+	createGraxia,
+	GraxiaConfigError,
+} from '@softistx/graxia';
 import { createTestClient } from '@softistx/graxia/testing';
-import { graphqlSync, parse, print, Source } from 'graphql';
+import { type DocumentNode, graphqlSync, parse, print, Source } from 'graphql';
 import { createSubgraphSchema } from './create-subgraph-schema';
 import {
 	elementNames,
@@ -18,11 +22,14 @@ const sdlOf = (schema: ReturnType<ReturnType<typeof createSubgraphSchema>>) => {
 	return (result.data as { _service: { sdl: string } })._service.sdl;
 };
 
-const build = (typeDefs: string | Source | readonly (string | Source)[]) =>
-	createSubgraphSchema()({ typeDefs, incremental: false });
+const build = (
+	typeDefs: string | Source | DocumentNode | readonly (string | Source)[],
+) => createSubgraphSchema()({ typeDefs, incremental: false });
 
 /** The message of the `GraxiaConfigError` a build throws. */
-const refusal = (typeDefs: string | Source | readonly (string | Source)[]) => {
+const refusal = (
+	typeDefs: string | Source | DocumentNode | readonly (string | Source)[],
+) => {
 	try {
 		build(typeDefs);
 	} catch (error) {
@@ -200,6 +207,31 @@ describe('names: imports, renames and prefixes', () => {
 		expect(sdl).toContain('https://example.org/audit/v1.0');
 	});
 
+	test('a DocumentNode is taken as written', () => {
+		const written = parse(
+			`${link('v2.3', '"@key"')} type Query { product: Product } type Product @key(fields: "id") { id: ID! }`,
+		);
+		const schema = build(written);
+		expect(sdlOf(schema)).toBe(print(written));
+		expect(schema.getDirective('key')).toBeDefined();
+	});
+
+	test("core's cost limit reads a federation @cost imported at v2.9", () => {
+		const schema = build(`
+			${link('v2.9', '"@key", "@cost", "@listSize"')}
+			type Query {
+				cheap: Int
+				dear: Int @cost(weight: 7)
+				many: [Item!]! @listSize(assumedSize: 5)
+			}
+			type Item { id: ID! }
+		`);
+		const costOf = (source: string) =>
+			computeOperationCost({ schema, document: parse(source) });
+		expect(costOf('{ dear }') - costOf('{ cheap }')).toBe(7);
+		expect(costOf('{ many { id } }')).toBeGreaterThan(costOf('{ cheap }'));
+	});
+
 	test("@cost without an import stays graxia's own directive", () => {
 		const schema = build(
 			`${link('v2.0', '"@key"')} type Query { ok: Boolean @cost(weight: 2) }`,
@@ -227,8 +259,68 @@ describe('errors name the file, the line and the column', () => {
 	});
 
 	test('no federation @link', () => {
-		expect(refusal('type Query { ok: Boolean }')).toContain(
-			'no federation @link',
+		expect(refusal('type Query { ok: Boolean }')).toStartWith(
+			'typeDefs: The type definitions have no federation @link',
+		);
+		expect(
+			refusal([file('type Query { ok: Boolean }'), 'type A { id: ID }']),
+		).toStartWith(
+			'products.graphql: The type definitions have no federation @link',
+		);
+	});
+
+	test('a document parsed without locations gives the message alone', () => {
+		const bare = (sdl: string) => refusal(parse(sdl, { noLocation: true }));
+		expect(bare('type Query { ok: Boolean }')).toStartWith(
+			'The type definitions have no federation @link',
+		);
+		expect(
+			bare(`${link('v2.0', '"@key"')} type Query { ok: Boolean @shareable }`),
+		).toStartWith('@shareable is not imported by the federation @link.');
+	});
+
+	test('a federation url with a trailing slash is a version error', () => {
+		expect(
+			refusal(
+				file(
+					'extend schema @link(url: "https://specs.apollo.dev/federation/v2.9/")\ntype Query { ok: Boolean }',
+				),
+			),
+		).toStartWith(
+			'products.graphql:1:26: Unknown federation version "v2.9/" in @link',
+		);
+		expect(
+			refusal(
+				'extend schema @link(url: "https://specs.apollo.dev/federation") type Query { ok: Boolean }',
+			),
+		).toContain('Unknown federation version ""');
+	});
+
+	test('an "as" of the link that is not a GraphQL name', () => {
+		expect(
+			refusal(
+				file(
+					'extend schema\n  @link(url: "https://specs.apollo.dev/federation/v2.3", as: "1fed")\ntype Query { ok: Boolean }',
+				),
+			),
+		).toBe(
+			'products.graphql:2:62: The "as" of the federation @link must be a GraphQL name, such as "fed".',
+		);
+	});
+
+	test('two imports renamed to one name', () => {
+		expect(
+			refusal(
+				file(
+					`${link('v2.0', '{ name: "@key", as: "@x" },\n{ name: "@shareable", as: "@x" }')}\ntype Query { ok: Boolean }`,
+				),
+			),
+		).toBe(
+			'products.graphql:2:1: "@key" and "@shareable" are both imported as "@x". Give each its own name.',
+		);
+		// a directive and a type do not share a namespace
+		build(
+			`${link('v2.0', '{ name: "@key", as: "@Same" }, { name: "FieldSet", as: "Same" }')} type Query { ok: Boolean }`,
 		);
 	});
 
@@ -240,7 +332,7 @@ describe('errors name the file, the line and the column', () => {
 				),
 			),
 		).toBe(
-			'products.graphql:2:14: Unknown federation version "v2.99" in @link. This version of @softistx/graxia-federation knows v2.0 to v2.9: link one of them.',
+			'products.graphql:2:14: Unknown federation version "v2.99" in @link (the url ends with the version, without a trailing slash). This version of @softistx/graxia-federation knows v2.0 to v2.9: link one of them.',
 		);
 	});
 
@@ -314,6 +406,18 @@ describe('errors name the file, the line and the column', () => {
 			),
 		).toBe(
 			'products.graphql:3:8: @federation__interfaceObject needs federation v2.3 or later, and the @link asks for v2.0. Raise the version in the url.',
+		);
+	});
+
+	test('a later-version directive under a renamed namespace', () => {
+		expect(
+			refusal(
+				file(
+					'extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", as: "fed")\ntype Query { ok: Boolean }\ntype P @fed__interfaceObject { id: ID }',
+				),
+			),
+		).toBe(
+			'products.graphql:3:8: @fed__interfaceObject needs federation v2.3 or later, and the @link asks for v2.0. Raise the version in the url.',
 		);
 	});
 

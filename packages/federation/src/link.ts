@@ -1,9 +1,9 @@
+import { GraxiaConfigError } from '@softistx/graxia';
 import {
 	type ConstDirectiveNode,
 	type ConstValueNode,
 	type DocumentNode,
 	Kind,
-	visit,
 } from 'graphql';
 import {
 	elementNames,
@@ -13,7 +13,7 @@ import {
 	type FederationVersion,
 	LATEST_FEDERATION_VERSION,
 } from './directives';
-import { errorAt } from './source';
+import { errorAt, sourceNameOf } from './source';
 
 /** What the federation `@link` of a subgraph asks for. */
 export type FederationLink = {
@@ -44,20 +44,20 @@ function linksOf(document: DocumentNode): readonly ConstDirectiveNode[] {
 	);
 }
 
-function argument(
+/** The value of one argument of a directive application. */
+export function argument(
 	link: ConstDirectiveNode,
 	name: string,
 ): ConstValueNode | undefined {
 	return link.arguments?.find((arg) => arg.name.value === name)?.value;
 }
 
-/** `https://specs.apollo.dev/federation/v2.3` → identity and version; `undefined` for anything else than such a url. */
-function splitUrl(
-	url: string,
-): { identity: string; version: string } | undefined {
-	const cut = url.lastIndexOf('/');
-	if (cut === -1) return undefined;
-	return { identity: url.slice(0, cut), version: url.slice(cut + 1) };
+/** The version part of a federation url (`v2.3`, or whatever follows the identity); `undefined` for another specification. */
+function federationVersionIn(url: string): string | undefined {
+	if (url === FEDERATION_IDENTITY) return '';
+	return url.startsWith(`${FEDERATION_IDENTITY}/`)
+		? url.slice(FEDERATION_IDENTITY.length + 1)
+		: undefined;
 }
 
 function versionOf(
@@ -69,7 +69,7 @@ function versionOf(
 	}
 	throw errorAt(
 		argument(link, 'url'),
-		`Unknown federation version "${version}" in @link. This version of @softistx/graxia-federation knows ${FEDERATION_VERSIONS[0]} to ${LATEST_FEDERATION_VERSION}: link one of them.`,
+		`Unknown federation version "${version}" in @link (the url ends with the version, without a trailing slash). This version of @softistx/graxia-federation knows ${FEDERATION_VERSIONS[0]} to ${LATEST_FEDERATION_VERSION}: link one of them.`,
 	);
 }
 
@@ -133,7 +133,23 @@ function readImports(
 	const value = argument(link, 'import');
 	if (!value || value.kind === Kind.NULL) return new Map();
 	const items = value.kind === Kind.LIST ? value.values : [value];
-	return new Map(items.map((item) => readImport(item, version)));
+	const imports = new Map<string, string>();
+	/** The element behind each local name; a directive and a type may share one. */
+	const taken = new Map<string, string>();
+	for (const item of items) {
+		const [element, local] = readImport(item, version);
+		const shown = element.startsWith('@') ? `@${local}` : local;
+		const other = taken.get(shown);
+		if (other !== undefined && other !== element) {
+			throw errorAt(
+				item,
+				`"${other}" and "${element}" are both imported as "${shown}". Give each its own name.`,
+			);
+		}
+		taken.set(shown, element);
+		imports.set(element, local);
+	}
+	return imports;
 }
 
 /**
@@ -147,16 +163,15 @@ function readImports(
 export function readFederationLink(document: DocumentNode): FederationLink {
 	const found = linksOf(document).flatMap((link) => {
 		const url = argument(link, 'url');
-		const parts = url?.kind === Kind.STRING ? splitUrl(url.value) : undefined;
-		return parts?.identity === FEDERATION_IDENTITY
-			? [{ link, version: parts.version }]
-			: [];
+		const version =
+			url?.kind === Kind.STRING ? federationVersionIn(url.value) : undefined;
+		return version === undefined ? [] : [{ link, version }];
 	});
 	const [first, second] = found;
 	if (!first) {
-		throw errorAt(
-			undefined,
-			`The type definitions have no federation @link, so this is not a federation v2 subgraph (federation v1 schemas are not supported). Add: ${EXAMPLE}`,
+		const file = sourceNameOf(document);
+		throw new GraxiaConfigError(
+			`${file ? `${file}: ` : ''}The type definitions have no federation @link, so this is not a federation v2 subgraph (federation v1 schemas are not supported). Add: ${EXAMPLE}`,
 		);
 	}
 	if (second) {
@@ -174,98 +189,4 @@ export function readFederationLink(document: DocumentNode): FederationLink {
 		nameOf: (element) =>
 			imports.get(element) ?? `${namespace}__${element.replace(/^@/, '')}`,
 	};
-}
-
-/** `@cost` and `@listSize` without an import are graxia's own directives. */
-const CORE_OWNED = new Set(['cost', 'listSize']);
-
-/**
- * Refuses a federation directive the document applies under a name the
- * `@link` does not give it: not imported, or from a later version. graphql
- * would only say `Unknown directive`, without a position.
- * @throws {GraxiaConfigError} with the file, line and column of the application.
- */
-export function assertFederationDirectivesAvailable(
-	document: DocumentNode,
-	link: FederationLink,
-): void {
-	const declared = new Set(
-		document.definitions.flatMap((definition) =>
-			definition.kind === Kind.DIRECTIVE_DEFINITION
-				? [definition.name.value]
-				: [],
-		),
-	);
-	const available = new Set(
-		elementNames(link.version)
-			.filter((element) => element.startsWith('@'))
-			.map(link.nameOf),
-	);
-	const prefix = `${link.namespace}__`;
-	visit(document, {
-		[Kind.DIRECTIVE]: (node) => {
-			const used = node.name.value;
-			if (declared.has(used) || available.has(used)) return;
-			if (CORE_OWNED.has(used)) return;
-			const bare = used.startsWith(prefix) ? used.slice(prefix.length) : used;
-			const since = elementSince(`@${bare}`);
-			if (!since) return;
-			if (!elementNames(link.version).includes(`@${bare}`)) {
-				throw errorAt(
-					node,
-					`@${used} needs federation ${since} or later, and the @link asks for ${link.version}. Raise the version in the url.`,
-				);
-			}
-			if (bare === used) {
-				throw errorAt(
-					node,
-					`@${used} is not imported by the federation @link. Add "@${used}" to its import list, or write @${link.nameOf(`@${used}`)}.`,
-				);
-			}
-		},
-	});
-}
-
-/**
- * Checks each `@composeDirective(name:)`: the name starts with `@` and the
- * document declares that directive. The application itself is passed through
- * to `_service.sdl` for the composer.
- * @throws {GraxiaConfigError} with the file, line and column of the application.
- */
-export function assertComposeDirectives(
-	document: DocumentNode,
-	link: FederationLink,
-): void {
-	const compose = link.nameOf('@composeDirective');
-	const declared = new Set(
-		document.definitions.flatMap((definition) =>
-			definition.kind === Kind.DIRECTIVE_DEFINITION
-				? [definition.name.value]
-				: [],
-		),
-	);
-	for (const definition of document.definitions) {
-		if (
-			definition.kind !== Kind.SCHEMA_DEFINITION &&
-			definition.kind !== Kind.SCHEMA_EXTENSION
-		) {
-			continue;
-		}
-		for (const directive of definition.directives ?? []) {
-			if (directive.name.value !== compose) continue;
-			const name = argument(directive, 'name');
-			if (name?.kind !== Kind.STRING || !name.value.startsWith('@')) {
-				throw errorAt(
-					name ?? directive,
-					`@${compose} takes the name of a directive with its "@", such as @${compose}(name: "@myDirective").`,
-				);
-			}
-			if (!declared.has(name.value.slice(1))) {
-				throw errorAt(
-					name,
-					`@${compose}(name: "${name.value}") names a directive the type definitions do not declare. Declare "directive ${name.value} on ..." and @link its specification with import: ["${name.value}"].`,
-				);
-			}
-		}
-	}
 }
