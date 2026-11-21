@@ -2,31 +2,39 @@
 
 Apollo Federation v2 subgraphs on [graxia](https://www.npmjs.com/package/@softistx/graxia): build a subgraph schema from
 SDL with its federation `@link`, get the directive definitions of the linked version, serve `_service { sdl }`,
-and resolve entities for `_entities`, one by one or in one batched call per type.
+resolve entities for `_entities`, one by one or in one batched call per type, and compose the subgraphs into
+a supergraph with errors that say where and what to fix.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
 > [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, and refuses the calls its router did not sign.
+> `_entities` with references typed from the keys, refuses the calls its router did not sign, and
+> composes subgraphs into a supergraph.
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
+- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `./compose` only:
+  `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
 
 ## Subpaths
 
-| Subpath                             | What it holds                                                                                |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@softistx/graxia-federation`       | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
-| `@softistx/graxia-federation/token` | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
+| Subpath                               | What it holds                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
+| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer.            |
+| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
 
 Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`, `FEDERATION_VERSIONS`,
 `LATEST_FEDERATION_VERSION`, `FEDERATION_ERROR_CODES` and the types `SubgraphSchemaOptions`, `SubgraphTypeDefs`,
 `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`, `ReferenceResolver`, `ReferencesResolver`,
 `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`, `SubgraphAuthOptions`, `FederationErrorCode`,
 `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
+
+Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors` and the types `SupergraphSubgraph`,
+`SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`, `CompositionErrorLocation`.
 
 Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
 `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
@@ -208,6 +216,56 @@ await fetch('https://products.internal/graphql', {
 The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
 life a token may claim, a nonce cache against replay and the WebSocket form are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
+
+## Compose a supergraph
+
+`composeSupergraph` builds the supergraph a router serves from the SDL of each subgraph, given as a file
+or as text. It runs on the MIT composer `@theguild/federation-composition`, an optional peer:
+
+```sh
+bun add @theguild/federation-composition
+```
+
+```ts
+import {
+	composeSupergraph,
+	formatCompositionErrors,
+} from '@softistx/graxia-federation/compose';
+
+const result = await composeSupergraph([
+	{
+		name: 'products',
+		url: 'http://products.internal/graphql',
+		file: 'products.graphql',
+	},
+	{
+		name: 'reviews',
+		url: 'http://reviews.internal/graphql',
+		file: 'reviews.graphql',
+	},
+]);
+
+if (!result.ok) {
+	console.error(formatCompositionErrors(result.errors));
+	process.exit(1);
+}
+await Bun.write('supergraph.graphql', result.supergraphSdl); // result.id is its SHA-256
+```
+
+A composition that fails does not throw. Each error has the composer's `code` and `message`, the
+`subgraph`, `file`, `line` and `column` it points at, and a `fix`:
+
+```
+The subgraphs do not compose (1 error).
+
+products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
+  and reviews.graphql:4:3 (subgraph "reviews")
+  Non-shareable field "Product.name" is resolved from multiple subgraphs: it is resolved from subgraphs "products" and "reviews" and defined as non-shareable in all of them
+  Fix: Add @shareable to the field in every subgraph that resolves it, or keep it in one subgraph and mark it @external in the others. To move the field, use @override(from: "<subgraph>") in its new subgraph.
+```
+
+The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
+the error fields, how positions are found and the frequent codes.
 
 ## The directives alone
 

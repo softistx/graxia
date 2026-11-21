@@ -19,12 +19,28 @@ export type SubgraphTypeDefs =
 	| DocumentNode
 	| readonly (string | Source | DocumentNode)[];
 
-/** `file:line:column` of an offset in a source, counting the source's own `locationOffset`. */
-function position(source: Source, offset: number): string {
+/** A position in a source: its name and a 1-based line and column. */
+export interface SourcePlace {
+	readonly file: string;
+	readonly line: number;
+	readonly column: number;
+}
+
+/** The place of an offset in a source, counting the source's own `locationOffset`. */
+export function placeIn(source: Source, offset: number): SourcePlace {
 	const { line, column } = getLocation(source, offset);
 	const first = source.locationOffset;
-	const shifted = line === 1 ? column + first.column - 1 : column;
-	return `${source.name}:${line + first.line - 1}:${shifted}`;
+	return {
+		file: source.name,
+		line: line + first.line - 1,
+		column: line === 1 ? column + first.column - 1 : column,
+	};
+}
+
+/** `file:line:column` of an offset in a source. */
+function position(source: Source, offset: number): string {
+	const { file, line, column } = placeIn(source, offset);
+	return `${file}:${line}:${column}`;
 }
 
 /** `file:line:column` of a node, or `undefined` for a node parsed without locations. */

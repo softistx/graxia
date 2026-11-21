@@ -156,10 +156,10 @@ v2.9.
 
 - **Imported** (`import: ["@cost", "@listSize"]`, v2.9): they are the federation ones. graxia's cost
   limit reads them in the subgraph as before.
-- **Not imported**: they are graxia's own and local to the subgraph. `_service.sdl` then applies two
-  directives the federation link does not give, and a composer refuses that SDL (Apollo's does). Import
-  them in a subgraph that is composed. How graxia handles the local ones at composition is decided with
-  the composition work (S36 of the plan).
+- **Not imported**: they are graxia's own and local to the subgraph. `_service.sdl` then carries their
+  definitions after your document, so a composer reads two directives of the subgraph and leaves them out
+  of the supergraph: the router does not see the weights. Import them to have them in the supergraph. See
+  [Composition](./composition.md#cost-and-listsize).
 
 ## `_service { sdl }`
 
@@ -169,7 +169,8 @@ so a subgraph of mutations only still builds.
 
 `sdl` is the print of your document as written: the `@link`, your types and every directive application.
 It leaves out what was added (the federation definitions, `_service`, `_Entity`, `_entities`), which a
-composer adds itself.
+composer adds itself. The one addition is the definition of `@cost` and `@listSize` when you apply them
+without importing them ([above](#cost-and-listsize)).
 
 ```ts
 import { createTestClient } from '@softistx/graxia/testing';

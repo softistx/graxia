@@ -2,7 +2,7 @@
 	"name": "@softistx/graxia-federation",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, and subgraphAuth for calls signed by the router",
+	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, and composeSupergraph with errors that name the subgraph, the file and line, and the fix",
 	"license": "MIT",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -20,6 +20,11 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./compose": {
+			"types": "./dist/compose/index.d.ts",
+			"import": "./dist/compose/index.js",
+			"default": "./dist/compose/index.js"
+		},
 		"./token": {
 			"types": "./dist/token/index.d.ts",
 			"import": "./dist/token/index.js",
@@ -31,6 +36,8 @@
 		"graphql",
 		"federation",
 		"subgraph",
+		"supergraph",
+		"composition",
 		"bun"
 	],
 	"repository": {
@@ -50,6 +57,7 @@
 	"nxgt": {
 		"entrypoints": [
 			"src/index.ts",
+			"src/compose/index.ts",
 			"src/token/index.ts"
 		]
 	},
@@ -58,16 +66,22 @@
 		"@graphql-codegen/cli": "^8.0.0",
 		"@graphql-codegen/typescript": "^7.0.1",
 		"@graphql-codegen/typescript-resolvers": "^7.0.1",
+		"@graphql-tools/federation": "4.6.6",
 		"@softistx/graxia": "workspace:^",
+		"@theguild/federation-composition": "0.27.2",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"
 	},
 	"peerDependencies": {
 		"@softistx/graxia": "workspace:^",
+		"@theguild/federation-composition": "^0.27.2",
 		"graphql": "^17.1.0",
 		"typescript": "^6.0.3 || ^7.0.0"
 	},
 	"peerDependenciesMeta": {
+		"@theguild/federation-composition": {
+			"optional": true
+		},
 		"typescript": {
 			"optional": true
 		}

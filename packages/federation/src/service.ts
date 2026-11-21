@@ -7,6 +7,8 @@ import {
 	parse,
 	print,
 } from 'graphql';
+import type { FederationLink } from './link';
+import { localCostDefinitions } from './local-cost';
 
 /** The name of the query root type: the schema definition's, or `Query`. */
 export function queryTypeName(document: DocumentNode): string {
@@ -75,9 +77,18 @@ export function serviceResolvers(
 
 /**
  * The SDL a composer reads from `_service { sdl }`: the print of the document
- * as written, with its `@link` and every directive application. `printSchema`
- * would drop them.
+ * as written, with its `@link` and every directive application (`printSchema`
+ * would drop them), followed by the definitions of graxia's own `@cost` and
+ * `@listSize` when the document applies them without importing them.
  */
-export function printSubgraphSdl(document: DocumentNode): string {
-	return print(document);
+export function printSubgraphSdl(
+	document: DocumentNode,
+	link: FederationLink,
+): string {
+	const local = localCostDefinitions(document, link);
+	return print(
+		local.length === 0
+			? document
+			: { ...document, definitions: [...document.definitions, ...local] },
+	);
 }

@@ -135,7 +135,7 @@ export function createSubgraphSchema<
 		];
 		definitions.push(...orphanDefinitions(definitions));
 		const builtIn: Resolvers<unknown>[] = [
-			serviceResolvers(query, printSubgraphSdl(written)),
+			serviceResolvers(query, printSubgraphSdl(written, link)),
 		];
 		if (entities.objects.length > 0) {
 			builtIn.push(entityResolvers(query, registry));

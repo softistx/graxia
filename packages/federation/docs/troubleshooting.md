@@ -2,7 +2,7 @@
 
 The errors a consumer can hit, headed by the message as it appears. Unless an entry says otherwise, they
 are `GraxiaConfigError`s thrown by `createSubgraphSchema` when the schema is built; a message about the SDL starts with `file:line:column`
-(see [Errors](./guide/subgraph.md#errors)).
+(see [Errors](./guide/subgraph.md#errors)). The errors of `composeSupergraph` are under [Composition](#composition).
 
 ## The type definitions have no federation @link
 
@@ -449,3 +449,158 @@ is wrong with the request, and it is the one case of Apollo's subgraph compatibi
 
 There is no option to turn on. Federated tracing is on the [roadmap](./roadmap.md) under Later; until
 then, time the subgraph with the tracing of your own server.
+
+# Composition
+
+The errors of `composeSupergraph` (`@softistx/graxia-federation/compose`). The first seven are
+`GraxiaConfigError`s it throws. The others are the `message` of a `CompositionError` in the `errors` of a
+result whose `ok` is `false`: the composer's own wording, with the `code` named in each entry. See the
+[composition guide](./guide/composition.md#errors).
+
+## composeSupergraph needs the optional peer "@theguild/federation-composition", which is not installed.
+
+The composer is an optional peer, so that a subgraph does not install it. The process that composes does:
+
+```sh
+bun add @theguild/federation-composition
+```
+
+## composeSupergraph takes at least one subgraph
+
+The list is empty, or is not an array. Pass one entry per subgraph:
+
+```ts
+await composeSupergraph([
+	{
+		name: 'products',
+		url: 'http://products.internal/graphql',
+		file: 'products.graphql',
+	},
+]);
+```
+
+## composeSupergraph: subgraphs[0] needs a "name", such as "products".
+
+An entry has no `name`, or an empty one. The name is the subgraph's in the supergraph, and the one the
+router calls it by.
+
+## composeSupergraph: two subgraphs are named "products". Give each subgraph its own name.
+
+Two entries share a `name`. A list built from a directory of files often names each subgraph after its
+file: check for two files with the same base name.
+
+## composeSupergraph: the subgraph "products" needs a "url", such as "http://products.internal/graphql".
+
+The `url` is written to the supergraph, where the router reads it. Give it even for a supergraph you only
+check.
+
+## composeSupergraph: the subgraph "products" takes either "typeDefs" (its SDL) or "file" (the path of its SDL), not both.
+
+Also `…, not neither.` Give the SDL one way: `file: 'products.graphql'`, or `typeDefs` with the SDL
+itself. A `typeDefs: undefined` left by a failed read counts as neither.
+
+## composeSupergraph: the file "products.graphql" of the subgraph "products" does not exist.
+
+The message ends with the working directory the path was resolved from. A path beside the calling module
+is built from it:
+
+```ts
+const file = new URL('./products.graphql', import.meta.url).pathname;
+```
+
+## Non-shareable field "Product.name" is resolved from multiple subgraphs
+
+`INVALID_FIELD_SHARING`. Two subgraphs declare the field and at least one does not mark it `@shareable`,
+so the router cannot tell which one owns it. A `@key` field is exempt. Pick one:
+
+```graphql
+# both resolve it, with the same result
+type Product @key(fields: "id") {
+	id: ID!
+	name: String @shareable
+}
+```
+
+```graphql
+# one owns it; the other only reads it (in a @requires or a @provides)
+type Product @key(fields: "id") {
+	id: ID!
+	name: String @external
+}
+```
+
+Import what you use: `import: ["@key", "@shareable"]`.
+
+## The following supergraph API query: … cannot be satisfied by the subgraphs because:
+
+`SATISFIABILITY_ERROR`. The message shows a query the supergraph would accept and, per subgraph, why the
+router cannot plan it. The usual line is `cannot move to subgraph "profiles", which has field "User.name",
+because type "User" has no @key defined in subgraph "profiles"`: the field lives in a subgraph the router
+cannot enter for that type. Make the type an entity there:
+
+```graphql
+type User @key(fields: "id") {
+	id: ID!
+	name: String
+}
+```
+
+and give it a reference resolver (`__resolveReference`). The locations point at the type in the subgraph
+the query starts from and at the field in the subgraph that has it.
+
+## On type "Product", for @key(fields: "sku"): Cannot query field "sku" on type "Product"
+
+`KEY_INVALID_FIELDS`. The key names a field the type does not declare in that subgraph. Add the field, or
+correct the selection. `createSubgraphSchema` refuses the same mistake when the subgraph is built
+([entry above](#keyfields-sku-names-the-field-sku-which-product-does-not-have)).
+
+## Field "Product.weight" is marked @external but is not used in any federation directive
+
+`EXTERNAL_UNUSED`. An `@external` field says "another subgraph resolves this, and I read it". Nothing in
+the subgraph reads it. Remove the field, or use it:
+
+```graphql
+type Product @key(fields: "id") {
+	id: ID!
+	weight: Int @external
+	shippingCost: Int @requires(fields: "weight")
+}
+```
+
+## Field "Product.weight" is marked @external on all the subgraphs in which it is listed
+
+`EXTERNAL_MISSING_ON_BASE`. Every subgraph that lists the field marks it `@external`, so none resolves
+it. Declare it, without `@external`, in the subgraph that owns it.
+
+## Type of field "Product.price" is incompatible across subgraphs
+
+`FIELD_TYPE_MISMATCH`. The field is `String` in one subgraph and `Int` in another. Use one named type;
+subgraphs may differ only in nullability and list wrapping.
+
+## Invalid version v2.10 for the federation feature in @link directive on schema
+
+`UNKNOWN_FEDERATION_LINK_VERSION`. The composer knows federation v2.0 to v2.9. Lower the version in the
+`@link` url; `createSubgraphSchema` builds the same range.
+
+## Unknown directive "@tag". If you meant the "@tag" federation directive, you should use fully-qualified name "@federation__tag" or add "@tag" to the `import` argument of the @link to the federation specification.
+
+`INVALID_GRAPHQL`. The subgraph applies a federation directive its `@link` does not import. Add it to
+the import list. SDL served by `createSubgraphSchema` cannot have this mistake, which it refuses first;
+SDL written by hand or by another tool can.
+
+## Syntax Error: Expected Name, found "}".
+
+`INVALID_GRAPHQL`, with the file, line and column of the token. The SDL of a subgraph does not parse.
+Every subgraph is parsed before composing, so the `errors` list each file that fails.
+
+## No queries found in any subgraph: a supergraph must have a query root type.
+
+`NO_QUERIES`, with no location. No subgraph declares a field on the query root. A subgraph of entities
+only is fine as long as another one has a `type Query { ... }`.
+
+## A composition error has a `subgraph` and no `line`
+
+Not a message: the position of an error between subgraphs is looked up from the type or field its message
+quotes, and nothing in the subgraph's SDL matched (the message quotes none, or a name the subgraph does not
+declare). The `subgraph`, the `file` and the `message` are still right. SDL given as a string has no
+`file`; pass a `Source` to name it. See [where the position comes from](./guide/composition.md#where-the-position-comes-from).
