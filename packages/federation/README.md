@@ -229,6 +229,52 @@ const schema = new GraphQLSchema({
 });
 ```
 
+## Compatibility
+
+The subgraph is checked against [Apollo's subgraph compatibility suite](https://github.com/apollographql/apollo-federation-subgraph-compatibility)
+(`@apollo/federation-subgraph-compatibility` 3.0.1). Its `products` schema is a fixture subgraph in this
+repository ([`packages/federation/src/compat`](https://github.com/softistx/graxia/tree/develop/packages/federation/src/compat),
+not shipped in the installed package), and each of its cases is a spec that runs on every change.
+
+| Suite case              | Required | Status        | What is checked                                                                          |
+| ----------------------- | -------- | ------------- | ---------------------------------------------------------------------------------------- |
+| `_service`              | yes      | supported     | `_service { sdl }` holds the schema as written.                                          |
+| `@link`                 | yes      | supported     | One federation `@link`, importing federation names only.                                 |
+| `@key` (single)         | yes      | supported     | `_entities` resolves `User` by `email`.                                                  |
+| `@key` (multi)          | no       | supported     | `_entities` resolves `DeprecatedProduct` by `sku package`.                               |
+| `@key` (composite)      | no       | supported     | `_entities` resolves `ProductResearch` by `study { caseNumber }`.                        |
+| repeatable `@key`       | no       | supported     | `_entities` resolves `Product` by each of its three keys, in the order asked.            |
+| `@requires`             | no       | supported     | The field is computed from the `@external` fields the representation carries.            |
+| `@provides`             | no       | supported     | The subgraph answers the provided field itself.                                          |
+| `@shareable`            | no       | supported     | In the SDL; the shared type's fields resolve.                                            |
+| `@tag`                  | no       | supported     | In the SDL.                                                                              |
+| `@override`             | no       | supported     | In the SDL; the field taken over is answered, by a query and by `_entities`.             |
+| `@inaccessible`         | no       | supported     | In the SDL; the subgraph still serves the field.                                         |
+| `@composeDirective`     | no       | supported     | The custom `@link`, its `@composeDirective` and the directive definition are in the SDL. |
+| `@interfaceObject`      | no       | supported     | `_entities` resolves the `@interfaceObject` entity and its added fields.                 |
+| federated tracing, ftv1 | no       | not supported | The `apollo-federation-include-trace` header is ignored: no `extensions.ftv1`.           |
+
+The cases the suite sends through Apollo Router (`@requires`, `@override`, `@interfaceObject`) are checked
+with the request a router sends the subgraph for them. The three required cases also run on every
+federation version from v2.0 to v2.9, the suite's schema on v2.3 (the version it links) to v2.9, and the
+directive cases on v2.3. The suite's schema is refused below v2.3, where `@interfaceObject` does not exist
+(see [troubleshooting](./docs/troubleshooting.md#interfaceobject-needs-federation-v23-or-later-and-this-link-asks-for-v20)).
+
+The suite itself accepts a federation `@link` from v2.0 to v2.7 only: a subgraph that links v2.8 or v2.9
+fails its required `@link` case, though graxia serves those versions.
+
+To check your own subgraph against the suite, it must implement the suite's `products` schema and return
+its reference data: the suite queries those exact types and values. The fixture linked above is a complete
+example. Serve it, then run the suite's CLI:
+
+```sh
+APOLLO_ELV2_LICENSE=accept npx @apollo/federation-subgraph-compatibility@3.0.1 pm2 --endpoint http://localhost:4001/graphql
+```
+
+The suite itself is MIT; the variable accepts the [Elastic License 2.0](https://go.apollo.dev/elv2) of the
+Apollo Router and composition binaries that Rover downloads for the run. The run uses ports 4000, 4002,
+4003 and 8088 beside your subgraph's, and the suite asks for Node 24 or later and npm 11.6 or later.
+
 ## Documentation
 
 See [`docs/`](./docs) for the guides, troubleshooting and roadmap of this package.

@@ -438,3 +438,14 @@ subgraphAuth({
 
 A `GraxiaConfigError` when the plugin is created. To leave a subgraph open, remove the plugin; to keep
 its public fields open and close `_entities` and `_service`, use `protect: 'federation'`.
+
+## No `extensions.ftv1` in the answer: the router shows no federated trace for this subgraph
+
+A router that collects federated traces sends the header `apollo-federation-include-trace: ftv1` and reads
+the subgraph's timings from `extensions.ftv1`. This package ignores the header: the answer has its `data`
+and no `extensions.ftv1`, so the router reports the fetch without the subgraph's per-field timings. Nothing
+is wrong with the request, and it is the one case of Apollo's subgraph compatibility suite marked
+"not supported" in the [compatibility table](../README.md#compatibility).
+
+There is no option to turn on. Federated tracing is on the [roadmap](./roadmap.md) under Later; until
+then, time the subgraph with the tracing of your own server.
