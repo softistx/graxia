@@ -1,0 +1,299 @@
+# The router
+
+`createRouter` serves a Federation 2 supergraph as one GraphQL API. Clients send their operations to the
+router; it checks them like any graxia endpoint, then resolves each field by calling the subgraph that
+owns it and puts the answers together.
+
+- [Serving a supergraph](#serving-a-supergraph)
+- [What the router returns](#what-the-router-returns)
+- [Edge options](#edge-options)
+- [How subgraphs are called](#how-subgraphs-are-called)
+- [Urls and timeouts](#urls-and-timeouts)
+- [Options](#options)
+- [Errors and masking](./errors.md) (its own page)
+- [Testing](#testing)
+- [Not yet](#not-yet)
+
+## Serving a supergraph
+
+The router needs the supergraph SDL: the schema composition produces from the subgraphs, with the
+`join__*` directives that say which subgraph owns which field and where each subgraph listens.
+`composeSupergraph` of [`@softistx/graxia-federation/compose`](../../../federation/docs/guide/composition.md)
+makes it; any Federation 2 composition does.
+
+```ts
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
+import { createRouter } from '@softistx/graxia-router';
+
+const composed = await composeSupergraph([
+	{
+		name: 'users',
+		url: 'http://localhost:4001/graphql',
+		file: 'users.graphql',
+	},
+	{
+		name: 'products',
+		url: 'http://localhost:4002/graphql',
+		file: 'products.graphql',
+	},
+	{
+		name: 'reviews',
+		url: 'http://localhost:4003/graphql',
+		file: 'reviews.graphql',
+	},
+]);
+if (!composed.ok)
+	throw new Error(composed.errors.map((e) => e.message).join('\n'));
+
+const router = createRouter({ supergraph: composed.supergraphSdl });
+router.serve({ port: 4000 });
+```
+
+In production, compose in CI, commit or ship the supergraph file, and read it at start:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const router = createRouter({
+	supergraph: await Bun.file('supergraph.graphql').text(),
+});
+```
+
+`supergraph` is the SDL text, not a path. `createRouter` throws a `GraxiaConfigError` at once when the
+text is not a supergraph or an option cannot be used (see
+[Troubleshooting](../troubleshooting.md#createrouter)); it does not call the subgraphs to build its
+schema, so the router starts while they are still starting.
+
+## What the router returns
+
+A `Router` is a graxia instance: the same object `createGraxia` returns, over the supergraph.
+
+| member                              | what it does                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `fetch(request)`                    | handles one request; mount it in your own `Bun.serve`                  |
+| `serve(options)`                    | starts `Bun.serve` with the router                                     |
+| `execute({ document, … })`          | runs one operation in process, through the same pipeline               |
+| `schema`                            | the public API schema: the supergraph without the federation machinery |
+| `ready`, `dispose()`                | plugin setup, and graceful shutdown                                    |
+| `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                 |
+| `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                     |
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const router = createRouter({
+	supergraph: await Bun.file('supergraph.graphql').text(),
+});
+
+// In your own server, beside other routes.
+Bun.serve({
+	port: 4000,
+	routes: {
+		'/health': () => new Response('ok'),
+		'/graphql': (request) => router.fetch(request),
+	},
+});
+
+// On shutdown: waits for the operations in flight.
+await router.dispose();
+```
+
+`router.schema` has no `_entities`, `_service` or `join__*`: it is what a client can query, and what
+introspection shows when it is on.
+
+## Edge options
+
+`RouterOptions` is every option of `createGraxia` except `schema`, plus the router's own (see
+[Options](#options)). The core options are passed to core unchanged, and each check runs once, at the
+router, on the client's operation, before any subgraph is called:
+
+```ts
+import { definePlugin } from '@softistx/graxia';
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+// The documents your clients may send, by id (Relay, graphql-codegen or Apollo format).
+const manifest = await Bun.file('persisted-documents.json').json();
+
+const audit = definePlugin({
+	name: 'audit',
+	onExecute: ({ args }) => console.info('operation', args.operationName),
+});
+
+const router = createRouter({
+	supergraph,
+	path: '/graphql',
+	limits: { depth: 8, aliases: 30, cost: { max: 5_000, defaultListSize: 20 } },
+	csrf: { requireHeader: ['x-graphql-client'] },
+	trustedDocuments: { manifest, mode: 'strict' },
+	introspection: false,
+	plugins: [audit],
+	onUnexpected: (error, info) => console.error(info.correlationId, error),
+});
+```
+
+- **Limits and cost** count the client's operation against the public schema. An operation over a limit
+  is refused with `GRAPHQL_VALIDATION_FAILED` and no subgraph sees it.
+- **CSRF** and the origin checks protect the router's endpoint, as on any graxia endpoint.
+- **Trusted documents** are the client's documents, by id. The queries the router sends to subgraphs are
+  its own and are not in the manifest.
+- **Introspection** follows `NODE_ENV` (off in production) unless you set it.
+- **Plugins** run once per client operation, not once per subgraph call.
+- **Masking** is core's, and the router adds its own rule for what subgraphs return: see
+  [Errors and masking](./errors.md).
+
+The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
+[`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
+
+### The host context and the plugins' context
+
+The host context is typed like `createGraxia`'s, and every plugin's required context
+(`definePlugin<In>()`) is checked against what the host, the `context` factory and the plugins before it
+provide. The curried form names the host explicitly and keeps the check:
+
+```ts
+import { definePlugin } from '@softistx/graxia';
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+interface Host {
+	tenant: string;
+}
+
+const needsTenant = definePlugin<{ tenant: string }>()({
+	name: 'needs-tenant',
+	onContext: ({ context }) => ({ schemaName: `tenant_${context.tenant}` }),
+});
+
+const router = createRouter<Host>()({ supergraph, plugins: [needsTenant] });
+
+export default {
+	fetch: (request: Request) => router.fetch(request, { tenant: 'acme' }),
+};
+```
+
+Without `Host`, the same plugin is a type error on `plugins` ("plugin "needs-tenant" needs
+context.tenant, which nothing provides"). As with `createGraxia`, do not write `createRouter<Host>({ … })`
+with a type argument on the direct call: it turns inference, and so the check, off. See
+[core's context guide](../../../core/docs/guide/context.md#what-the-compiler-checks).
+
+## How subgraphs are called
+
+- **One HTTP `POST` per step of the plan**, as JSON (`{ query, variables, operationName }`), with
+  `accept: application/graphql-response+json, application/json`. Root fields owned by different subgraphs
+  are fetched in parallel.
+- **Entities are batched**: the entities of one type needed at one step go to their subgraph in a single
+  `_entities` call, whatever the number of rows. A list of 50 products with their reviews is one call to
+  the products subgraph and one to the reviews subgraph, not 51.
+- **Mutations run in order**: the root fields of a mutation are sent one after the other, each waiting for
+  the one before, also when they belong to different subgraphs.
+- **No client header is forwarded.** A subgraph receives `content-type: application/json` and the
+  `accept` header above, and nothing of the client's request (no `authorization`, no `cookie`). Passing headers by allow-list is on the
+  [roadmap](../roadmap.md).
+- **A client that leaves aborts the calls.** When the client's request is aborted, the subgraph calls in
+  flight are aborted too.
+- **Redirects are not followed.** A subgraph that answers a 3xx fails with `SUBGRAPH_BAD_RESPONSE`: the
+  router's request, and what it carries, never goes to an address the supergraph did not name.
+
+## Urls and timeouts
+
+Each subgraph is called at the url the supergraph gives it. `subgraphs` changes one without composing
+again, by the subgraph's name:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	subgraphs: {
+		users: { url: process.env['USERS_URL'] ?? 'http://localhost:4001/graphql' },
+	},
+});
+```
+
+A url is `http:` or `https:` and carries no user name or password; anything else is a `GraxiaConfigError`.
+
+A call that takes longer than its timeout, body included, is aborted and fails with `SUBGRAPH_TIMEOUT`.
+The default is 30 seconds (`DEFAULT_SUBGRAPH_TIMEOUT_MS`):
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	subgraphTimeoutMs: 10_000, // every subgraph
+	subgraphs: { reports: { timeoutMs: 60_000 } }, // this one
+});
+```
+
+A timeout is a whole number of milliseconds from 1 to 2 147 483 647 (`MAX_SUBGRAPH_TIMEOUT_MS`, about 24
+days: the longest delay a timer holds). There is no way to turn it off.
+
+## Options
+
+The router's own options; every other option is `createGraxia`'s, documented in
+[core's guides](../../../core/docs/README.md).
+
+| Option                  | Type                                                   | Default                                         | Effect                                                                                                        |
+| ----------------------- | ------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `supergraph`            | `string`                                               | required                                        | The supergraph SDL (the text, not a path). It names the subgraphs and their urls.                             |
+| `subgraphs`             | `Record<string, { url?: string; timeoutMs?: number }>` | `{}`                                            | Changes the url or the timeout of a subgraph, by its composed name. An unknown name is a `GraxiaConfigError`. |
+| `subgraphTimeoutMs`     | `number`                                               | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                |
+| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                                | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                    |
+
+## Testing
+
+The router works with core's test client, in process and without a socket. Start each subgraph on a free
+local port, point the router at it, and stop both at the end:
+
+```ts
+import { createGraxia } from '@softistx/graxia';
+import { createTestClient } from '@softistx/graxia/testing';
+import { createSubgraphSchema } from '@softistx/graxia-federation';
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+// The users subgraph, as your service builds it.
+const usersGraxia = createGraxia({
+	schema: createSubgraphSchema()({
+		typeDefs: await Bun.file('users.graphql').text(),
+		resolvers: { Query: { me: () => ({ id: 'u1', name: 'Ada' }) } },
+	}),
+});
+const users = Bun.serve({
+	hostname: '127.0.0.1',
+	port: 0,
+	fetch: (request) => usersGraxia.fetch(request),
+});
+const usersUrl = `http://127.0.0.1:${users.port}/graphql`;
+
+const router = createRouter({
+	supergraph,
+	subgraphs: { users: { url: usersUrl } },
+});
+const client = createTestClient(router);
+
+const { data, errors, status } = await client.query('{ me { name } }');
+console.log(status, data, errors);
+
+await router.dispose();
+await users.stop(true);
+await usersGraxia.dispose();
+```
+
+## Not yet
+
+These come with the next steps of the [roadmap](../roadmap.md):
+
+- **Subscriptions**: a subscription sent to the router is refused with `SUBSCRIPTION_NOT_SUPPORTED`.
+- **`@defer` and `@stream`** across subgraphs.
+- **Headers** forwarded to subgraphs, and signed subgraph calls.
+- **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
+  with.
+- **Retries** and plugin phases around a subgraph call.

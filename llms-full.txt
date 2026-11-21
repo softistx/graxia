@@ -1001,6 +1001,13 @@ const graxia = createGraxia<{ tenant: string }>()({
 
 The errors are listed in [Troubleshooting](../troubleshooting.md).
 
+A function that wraps `createGraxia` and takes its options can run the same check on its own
+parameter: the check's types are exported. `NeededContext<Schema, Host, Plugins>` is what the `context`
+factory must return, `RequireContext<Needed, Host>` makes `context` required when something is
+needed, `RequirePluginContext<Plugins, Provided>` refuses a plugin whose required context nobody
+provides, and `NoPlugins` is the default of the plugin list. Intersect them with the wrapper's options
+type and keep `const Plugins` on the wrapper, as `createRouter` of `@softistx/graxia-router` does.
+
 `ContextInit` is `{ request, serverContext, params, signal }`.
 
 ## Cancellation: `signal`

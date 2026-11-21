@@ -193,7 +193,8 @@ describe('extensions.http on GraphQL errors', () => {
 	test('a masked unexpected error carrying http has no effect', async () => {
 		const res = await send(app, q('{ sneaky }'));
 		expect(res.status).toBe(200);
-		const text = await res.text();
+		// the correlationId is a random uuid, which can hold "418" by chance
+		const text = (await res.text()).replace(/"correlationId":"[^"]*"/, '');
 		expect(text).not.toContain('418');
 		expect(text).not.toContain('secret detail');
 	});

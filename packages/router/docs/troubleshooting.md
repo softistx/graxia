@@ -1,0 +1,274 @@
+# Troubleshooting
+
+The errors a consumer can hit, headed by the message as it appears. The first part lists the errors a
+client reads in a response, by `extensions.code`; the second the `GraxiaConfigError`s `createRouter` throws
+when it is called.
+
+**Responses**
+
+- [The users subgraph could not be reached at http://…](#the-users-subgraph-could-not-be-reached-at-http-subgraph_unavailable)
+- [The users subgraph is unavailable: its endpoint answered 503](#the-users-subgraph-is-unavailable-its-endpoint-answered-503-subgraph_unavailable)
+- [The users subgraph did not answer within 30000 ms](#the-users-subgraph-did-not-answer-within-30000-ms-subgraph_timeout)
+- [The users subgraph answered 200 with a body that is not a GraphQL response](#the-users-subgraph-answered-200-with-a-body-that-is-not-a-graphql-response-subgraph_bad_response)
+- [The users subgraph answered 307, a redirect, which the router does not follow](#the-users-subgraph-answered-307-a-redirect-which-the-router-does-not-follow-subgraph_bad_response)
+- [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
+- [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
+- [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
+- [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
+- [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
+
+**`createRouter`**
+
+- [createRouter needs the supergraph option](#createrouter-needs-the-supergraph-option-the-supergraph-sdl-as-a-string)
+- [The supergraph option is not valid GraphQL SDL](#the-supergraph-option-is-not-valid-graphql-sdl-)
+- [The supergraph option is not a supergraph](#the-supergraph-option-is-not-a-supergraph-it-has-no-join__graph-enum-naming-the-subgraphs)
+- [The supergraph names no subgraph for USERS / has two subgraphs named "users"](#the-supergraph-names-no-subgraph-for-users-its-join__graph-has-no-name)
+- [The supergraph cannot be served](#the-supergraph-cannot-be-served-)
+- [The users subgraph has no usable url](#the-users-subgraph-has-no-usable-url--the-router-calls-subgraphs-over-http-or-https)
+- [The subgraphs option names "billing"](#the-subgraphs-option-names-billing-which-the-supergraph-does-not-have)
+- [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
+- [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
+- [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
+
+With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
+returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
+`correlationId`) and the original reaches `onUnexpected` as a `SubgraphError` with `code`, `subgraph`,
+`status` and `cause`. Log it there:
+
+```ts
+import { createRouter, SubgraphError } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	onUnexpected(error, { correlationId }) {
+		if (error instanceof SubgraphError)
+			console.error(correlationId, error.code, error.subgraph, error.cause);
+		else console.error(correlationId, error);
+	},
+});
+```
+
+## Responses
+
+### The users subgraph could not be reached at http://… (`SUBGRAPH_UNAVAILABLE`)
+
+The connection failed: nothing listens at the url, the name does not resolve, or the connection was
+reset. The message names the url the router called; `cause` on the reported error holds Bun's own error.
+
+- Check that the subgraph is running and that the url is reachable from where the router runs (inside a
+  container, `localhost` is the container).
+- The url comes from the supergraph. To call another one without composing again, override it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	subgraphs: { users: { url: 'http://users.internal:4001/graphql' } },
+});
+```
+
+### The users subgraph is unavailable: its endpoint answered 503 (`SUBGRAPH_UNAVAILABLE`)
+
+Something answered 502, 503 or 504 with a body that is not a GraphQL response: usually a proxy or a load
+balancer in front of a subgraph that is down or starting. `extensions.status` (and `status` on the
+`SubgraphError`) holds the status. Fix the subgraph; the router does not retry.
+
+### The users subgraph did not answer within 30000 ms (`SUBGRAPH_TIMEOUT`)
+
+The call, its body included, took longer than the subgraph's timeout, and the router aborted it. The
+default is 30 seconds. Make the subgraph faster, or raise the timeout for all subgraphs or for one:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const router = createRouter({
+	supergraph,
+	subgraphTimeoutMs: 10_000,
+	subgraphs: { reports: { timeoutMs: 60_000 } },
+});
+```
+
+A mutation that times out may still have run in the subgraph: the router stops waiting, it cannot undo it.
+
+### The users subgraph answered 200 with a body that is not a GraphQL response (`SUBGRAPH_BAD_RESPONSE`)
+
+The body is not JSON, or is JSON that is not a GraphQL response: `data` must be an object or `null`,
+`errors` a list of objects with a string `message`, and a body without `data` needs at least one error.
+`extensions.status` holds the status.
+
+- A 404 or an HTML page: the url points at the server but not at its GraphQL path. A graxia subgraph
+  serves `/graphql` by default.
+- A 500 with a text body: the subgraph's server failed before GraphQL ran; read its logs.
+- `{"data": 5}`, `{"errors": []}` or `{"errors": ["boom"]}`: the server answers JSON that only looks like
+  GraphQL; fix the subgraph.
+- A GraphQL body is read whatever its status: a subgraph that answers `401` with `errors` is not a bad
+  response, its errors are forwarded.
+
+### The users subgraph answered 307, a redirect, which the router does not follow (`SUBGRAPH_BAD_RESPONSE`)
+
+The subgraph, or a proxy in front of it, answered a 3xx. The router never follows a redirect: its request
+would go to an address the supergraph did not name. Give the final url (often the same with `https:` or
+with a trailing slash) at composition or in `subgraphs: { users: { url } }`.
+
+### Unexpected error. for an error the subgraph returned (`INTERNAL_SERVER_ERROR`)
+
+With `NODE_ENV=production` the router forwards an error a subgraph returned only when the subgraph gave
+it an `extensions.code` other than `INTERNAL_SERVER_ERROR`. An error without a code is masked, and
+`onUnexpected` receives a `SubgraphError` with the code `INTERNAL_SERVER_ERROR`, the subgraph's name and
+the original error in `cause`.
+
+- An error clients are meant to read: give it a code in the subgraph. In a graxia subgraph:
+
+```ts
+import { exposedError } from '@softistx/graxia';
+
+export function orderNotFound(id: string) {
+	return exposedError('NOT_FOUND', `Order ${id} not found.`, {
+		fix: 'Check the id.',
+	});
+}
+```
+
+- A crash: read it in `onUnexpected`, by the `correlationId` of the response.
+- To forward everything as the subgraphs wrote it, see
+  [`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk.
+
+### An error of a subgraph has lost its extensions
+
+With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `extensions.code` and
+`extensions.fix` only: the router cannot know what a subgraph put in the others. Put what the client
+needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
+names of your services stay out of public responses.
+
+### The router does not serve subscriptions yet (`SUBSCRIPTION_NOT_SUPPORTED`)
+
+The supergraph has a `Subscription` type and a client subscribed through the router. Subscriptions
+through the router are on the [roadmap](./roadmap.md). Until then, send the subscription to the subgraph
+that owns it.
+
+### The subscription operation is not supported by the schema (`GRAPHQL_VALIDATION_FAILED`)
+
+A client sent a subscription and no subgraph of the supergraph defines a `Subscription` type: the
+router's schema has none, so validation refuses the operation before any subgraph is called. Check that
+the subgraph that owns the subscription is in the supergraph and compose again; the router will then
+answer with `SUBSCRIPTION_NOT_SUPPORTED`, above, until it serves subscriptions.
+
+### Unknown directive "@defer". (`GRAPHQL_VALIDATION_FAILED`)
+
+A client used `@defer` (or `@stream`). The router's schema does not define them yet, so validation refuses
+the operation: incremental delivery across subgraphs is on the [roadmap](./roadmap.md). Remove the
+directive from the operation, or turn it off in the client (in Relay and Apollo Client it is opt-in per
+fragment).
+
+## `createRouter`
+
+### createRouter needs the supergraph option: the supergraph SDL, as a string
+
+`supergraph` is missing or empty. It takes the SDL itself, not a path: read the file first
+(`await Bun.file('supergraph.graphql').text()`).
+
+### The supergraph option is not valid GraphQL SDL: …
+
+The text does not parse; the message ends with graphql's syntax error. A common cause is passing a file
+path or a url instead of the SDL.
+
+### The supergraph option is not a supergraph: it has no join\_\_Graph enum naming the subgraphs
+
+The SDL is the schema of one subgraph, or an API schema. The router needs the composed supergraph, with
+its `join__*` directives:
+
+```ts
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
+import { createRouter } from '@softistx/graxia-router';
+
+const composed = await composeSupergraph([
+	{
+		name: 'users',
+		url: 'http://localhost:4001/graphql',
+		file: 'users.graphql',
+	},
+	{
+		name: 'reviews',
+		url: 'http://localhost:4002/graphql',
+		file: 'reviews.graphql',
+	},
+]);
+if (!composed.ok) throw new Error(composed.errors[0]?.message);
+const router = createRouter({ supergraph: composed.supergraphSdl });
+```
+
+### The supergraph names no subgraph for USERS: its @join\_\_graph has no name
+
+A value of the `join__Graph` enum has a `@join__graph` directive without a `name`, or two values carry
+the same one (`The supergraph has two subgraphs named "users".`). Composition never produces either: the
+supergraph was edited by hand or cut. Compose it again.
+
+### The supergraph cannot be served: …
+
+The SDL parses and names its subgraphs, but the schema cannot be built from it; the message ends with the
+reason. Compose it again from the subgraphs rather than editing it by hand.
+
+### The users subgraph has no usable url (""): the router calls subgraphs over http or https
+
+The supergraph was composed without a url for this subgraph, or with one that is not `http:` or `https:`.
+Give the url at composition, or in `subgraphs: { users: { url } }`.
+
+The same error ends with `a url must not carry a user name or a password` for a url such as
+`http://user:secret@users/graphql`: the router sends no credentials taken from a url, and the message
+quotes the url without them. Signed subgraph calls are on the [roadmap](./roadmap.md).
+
+### The subgraphs option names "billing", which the supergraph does not have
+
+A key of `subgraphs` is not the name of a subgraph; the message lists the names. They are the `name`s
+given at composition, case included.
+
+### subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got 0
+
+`subgraphTimeoutMs` and `subgraphs.<name>.timeoutMs` take a whole number of milliseconds, from 1 to
+2 147 483 647 (`MAX_SUBGRAPH_TIMEOUT_MS`, the longest delay a timer holds). A fraction, `Infinity` and
+`0` are refused: there is no way to turn the timeout off; give a large one to a subgraph that is slow by
+design.
+
+### forwardSubgraphErrors must be 'coded' or 'verbatim'; got "all"
+
+The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
+`'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
+
+### graxia: plugin "auth" needs context.user, which nothing provides
+
+A type error on `plugins`, at compile time: a plugin declared a required context
+(`definePlugin<{ user: User }>()`) that neither the host context, the `context` factory nor an earlier
+plugin provides. `createRouter` runs the checks of `createGraxia`. Provide the key, in one of three ways:
+
+```ts
+import { definePlugin } from '@softistx/graxia';
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const needsUser = definePlugin<{ user: string }>()({ name: 'needs-user' });
+const auth = definePlugin({
+	name: 'auth',
+	onContext: () => ({ user: 'ada' }),
+});
+
+// from the context factory
+createRouter({
+	supergraph,
+	context: () => ({ user: 'ada' }),
+	plugins: [needsUser],
+});
+// from an earlier plugin
+createRouter({ supergraph, plugins: [auth, needsUser] });
+// from the host, typed with the curried form
+createRouter<{ user: string }>()({ supergraph, plugins: [needsUser] });
+```
+
+See [core's troubleshooting](../../core/docs/troubleshooting.md) for the other messages of the check.
