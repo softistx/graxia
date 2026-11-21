@@ -41,6 +41,7 @@ export type {
 	RequiresContext,
 } from './plugins/define';
 export { definePlugin } from './plugins/define';
+export type { RequirePluginContext } from './plugins/requirement';
 export type { RequestState, StateKey } from './plugins/state';
 export { createStateKey } from './plugins/state';
 export type * from './plugins/types';
@@ -107,6 +108,8 @@ export type {
 export type {
 	CoreContext,
 	InferContext,
+	NeededContext,
+	RequireContext,
 } from './server/infer-context';
 export type {
 	ContextFactory,
@@ -114,6 +117,7 @@ export type {
 	GraxiaLimits,
 	GraxiaOptions,
 	IncrementalOptions,
+	NoPlugins,
 	SubscriptionsOptions,
 } from './server/options';
 export type {

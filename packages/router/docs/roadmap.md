@@ -7,10 +7,17 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 - **A router over a supergraph** — `createRouter({ supergraph })` serves a Federation 2 supergraph as one
   API: queries and mutations resolved by calling the subgraphs over HTTP, the entities of a type fetched in
   one call, mutations in order. It is a graxia instance: limits, cost, CSRF, trusted documents, the
-  introspection policy, masking, plugins and telemetry apply at the router with `createGraxia`'s own
-  options. A subgraph that is down, slow or answers something else gives `SUBGRAPH_UNAVAILABLE`,
-  `SUBGRAPH_TIMEOUT` or `SUBGRAPH_BAD_RESPONSE`, masked in production. See [the guide](./guide/router.md).
-  Not published yet.
+  introspection policy, plugins and telemetry apply at the router with `createGraxia`'s own options, and a
+  plugin's required context is checked as `createGraxia` checks it. A subgraph that is down, slow or
+  answers something else gives `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` or `SUBGRAPH_BAD_RESPONSE`.
+- **Subgraph errors masked in production** — with `NODE_ENV=production` a client reads only the errors a
+  subgraph gave a code of its own, reduced to their message, path, code and fix. The three `SUBGRAPH_*`
+  failures, and any error a subgraph returned without a code or with `INTERNAL_SERVER_ERROR`, are masked
+  like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so a subgraph that masks
+  nothing leaks nothing through the router. `forwardSubgraphErrors: 'verbatim'` opts out. See
+  [errors and masking](./guide/errors.md).
+
+Not published yet.
 
 ## Next
 

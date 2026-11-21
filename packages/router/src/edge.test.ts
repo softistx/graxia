@@ -123,6 +123,7 @@ describe('core checks the operation at the router, before any subgraph is called
 		expect(result.errors?.[0]?.message).toContain(
 			'introspection is not allowed',
 		);
+		expect(fx.calls).toEqual([]);
 		const typename = await at.client.query('{ me { __typename } }');
 		expect(typename.data).toEqual({ me: { __typename: 'User' } });
 	});

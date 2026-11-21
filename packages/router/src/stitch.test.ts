@@ -5,7 +5,10 @@ import { createRouter } from './create-router';
 import { createHttpExecutor } from './executor/http';
 import { type Fixture, startFixture } from './fixtures.test-util';
 import { createGeneration } from './generation';
-import { DEFAULT_SUBGRAPH_TIMEOUT_MS } from './options';
+import {
+	DEFAULT_SUBGRAPH_TIMEOUT_MS,
+	MAX_SUBGRAPH_TIMEOUT_MS,
+} from './options';
 import { stitchSupergraph } from './stitch';
 
 let fx: Fixture;
@@ -97,17 +100,77 @@ describe('createRouter refuses what it cannot serve, with a GraxiaConfigError', 
 		[
 			'a zero timeout',
 			{ subgraphTimeoutMs: 0 },
-			'subgraphTimeoutMs must be a positive number',
+			'subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got 0.',
+		],
+		[
+			'a url with a user name and a password',
+			{ subgraphs: { users: { url: 'http://admin:secret@users/graphql' } } },
+			'a url must not carry a user name or a password',
+		],
+		[
+			'a timeout with a fraction',
+			{ subgraphTimeoutMs: 1.5 },
+			'subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got 1.5.',
+		],
+		[
+			'a timeout past what a timer holds',
+			{ subgraphTimeoutMs: MAX_SUBGRAPH_TIMEOUT_MS + 1 },
+			'subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got 2147483648.',
+		],
+		[
+			'an infinite subgraph timeout',
+			{ subgraphs: { users: { timeoutMs: Number.POSITIVE_INFINITY } } },
+			'subgraphs.users.timeoutMs must be a whole number of milliseconds',
+		],
+		[
+			'a forwardSubgraphErrors it does not know',
+			{ forwardSubgraphErrors: 'all' },
+			"forwardSubgraphErrors must be 'coded' or 'verbatim'; got \"all\".",
 		],
 		[
 			'a negative subgraph timeout',
 			{ subgraphs: { users: { timeoutMs: -1 } } },
-			'subgraphs.users.timeoutMs must be a positive number',
+			'subgraphs.users.timeoutMs must be a whole number of milliseconds',
 		],
 	])('%s', (_, options, message) => {
 		const error = refusal(options);
 		expect(error).toBeInstanceOf(GraxiaConfigError);
 		expect(error.message).toContain(message);
+	});
+
+	test('the longest timeout a timer holds is accepted', () => {
+		const { subgraphs } = stitchSupergraph(
+			{
+				supergraph: fx.supergraphSdl,
+				subgraphTimeoutMs: MAX_SUBGRAPH_TIMEOUT_MS,
+			},
+			true,
+		);
+		expect(subgraphs[0]?.timeoutMs).toBe(2_147_483_647);
+	});
+
+	test('a supergraph whose subgraph has no name, or two of one name', () => {
+		const unnamed = fx.supergraphSdl.replace('name: "users"', 'name: ""');
+		expect(unnamed).not.toBe(fx.supergraphSdl);
+		const first = refusal({ supergraph: unnamed });
+		expect(first).toBeInstanceOf(GraxiaConfigError);
+		expect(first.message).toContain('its @join__graph has no name');
+		const twice = fx.supergraphSdl.replace('name: "users"', 'name: "products"');
+		const second = refusal({ supergraph: twice });
+		expect(second).toBeInstanceOf(GraxiaConfigError);
+		expect(second.message).toContain(
+			'The supergraph has two subgraphs named "products".',
+		);
+	});
+
+	test('a url with credentials is refused without printing them', () => {
+		const error = refusal({
+			subgraphs: { users: { url: 'http://admin:hunter2@users/graphql' } },
+		});
+		expect(error.message).toContain(
+			'("http://users/graphql", credentials removed)',
+		);
+		expect(error.message).not.toContain('hunter2');
 	});
 
 	test('a subgraph composed without a url needs one in the subgraphs option', () => {
@@ -129,6 +192,7 @@ describe('the HTTP executor', () => {
 			subgraph: 'users',
 			url: fx.urls.users,
 			timeoutMs: 1_000,
+			forward: 'verbatim',
 			exposeErrors: true,
 		});
 		const before = fx.calls.length;
@@ -150,6 +214,7 @@ describe('the HTTP executor', () => {
 			subgraph: 'users',
 			url: fx.urls.users,
 			timeoutMs: 1_000,
+			forward: 'verbatim',
 			exposeErrors: true,
 		});
 		const result = await executor({ document: parse('{ me { id } }') });

@@ -8,8 +8,11 @@ import {
 	parse,
 } from 'graphql';
 import { createHttpExecutor, type SubgraphExecutor } from './executor/http';
+import { guardResolvers } from './forward';
 import {
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
+	type ForwardSubgraphErrors,
+	MAX_SUBGRAPH_TIMEOUT_MS,
 	type RouterOwnOptions,
 	type SubgraphOverride,
 } from './options';
@@ -68,29 +71,55 @@ function readSubgraphs(
 				(directive) => directive.name.value === 'join__graph',
 			);
 			if (!graph) continue;
-			graphs.set(value.name.value, {
-				name: stringArg(graph, 'name'),
-				url: stringArg(graph, 'url'),
-			});
+			const name = stringArg(graph, 'name');
+			if (name === '')
+				throw new GraxiaConfigError(
+					`The supergraph names no subgraph for ${value.name.value}: its @join__graph has no name. Compose the supergraph again.`,
+				);
+			if ([...graphs.values()].some((other) => other.name === name))
+				throw new GraxiaConfigError(
+					`The supergraph has two subgraphs named ${JSON.stringify(name)}. Compose the supergraph again.`,
+				);
+			graphs.set(value.name.value, { name, url: stringArg(graph, 'url') });
 		}
 	}
 	if (graphs.size === 0) throw new GraxiaConfigError(NOT_A_SUPERGRAPH);
 	return graphs;
 }
 
-function isHttpUrl(url: string): boolean {
-	if (!URL.canParse(url)) return false;
-	const { protocol } = new URL(url);
-	return protocol === 'http:' || protocol === 'https:';
+const NOT_HTTP = 'the router calls subgraphs over http or https';
+
+/** Why the router cannot call `url`, or `undefined` when it can. The url is quoted in the message, without its credentials. */
+function urlProblem(url: string): string | undefined {
+	if (!URL.canParse(url)) return `(${JSON.stringify(url)}): ${NOT_HTTP}`;
+	const parsed = new URL(url);
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+		return `(${JSON.stringify(url)}): ${NOT_HTTP}`;
+	if (parsed.username === '' && parsed.password === '') return undefined;
+	parsed.username = '';
+	parsed.password = '';
+	return `(${JSON.stringify(parsed.href)}, credentials removed): a url must not carry a user name or a password`;
 }
 
 function timeoutOf(value: number | undefined, option: string): number {
 	if (value === undefined) return DEFAULT_SUBGRAPH_TIMEOUT_MS;
-	if (!Number.isFinite(value) || value <= 0)
+	if (!Number.isInteger(value) || value < 1 || value > MAX_SUBGRAPH_TIMEOUT_MS)
 		throw new GraxiaConfigError(
-			`${option} must be a positive number of milliseconds; got ${value}.`,
+			`${option} must be a whole number of milliseconds from 1 to ${MAX_SUBGRAPH_TIMEOUT_MS}; got ${value}.`,
 		);
 	return value;
+}
+
+/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. */
+function forwardOf(
+	value: ForwardSubgraphErrors | undefined,
+	exposeErrors: boolean,
+): ForwardSubgraphErrors {
+	if (value === undefined) return exposeErrors ? 'verbatim' : 'coded';
+	if (value === 'coded' || value === 'verbatim') return value;
+	throw new GraxiaConfigError(
+		`forwardSubgraphErrors must be 'coded' or 'verbatim'; got ${JSON.stringify(value)}.`,
+	);
 }
 
 /** Applies the `subgraphs` option to what the supergraph says, refusing what cannot be called. */
@@ -105,9 +134,10 @@ function resolveSubgraphs(
 	for (const { name, url: composedUrl } of composed) {
 		const override = overrides[name];
 		const url = override?.url ?? composedUrl;
-		if (!isHttpUrl(url))
+		const problem = urlProblem(url);
+		if (problem)
 			throw new GraxiaConfigError(
-				`The ${name} subgraph has no usable url (${JSON.stringify(url)}): the router calls subgraphs over http or https. Give it one at composition, or in createRouter: subgraphs: { ${JSON.stringify(name)}: { url } }.`,
+				`The ${name} subgraph has no usable url ${problem}. Give it one at composition, or in createRouter: subgraphs: { ${JSON.stringify(name)}: { url } }.`,
 			);
 		const timeoutMs =
 			override?.timeoutMs === undefined
@@ -136,6 +166,7 @@ export function stitchSupergraph(
 	const document = parseSupergraph(options.supergraph);
 	const graphs = readSubgraphs(document);
 	const subgraphs = resolveSubgraphs(graphs.values(), options);
+	const forward = forwardOf(options.forwardSubgraphErrors, exposeErrors);
 	// One executor per subgraph, whatever the number of subschemas stitching makes of it.
 	const executors = new Map<string, SubgraphExecutor>();
 	const executorOf = (subgraph: RouterSubgraph): SubgraphExecutor => {
@@ -144,6 +175,7 @@ export function stitchSupergraph(
 			executor = createHttpExecutor({
 				...subgraph,
 				subgraph: subgraph.name,
+				forward,
 				exposeErrors,
 			});
 			executors.set(subgraph.name, executor);
@@ -170,5 +202,6 @@ export function stitchSupergraph(
 			{ cause: error },
 		);
 	}
+	guardResolvers(schema);
 	return { schema, subgraphs: [...subgraphs.values()] };
 }

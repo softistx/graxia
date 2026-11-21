@@ -1,5 +1,4 @@
 import { exposedError } from '@softistx/graxia';
-import type { GraphQLFormattedError } from 'graphql';
 
 /** The error codes of `@softistx/graxia-router`: why a call to a subgraph failed. */
 export const ROUTER_ERROR_CODES = [
@@ -32,20 +31,23 @@ const FIXES: Record<RouterErrorCode, string> = {
 };
 
 /**
- * A failed call to a subgraph, as the router sees it. In production it is what
- * the subgraph field throws: a plain `Error`, so core masks it and hands it to
- * `onUnexpected`, where `code`, `subgraph` and `status` say what happened.
+ * A failure of a subgraph, as the router sees it: a call that failed (one of
+ * the {@link ROUTER_ERROR_CODES}), or an error the subgraph returned that the
+ * router does not forward (`INTERNAL_SERVER_ERROR`, the returned error in
+ * `cause`). When it is masked it is what the field throws: a plain `Error`,
+ * so core masks it and hands it to `onUnexpected`, where `code`, `subgraph`
+ * and `status` say what happened.
  */
 export class SubgraphError extends Error {
-	/** Why the call failed. */
-	readonly code: RouterErrorCode;
+	/** Why the call failed, or `INTERNAL_SERVER_ERROR` for a returned error that is not forwarded. */
+	readonly code: RouterErrorCode | 'INTERNAL_SERVER_ERROR';
 	/** The name of the subgraph, as composed in the supergraph. */
 	readonly subgraph: string;
 	/** The HTTP status the subgraph answered, when it answered. */
 	readonly status: number | undefined;
 
 	constructor(
-		code: RouterErrorCode,
+		code: RouterErrorCode | 'INTERNAL_SERVER_ERROR',
 		subgraph: string,
 		message: string,
 		options: ErrorOptions & { status?: number } = {},
@@ -65,19 +67,11 @@ export class SubgraphError extends Error {
  * unexpected error.
  */
 export function toThrown(error: SubgraphError, exposed: boolean): Error {
-	if (!exposed) return error;
+	if (!exposed || error.code === 'INTERNAL_SERVER_ERROR') return error;
 	const extensions: Record<string, unknown> = { subgraph: error.subgraph };
 	if (error.status !== undefined) extensions['status'] = error.status;
 	return exposedError(error.code, error.message, {
 		fix: FIXES[error.code],
 		extensions,
 	});
-}
-
-/** An error a subgraph returned, with `extensions.subgraph` naming where it came from. */
-export function tagSubgraph(
-	error: GraphQLFormattedError,
-	subgraph: string,
-): GraphQLFormattedError {
-	return { ...error, extensions: { ...error.extensions, subgraph } };
 }

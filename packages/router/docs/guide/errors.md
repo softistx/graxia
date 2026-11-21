@@ -1,0 +1,177 @@
+# Errors and masking
+
+A failure in one subgraph does not fail the response. The field that needed it is `null` (or its nearest
+nullable parent, by GraphQL's rules), the error says where, and the other subgraphs' data is returned.
+
+What a client reads of that error depends on `NODE_ENV`, read once when `createRouter` is called.
+
+- [In short](#in-short)
+- [Errors a subgraph returns](#errors-a-subgraph-returns)
+- [`forwardSubgraphErrors`](#forwardsubgrapherrors)
+- [Calls that fail](#calls-that-fail)
+- [Logging what was masked](#logging-what-was-masked)
+
+## In short
+
+| What happened                                                                | Outside production                          | With `NODE_ENV=production`                                        |
+| ---------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------- |
+| A subgraph returned an error with a code of its own (`NOT_FOUND`…)           | forwarded as is, plus `extensions.subgraph` | forwarded: `message`, `path`, `extensions.code`, `extensions.fix` |
+| A subgraph returned an error without a code, or with `INTERNAL_SERVER_ERROR` | forwarded as is, plus `extensions.subgraph` | masked, and reported to `onUnexpected`                            |
+| The call failed (`SUBGRAPH_UNAVAILABLE`, `_TIMEOUT`, `_BAD_RESPONSE`)        | its own error, with `subgraph` and a `fix`  | masked, and reported to `onUnexpected`                            |
+
+"Masked" is core's masking of any unexpected error: `Unexpected error.`, `INTERNAL_SERVER_ERROR`, a `fix`
+and a `correlationId`, and nothing of the original.
+
+## Errors a subgraph returns
+
+Outside production the `errors` of a subgraph's response are forwarded as the subgraph wrote them, with a
+`path` in the client's operation, and the router adds `extensions.subgraph`:
+
+```json
+{
+	"data": { "order": null },
+	"errors": [
+		{
+			"message": "Order not found.",
+			"path": ["order"],
+			"extensions": {
+				"code": "NOT_FOUND",
+				"fix": "Check the id.",
+				"subgraph": "orders"
+			}
+		}
+	]
+}
+```
+
+With `NODE_ENV=production` the router does not trust a subgraph to have masked its own errors. It
+forwards an error only when the subgraph gave it an `extensions.code` (a string) other than
+`INTERNAL_SERVER_ERROR`, and keeps four things of it: `message`, `path`, `extensions.code` and
+`extensions.fix` (when it is a string). Every other extension is dropped, a `stacktrace`, an `exception`
+and a `subgraph` the subgraph set itself included:
+
+```json
+{
+	"data": { "order": null },
+	"errors": [
+		{
+			"message": "Order not found.",
+			"path": ["order"],
+			"extensions": { "code": "NOT_FOUND", "fix": "Check the id." }
+		}
+	]
+}
+```
+
+Every other error is masked: one without a code (what a server that masks nothing returns for a crash:
+a driver's message, a connection string, a stack) and one coded `INTERNAL_SERVER_ERROR` (what a graxia
+subgraph returns for a crash it masked itself). The client reads:
+
+```json
+{
+	"message": "Unexpected error.",
+	"path": ["order"],
+	"extensions": {
+		"code": "INTERNAL_SERVER_ERROR",
+		"fix": "Retry later; quote the correlationId when you report it.",
+		"correlationId": "0f9c…"
+	}
+}
+```
+
+and `onUnexpected` receives a `SubgraphError` whose `code` is `INTERNAL_SERVER_ERROR`, whose `subgraph`
+names the subgraph and whose `cause` is the error as the subgraph returned it.
+
+A code is the subgraph's statement that the message is written for clients. Give your expected errors a
+code in the subgraph (`exposedError('NOT_FOUND', …)` in a graxia subgraph) and they cross the router in
+every environment.
+
+## `forwardSubgraphErrors`
+
+| Value        | What a client reads of an error a subgraph returned                                   | Default                    |
+| ------------ | ------------------------------------------------------------------------------------- | -------------------------- |
+| `'coded'`    | coded errors only, reduced to `message`, `path`, `code` and `fix`; the rest is masked | with `NODE_ENV=production` |
+| `'verbatim'` | every error, as the subgraph wrote it                                                 | in every other case        |
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+// Staging, built with NODE_ENV=production, where the team wants to read subgraph errors.
+const router = createRouter({ supergraph, forwardSubgraphErrors: 'verbatim' });
+```
+
+**The risk of `'verbatim'` in production.** The router then publishes whatever a subgraph puts in
+`errors`. That is safe only while every subgraph masks its own errors. A subgraph that does not (a
+server in another framework, a graxia subgraph whose `maskError` was replaced) shows its exception messages, stack traces and extensions, with the host names, queries and
+credentials they may hold, to every client of the router. One such subgraph is enough. Keep `'coded'` on
+a public router.
+
+`'coded'` can also be set outside production, to see locally what production clients will read.
+`extensions.subgraph` is added in `'verbatim'` outside production only, so the names of your services
+stay out of public responses.
+
+## Calls that fail
+
+| code                    | when                                                                         | `extensions`                 |
+| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body             | `subgraph`, `fix`, `status`? |
+| `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                  | `subgraph`, `fix`            |
+| `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, or a redirect (which is not followed) | `subgraph`, `fix`, `status`  |
+
+A GraphQL response is a JSON object whose `data` is an object or `null`, whose `errors`, when present, is
+a list of objects with a string `message`, and which has at least one error when it has no `data`. Such a
+body is read whatever the HTTP status, so a subgraph that refuses with a 401 and `errors` gives its own
+error, not `SUBGRAPH_BAD_RESPONSE`.
+
+Outside production the client reads them:
+
+```json
+{
+	"message": "The users subgraph did not answer within 10000 ms.",
+	"path": ["me"],
+	"extensions": {
+		"code": "SUBGRAPH_TIMEOUT",
+		"subgraph": "users",
+		"fix": "Make the subgraph answer faster, or raise subgraphTimeoutMs (or the timeoutMs of this subgraph) in createRouter."
+	}
+}
+```
+
+With `NODE_ENV=production` they are masked like any unexpected error, whatever `forwardSubgraphErrors`
+says, and the response names no subgraph.
+
+## Logging what was masked
+
+Everything the router masks goes to `onUnexpected` as a `SubgraphError`, with the correlation id the
+client received:
+
+```ts
+import { createRouter, SubgraphError } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const failures = new Map<string, number>();
+
+const router = createRouter({
+	supergraph,
+	onUnexpected(error, { correlationId }) {
+		if (error instanceof SubgraphError) {
+			const key = `${error.subgraph}:${error.code}`;
+			failures.set(key, (failures.get(key) ?? 0) + 1);
+			console.error(correlationId, key, error.status, error.cause);
+		} else console.error(correlationId, error);
+	},
+});
+```
+
+| `SubgraphError` field | what it holds                                                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code`                | `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT`, `SUBGRAPH_BAD_RESPONSE`, or `INTERNAL_SERVER_ERROR` for an error the subgraph returned and the router did not forward |
+| `subgraph`            | the subgraph's name, as composed                                                                                                                                  |
+| `status`              | the HTTP status, when the subgraph answered                                                                                                                       |
+| `cause`               | Bun's error for a failed call, or the error as the subgraph returned it                                                                                           |
+
+`ROUTER_ERROR_CODES` lists the three `SUBGRAPH_*` codes; `maskError` of `createGraxia` still replaces the
+masker.

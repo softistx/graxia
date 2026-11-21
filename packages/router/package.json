@@ -50,7 +50,6 @@
 		"@graphql-tools/federation": "4.6.6"
 	},
 	"devDependencies": {
-		"@graphql-hive/federation-gateway-audit": "0.0.3",
 		"@softistx/graxia": "workspace:^",
 		"@softistx/graxia-federation": "workspace:^",
 		"@theguild/federation-composition": "0.27.2",

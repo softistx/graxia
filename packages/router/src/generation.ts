@@ -1,7 +1,17 @@
-import { createGraxia, type Graxia } from '@softistx/graxia';
+import {
+	createGraxia,
+	type Graxia,
+	type GraxiaOptions,
+} from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
 import type { RouterOptions } from './options';
 import { type RouterSubgraph, stitchSupergraph } from './stitch';
+
+/** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
+export type AnyRouterOptions<HostCtx extends object> = RouterOptions<
+	HostCtx,
+	NonNullable<GraxiaOptions['plugins']>
+>;
 
 /**
  * One supergraph being served: its schema, its subgraphs and the graxia
@@ -18,16 +28,19 @@ export interface Generation<HostCtx extends object> {
 
 /** Builds the generation of a supergraph; the edge options go to `createGraxia` unchanged. */
 export function createGeneration<HostCtx extends object>(
-	options: RouterOptions<HostCtx>,
+	options: AnyRouterOptions<HostCtx>,
 	exposeErrors: boolean,
 ): Generation<HostCtx> {
-	const { supergraph, subgraphs: _, subgraphTimeoutMs: __, ...edge } = options;
+	const {
+		supergraph,
+		subgraphs: _subgraphs,
+		subgraphTimeoutMs: _timeout,
+		forwardSubgraphErrors: _forward,
+		...edge
+	} = options;
 	const stitched = stitchSupergraph(options, exposeErrors);
-	// The curried form keeps the host type; the stitched schema declares no context to check.
-	const graxia = createGraxia<HostCtx>()({
-		...edge,
-		schema: stitched.schema,
-	} as never);
+	// The curried form keeps the host type; `createRouter` has checked the plugins' context.
+	const graxia = createGraxia<HostCtx>()({ ...edge, schema: stitched.schema });
 	return {
 		id: new Bun.CryptoHasher('sha256').update(supergraph).digest('hex'),
 		schema: stitched.schema,
