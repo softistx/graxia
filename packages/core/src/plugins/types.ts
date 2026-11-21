@@ -198,7 +198,7 @@ export interface OnResponsePayload extends BasePayload {
 export interface SetupApi {
 	/** The instance's schema, the one `createGraxia({ schema })` was given. */
 	schema: GraphQLSchema;
-	/** Names of every plugin, in execution order. */
+	/** Names of every plugin of the `plugins` option, in execution order (a package's `internalPlugins` are not listed). */
 	plugins: readonly string[];
 	/** Subscription transports the instance has on (its resolved `subscriptions` options). */
 	transports: { readonly sse: boolean; readonly ws: boolean };

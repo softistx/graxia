@@ -107,6 +107,7 @@ function build<HostCtx extends object>(
 			ws: resolved.ws !== false,
 		},
 		options.schema,
+		options.internalPlugins,
 	);
 	const ready = engine.init();
 	// Handled here so a failing `setup` is never an unhandled rejection; reported once.

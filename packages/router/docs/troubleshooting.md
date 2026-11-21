@@ -38,7 +38,6 @@ start.
 - [The router could not read the SDL of the users subgraph](#the-router-could-not-read-the-sdl-of-the-users-subgraph-)
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
-- [The plugin "router:mine" cannot be used](#the-plugin-routermine-cannot-be-used-names-that-start-with-router-are-reserved-for-the-plugins-createrouter-adds-itself-rename-the-plugin)
 - [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
@@ -401,23 +400,6 @@ design.
 
 The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
 `'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
-
-### The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself. Rename the plugin.
-
-`createRouter` adds plugins of its own after yours, named `router:…` (`router:critical-error` applies
-the [`data: null` rule](./guide/errors.md#errors-that-null-the-whole-response)). A plugin of yours cannot
-take such a name. Rename it:
-
-```ts
-import { definePlugin } from '@softistx/graxia';
-import { createRouter } from '@softistx/graxia-router';
-
-const supergraph = await Bun.file('supergraph.graphql').text();
-
-// Not `router:audit`.
-const audit = definePlugin({ name: 'audit' });
-const router = createRouter({ supergraph, plugins: [audit] });
-```
 
 ### graxia: plugin "auth" needs context.user, which nothing provides
 
