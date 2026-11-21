@@ -1,13 +1,16 @@
 import type { SchemaWithContext } from '@softistx/graxia';
-import { Source } from 'graphql';
+import { type GraphQLResolveInfo, Source } from 'graphql';
 import {
 	createSubgraphSchema,
+	type EntityReference,
+	entity,
 	type FederationVersion,
 	federationDirectives,
 	type ReferenceResolver,
 	type ReferencesResolver,
 	type SubgraphResolvers,
 	type SubgraphSchemaOptions,
+	type SubgraphTypeResolvers,
 } from './index';
 
 type Equal<A, B> =
@@ -101,3 +104,112 @@ federationDirectives('v2.3');
 // @ts-expect-error not a federation version of this package
 federationDirectives('v3.0');
 assertType<Equal<'v2.0' extends FederationVersion ? true : false, true>>();
+
+// entity<Ctx>(): the reference is typed from the row and the names of its keys
+type ProductRow = { id: string; sku: string; package: string; name: string };
+const product = entity<Ctx>()<ProductRow, 'id'>({
+	__resolveReference: (reference, ctx, info) => {
+		assertType<
+			Equal<
+				typeof reference,
+				{ readonly __typename: string } & Pick<ProductRow, 'id'>
+			>
+		>();
+		assertType<Equal<typeof ctx, Ctx>>();
+		assertType<Equal<typeof info, GraphQLResolveInfo>>();
+		// @ts-expect-error sku is not the key
+		void reference.sku;
+		return { id: reference.id, sku: 's', package: 'p', name: ctx.user.id };
+	},
+	// a field resolver gets the row
+	name: (parent, _args, ctx) => {
+		assertType<Equal<typeof parent, ProductRow>>();
+		assertType<Equal<typeof ctx, Ctx>>();
+		return parent.name;
+	},
+	__isTypeOf: (value) => 'sku' in value,
+});
+// it goes in the loose map, beside untyped entries
+assertType<Equal<typeof product, SubgraphTypeResolvers<Ctx>>>();
+createSubgraphSchema<Ctx>()({
+	typeDefs: entityDefs,
+	resolvers: { Product: product, Query: { me: () => 'x' } },
+});
+
+// several keys are a union, a key on several fields a tuple; the batch gets the same references
+entity<Ctx>()<ProductRow, 'id' | ['sku', 'package']>({
+	__resolveReferences: async (references, ctx) => {
+		assertType<
+			Equal<
+				typeof references,
+				readonly EntityReference<ProductRow, 'id' | ['sku', 'package']>[]
+			>
+		>();
+		assertType<Equal<typeof ctx, Ctx>>();
+		return references.map((reference) => {
+			// @ts-expect-error id is in one of the two keys only, narrow first
+			void reference.id;
+			if ('id' in reference) return null;
+			assertType<Equal<typeof reference.sku, string>>();
+			assertType<Equal<typeof reference.package, string>>();
+			return new Error('gone');
+		});
+	},
+});
+
+// @ts-expect-error a mistyped key name
+entity<Ctx>()<ProductRow, 'idd'>({ __resolveReference: () => null });
+// @ts-expect-error a mistyped name in a key on several fields
+entity<Ctx>()<ProductRow, ['sku', 'pakage']>({
+	__resolveReference: () => null,
+});
+// @ts-expect-error an entity needs a reference resolver
+entity<Ctx>()<ProductRow, 'id'>({ name: (parent) => parent.name });
+// @ts-expect-error one of the two, not both
+entity<Ctx>()<ProductRow, 'id'>({
+	__resolveReference: () => null,
+	__resolveReferences: () => [],
+});
+entity<Ctx>()<ProductRow, 'id'>({
+	// @ts-expect-error the entity is the row, not another shape
+	__resolveReference: (reference) => ({ id: reference.id }),
+});
+entity<Ctx>()<ProductRow, 'id'>({
+	// @ts-expect-error one result per reference, in an array
+	__resolveReferences: () => null,
+});
+entity<Ctx>()<ProductRow, 'id'>({
+	// @ts-expect-error ctx is Ctx
+	__resolveReference: (_reference, ctx: { db: 1 }) => (ctx.db ? null : null),
+});
+entity<Ctx>()<ProductRow, 'id'>({
+	__resolveReference: () => null,
+	// @ts-expect-error ctx is Ctx in a field resolver too
+	name: (_parent, _args, ctx: { db: 1 }) => ctx.db,
+});
+
+// SubgraphResolvers<Ctx, R> on a hand-written typed map: the batch follows __resolveReference
+type Hand = {
+	Product?: {
+		__resolveReference?: (
+			reference: { id: string },
+			ctx: Ctx,
+			info: GraphQLResolveInfo,
+		) => ProductRow | null | Promise<ProductRow | null>;
+		name?: (parent: ProductRow, args: unknown, ctx: Ctx) => string;
+	};
+	Query?: { me?: (parent: unknown, args: unknown, ctx: Ctx) => string };
+};
+const hand: SubgraphResolvers<Ctx, Hand> = {
+	Product: {
+		__resolveReferences: (references, ctx, info) => {
+			assertType<Equal<typeof references, readonly { id: string }[]>>();
+			assertType<Equal<typeof ctx, Ctx>>();
+			assertType<Equal<typeof info, GraphQLResolveInfo>>();
+			return references.map(() => null);
+		},
+	},
+	// @ts-expect-error Query has no __resolveReference, so no batched one either
+	Query: { __resolveReferences: () => [] },
+};
+void hand;

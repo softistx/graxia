@@ -6,7 +6,7 @@ and resolve entities for `_entities`, one by one or in one batched call per type
 
 > Status: not published yet. This package is private while the federation work lands; follow the
 > [roadmap](./docs/roadmap.md). Today it builds the subgraph schema and serves `_service` and
-> `_entities`; references typed from the keys are next.
+> `_entities`, with references typed from the keys.
 
 ## Requirements
 
@@ -15,9 +15,9 @@ and resolve entities for `_entities`, one by one or in one batched call per type
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
 
-Exports: `createSubgraphSchema`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
+Exports: `createSubgraphSchema`, `entity`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
 `SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`,
-`ReferenceResolver`, `ReferencesResolver`.
+`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`.
 
 ## A subgraph schema
 
@@ -88,6 +88,56 @@ const schema = createSubgraphSchema<AppContext>()({
 `_entities` answers in the order of the request; a `null` or an error stays on its own item. A missing
 reference resolver or a `@key` naming an unknown field is refused when the schema is built. See the
 [entities guide](./docs/guide/entities.md).
+
+## Typed references
+
+The `reference` can be typed from the `@key`, so a mistyped key field is a compile error. With
+graphql-codegen (`federation: true`), wrap the generated map: `SubgraphResolvers<Ctx, Resolvers>` adds the
+batched `__resolveReferences` to what codegen types.
+
+```ts
+import {
+	createSubgraphSchema,
+	type SubgraphResolvers,
+} from '@softistx/graxia-federation';
+import type { Resolvers } from './generated';
+
+const resolvers: SubgraphResolvers<AppContext, Resolvers> = {
+	Product: {
+		// references: readonly ({ __typename: 'Product' } & { id: string })[]
+		__resolveReferences: (references, ctx) =>
+			ctx.products.byIds(references.map((reference) => reference.id)),
+	},
+};
+
+const schema = createSubgraphSchema<
+	AppContext,
+	SubgraphResolvers<AppContext, Resolvers>
+>()({ typeDefs, resolvers });
+```
+
+Without codegen, `entity` types one entity from a row type and the names of its key fields:
+
+```ts
+import { createSubgraphSchema, entity } from '@softistx/graxia-federation';
+
+type ProductRow = { id: string; sku: string; name: string };
+
+const schema = createSubgraphSchema<AppContext>()({
+	typeDefs,
+	resolvers: {
+		// type Product @key(fields: "id") @key(fields: "sku")
+		Product: entity<AppContext>()<ProductRow, 'id' | 'sku'>({
+			__resolveReference: (reference, ctx) =>
+				'id' in reference
+					? ctx.products.byId(reference.id)
+					: ctx.products.bySku(reference.sku),
+		}),
+	},
+});
+```
+
+See the [typed entities guide](./docs/guide/typed-entities.md).
 
 ## The directives alone
 

@@ -15,7 +15,7 @@ import {
 } from './entities';
 import { orphanDefinitions } from './extensions';
 import { type FederationLink, readFederationLink } from './link';
-import { liftReferenceResolvers, type SubgraphResolvers } from './registry';
+import { liftReferenceResolvers } from './registry';
 import { entityResolvers } from './resolve-entities';
 import {
 	printSubgraphSdl,
@@ -24,6 +24,7 @@ import {
 	serviceResolvers,
 } from './service';
 import { type SubgraphTypeDefs, toSubgraphDocument } from './source';
+import type { SubgraphResolvers } from './types';
 
 /** What `createSubgraphSchema` accepts: `createSchema`'s options, with type definitions that may name their file. */
 export type SubgraphSchemaOptions<R> = Omit<SchemaOptions<R>, 'typeDefs'> & {

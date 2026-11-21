@@ -166,9 +166,12 @@ give your own `GraphQLScalarType` under `_Any` in the resolvers.
 ## Types
 
 `SubgraphResolvers<Ctx>` is the resolver map `createSubgraphSchema<Ctx>()` checks by default:
-`createSchema`'s map plus the two reference resolvers, with `ctx` typed as `Ctx`. `reference` and `info`
-are `any` for now; references typed from the keys are on the [roadmap](../roadmap.md).
-`ReferenceResolver<Ctx>`, `ReferencesResolver<Ctx>` and `SubgraphTypeResolvers<Ctx>` name its parts.
+`createSchema`'s map plus the two reference resolvers, with `ctx` typed as `Ctx`, and `reference` and
+`info` as `any`. `ReferenceResolver<Ctx>`, `ReferencesResolver<Ctx>` and `SubgraphTypeResolvers<Ctx>`
+name its parts.
+
+To get a `reference` typed from the `@key`, with graphql-codegen or with the `entity` helper, see
+[Typed entities](./typed-entities.md).
 
 ## Differences from `@apollo/subgraph`
 

@@ -1,0 +1,37 @@
+extend schema
+	@link(
+		url: "https://specs.apollo.dev/federation/v2.9"
+		import: ["@key", "@external", "@requires", "@shareable"]
+	)
+
+type Query {
+	product(id: ID!): Product
+}
+
+# two keys, one of them on two fields
+type Product @key(fields: "id") @key(fields: "sku package") {
+	id: ID!
+	sku: String!
+	package: String!
+	name: String!
+	owner: User!
+}
+
+# a nested key
+type Review @key(fields: "id author { id }") {
+	id: ID!
+	body: String!
+	author: User!
+}
+
+# owned by another subgraph: this one adds a field that needs one of its fields
+type User @key(fields: "id") {
+	id: ID!
+	name: String! @external
+	greeting: String! @requires(fields: "name")
+}
+
+# referenced only: never resolved here
+type Warehouse @key(fields: "code", resolvable: false) {
+	code: ID!
+}

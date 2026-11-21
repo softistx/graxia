@@ -219,3 +219,32 @@ entity as an object, or `null`.
 
 Reported to `onUnexpected`. For an entity interface, the returned value must be of an implementing type:
 give it a `__typename`, or write `Media.__resolveType`.
+
+## Property 'id' does not exist on type '{ __typename: "Product"; } & ...' (TypeScript)
+
+The `reference` of a typed reference resolver (graphql-codegen with `federation: true`, or `entity`)
+holds the fields of one `@key`. Two causes:
+
+- The field is in no key of the entity. Add it to the `@key` in the SDL and regenerate, or to the `Key`
+  of `entity<Ctx>()<Row, Key>`.
+- The entity has several keys, so the reference is a union. Narrow it first:
+
+```ts
+__resolveReference: (reference, ctx) =>
+	'id' in reference
+		? ctx.products.byId(reference.id)
+		: ctx.products.bySku(reference.sku),
+```
+
+## Object literal may only specify known properties, and '__resolveReferences' does not exist (TypeScript)
+
+Either the map is typed with codegen's `Resolvers`, which has `__resolveReference` only: type it with
+`SubgraphResolvers<Ctx, Resolvers>`, and give `createSubgraphSchema` that type as its second generic. Or
+the type is not an entity in the generated types: it has no `@key`, or all its keys are
+`resolvable: false`. See [Typed entities](./guide/typed-entities.md).
+
+## Type '"idd"' does not satisfy the constraint 'EntityKey<ProductRow>' (TypeScript)
+
+The second type argument of `entity<Ctx>()<Row, Key>` names the fields of the entity's `@key`s, and
+each must be a field of `Row`: `'id'`, `['sku', 'package']` for a key on two fields, a union for
+several keys.

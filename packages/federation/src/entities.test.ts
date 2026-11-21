@@ -13,7 +13,7 @@ import {
 	Source,
 } from 'graphql';
 import { createSubgraphSchema } from './create-subgraph-schema';
-import type { SubgraphResolvers } from './registry';
+import type { SubgraphResolvers } from './types';
 
 const LINK =
 	'extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key", "@interfaceObject"])';
