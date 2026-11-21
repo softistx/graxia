@@ -12,6 +12,7 @@ owns it and puts the answers together.
 - [Options](#options)
 - [Errors and masking](./errors.md) (its own page)
 - [Testing](#testing)
+- [Compatibility](#compatibility)
 - [Not yet](#not-yet)
 
 ## Serving a supergraph
@@ -286,6 +287,21 @@ await router.dispose();
 await users.stop(true);
 await usersGraxia.dispose();
 ```
+
+## Compatibility
+
+Each change to the router runs the [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit)
+(`@graphql-hive/federation-gateway-audit` 0.0.3): for each of its 46 suites, a router is built over the
+suite's supergraph and answers the suite's queries, and `data` and the presence of errors are compared as the
+audit's own runner compares them. The router passes 194 of the 199 cases. The five it does not pass:
+
+- **A field that cannot be planned** (`corrupted-supergraph-node-id`, 2 cases;
+  `non-resolvable-interface-object`, 1 case): the supergraph gives no subgraph that can resolve the field.
+  The audit expects `data: null` for the whole response; the router answers `null` for that field, with its
+  error, and keeps the fields it could resolve.
+- **A union whose members differ between subgraphs** (`partial-union-complex`, 2 cases): below a field two
+  subgraphs share, the router returns the field of a member that only one of them knows, where the audit
+  expects `null`.
 
 ## Not yet
 

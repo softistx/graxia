@@ -105,6 +105,16 @@ const router = createRouter({
 
 `forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, in production too; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
 
+## Compatibility
+
+The router is checked against the [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3) on each change: it passes 194 of the 199 cases of the 46 suites.
+
+| suite                             | cases failing | why                                                                                                                                                            |
+| --------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `corrupted-supergraph-node-id`    | 2             | the audit expects `data: null` when a field cannot be planned at all; the router answers `null` for that field, with its error, and keeps the rest of the data |
+| `non-resolvable-interface-object` | 1             | the same                                                                                                                                                       |
+| `partial-union-complex`           | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`                                      |
+
 ## Documentation
 
 The [documentation index](./docs/README.md) says which page to read when.
