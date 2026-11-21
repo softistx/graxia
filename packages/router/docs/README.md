@@ -1,10 +1,10 @@
 # @softistx/graxia-router documentation
 
-| Page                                    | Read it when                                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [The router](./guide/router.md)         | you set a router up: the supergraph, the options, how subgraphs are called, urls and timeouts, testing |
-| [Errors and masking](./guide/errors.md) | you want to know what a client reads when a subgraph fails, what production masks, and where to log it |
-| [Troubleshooting](./troubleshooting.md) | you have an error message or an `extensions.code` in front of you and want its cause and its fix       |
-| [Roadmap](./roadmap.md)                 | you want to know what the router does today and what comes next                                        |
+| Page                                    | Read it when                                                                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [The router](./guide/router.md)         | you set a router up: the supergraph, the options, how subgraphs are called, urls and timeouts, testing, compatibility with the federation gateway audit |
+| [Errors and masking](./guide/errors.md) | you want to know what a client reads when a subgraph fails, what production masks, and where to log it                                                  |
+| [Troubleshooting](./troubleshooting.md) | you have an error message or an `extensions.code` in front of you and want its cause and its fix                                                        |
+| [Roadmap](./roadmap.md)                 | you want to know what the router does today and what comes next                                                                                         |
 
 The effort-wide roadmap is [`docs/roadmap.md`](../../../docs/roadmap.md). Subgraphs and composition are documented with [`@softistx/graxia-federation`](../../federation/docs/README.md).

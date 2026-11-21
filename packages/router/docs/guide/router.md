@@ -290,18 +290,19 @@ await usersGraxia.dispose();
 
 ## Compatibility
 
-Each change to the router runs the [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit)
-(`@graphql-hive/federation-gateway-audit` 0.0.3): for each of its 46 suites, a router is built over the
+Each change to the router runs Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit), The Guild's open test suite for
+federation gateways (it is not an official Apollo suite): for each of its suites, a router is built over the
 suite's supergraph and answers the suite's queries, and `data` and the presence of errors are compared as the
-audit's own runner compares them. The router passes 194 of the 199 cases. The five it does not pass:
+audit's own runner compares them. The [README](../../README.md#compatibility) gives the version of the audit
+and the score. The cases the router does not pass:
 
-- **A field that cannot be planned** (`corrupted-supergraph-node-id`, 2 cases;
-  `non-resolvable-interface-object`, 1 case): the supergraph gives no subgraph that can resolve the field.
-  The audit expects `data: null` for the whole response; the router answers `null` for that field, with its
-  error, and keeps the fields it could resolve.
-- **A union whose members differ between subgraphs** (`partial-union-complex`, 2 cases): below a field two
-  subgraphs share, the router returns the field of a member that only one of them knows, where the audit
-  expects `null`.
+- **A field that cannot be planned** (`corrupted-supergraph-node-id`, `non-resolvable-interface-object`): the
+  supergraph gives no subgraph that can resolve the field. The audit expects `data: null` for the whole
+  response; the router answers `null` for that field, with its error, and keeps the fields it could resolve.
+  This is temporary: the router will answer `data: null` too ([#221](https://github.com/softistx/graxia/issues/221)).
+- **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
+  share, the router returns the field of a member that only one of them knows, where the audit expects
+  `null`. The cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)).
 
 ## Not yet
 
@@ -313,3 +314,5 @@ These come with the next steps of the [roadmap](../roadmap.md):
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.
+- **`data: null` when a field cannot be planned**: today only that field is `null`
+  ([compatibility](#compatibility), [#221](https://github.com/softistx/graxia/issues/221)).

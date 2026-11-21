@@ -1,7 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { serve } from '@graphql-hive/federation-gateway-audit';
+import manifest from '../../package.json';
 import { createRouter } from '../create-router';
-import { EXPECTED_FAILURE_COUNT, EXPECTED_FAILURES } from './expected-failures';
+import {
+	type AuditOutcome,
+	EXPECTED_FAILURE_COUNT,
+	EXPECTED_FAILURES,
+} from './expected-failures';
 
 /** One case of a suite, as its `/tests` endpoint lists it. */
 interface AuditCase {
@@ -9,19 +14,25 @@ interface AuditCase {
 	expected: { data?: unknown; errors?: boolean };
 }
 
-/** What the audit compares: `data`, and whether there are errors when the case says so. */
-interface Outcome {
-	data: unknown;
-	errors: boolean | null;
-}
-
 /** A case the router answered differently from what the audit expects. */
 interface Failure {
 	index: number;
 	query: string;
-	expected: Outcome;
-	received: Outcome;
+	expected: AuditOutcome;
+	received: AuditOutcome;
 	errors: unknown;
+}
+
+interface SuiteResult {
+	total: number;
+	failures: Failure[];
+}
+
+const SIGNALS = ['exit', 'SIGINT', 'SIGTERM'] as const;
+type Listener = (...args: unknown[]) => void;
+
+function processListeners(): Listener[][] {
+	return SIGNALS.map((name) => process.listeners(name) as Listener[]);
 }
 
 /** A port nothing listens on: the audit's `serve` takes a number, never 0. */
@@ -30,6 +41,20 @@ async function freePort(): Promise<number> {
 	const port = probe.port as number;
 	await probe.stop(true);
 	return port;
+}
+
+/** Starts the audit; another process can take the port between the probe and `serve`, so it retries. */
+async function startAudit(): Promise<{ port: number; close: VoidFunction }> {
+	let last: unknown;
+	for (let attempt = 0; attempt < 3; attempt += 1) {
+		const port = await freePort();
+		try {
+			return { port, close: (await serve(port)).close };
+		} catch (error) {
+			last = error;
+		}
+	}
+	throw last;
 }
 
 async function get(url: string): Promise<Response> {
@@ -41,20 +66,39 @@ async function get(url: string): Promise<Response> {
 	return response;
 }
 
+// The audit's subgraphs answer differently with PUNISH_FOR_POOR_PLANS=1, which
+// its `env.ts` reads from the environment and from a `.env` file of the working
+// directory. Neither overrides a variable that is already set, so the spec sets
+// it: the score never depends on the machine.
+process.env['PUNISH_FOR_POOR_PLANS'] = '0';
+
 // The audit serves every suite from one server: its supergraph, its cases and
 // its subgraphs, whose urls in the supergraph point back at the same origin.
-const port = await freePort();
-const audit = await serve(port);
-const origin = `http://localhost:${port}`;
+const listenersBefore = processListeners();
+const audit = await startAudit();
+const origin = `http://localhost:${audit.port}`;
 const SUITES = (await (await get(`${origin}/ids`)).json()) as string[];
 
-afterAll(() => audit.close());
+afterAll(async () => {
+	// `serve` logs "Server closed" and leaves three process listeners behind.
+	const log = console.log;
+	console.log = () => {};
+	try {
+		await audit.close();
+	} finally {
+		console.log = log;
+	}
+	for (const [at, name] of SIGNALS.entries())
+		for (const listener of process.listeners(name) as Listener[])
+			if (!listenersBefore[at]?.includes(listener))
+				process.removeListener(name, listener);
+});
 
 /** The audit's own comparison, from its runner (`src/test.ts`). */
 function outcomes(
 	expected: AuditCase['expected'],
 	body: { data?: unknown; errors?: unknown[] },
-): { expected: Outcome; received: Outcome } {
+): { expected: AuditOutcome; received: AuditOutcome } {
 	const errorsOptional = typeof expected.errors !== 'boolean';
 	return {
 		expected: {
@@ -69,9 +113,7 @@ function outcomes(
 }
 
 /** Runs every case of one suite through a router over its supergraph. */
-async function runSuite(
-	id: string,
-): Promise<{ total: number; failures: Failure[] }> {
+async function runSuite(id: string): Promise<SuiteResult> {
 	const supergraph = await (await get(`${origin}/${id}/supergraph`)).text();
 	const cases = (await (
 		await get(`${origin}/${id}/tests`)
@@ -105,30 +147,50 @@ async function runSuite(
 	return { total: cases.length, failures };
 }
 
-const score = { passed: 0, total: 0, suites: 0 };
+/** One run per suite, whichever test asks first and in whatever order. */
+const results = new Map<string, Promise<SuiteResult>>();
+function resultOf(id: string): Promise<SuiteResult> {
+	let result = results.get(id);
+	if (!result) {
+		result = runSuite(id);
+		results.set(id, result);
+	}
+	return result;
+}
+
+async function readDoc(path: string): Promise<string> {
+	return Bun.file(new URL(`../../${path}`, import.meta.url)).text();
+}
 
 describe('federation gateway audit', () => {
 	test.each(SUITES)(
 		'%s',
 		async (id) => {
-			const { total, failures } = await runSuite(id);
+			const { total, failures } = await resultOf(id);
 			expect(total).toBeGreaterThan(0);
-			score.suites += 1;
-			score.total += total;
-			score.passed += total - failures.length;
 
 			const listed = EXPECTED_FAILURES[id] ?? {};
-			const failed = new Set(failures.map((failure) => failure.index));
-			const unlisted = failures.filter((failure) => !(failure.index in listed));
-			const stale = Object.keys(listed)
-				.map(Number)
-				.filter((index) => !failed.has(index));
+			const failed = new Map(
+				failures.map((failure) => [failure.index, failure]),
+			);
 			if (process.env['GRAXIA_AUDIT_REPORT'] && failures.length > 0)
 				console.info(id, JSON.stringify(failures, null, 1));
 			// A case that fails and is not listed: a regression, or a new entry to add with its reason.
-			expect(unlisted).toEqual([]);
+			expect(failures.filter((failure) => !(failure.index in listed))).toEqual(
+				[],
+			);
 			// A listed case that passes now, or that the suite no longer has: remove it from expected-failures.ts.
-			expect(stale).toEqual([]);
+			expect(
+				Object.keys(listed)
+					.map(Number)
+					.filter((index) => !failed.has(index)),
+			).toEqual([]);
+			// A listed case that fails another way than recorded: look at it, then update `received`.
+			for (const [index, { received }] of Object.entries(listed))
+				expect({ index, ...failed.get(Number(index))?.received }).toEqual({
+					index,
+					...received,
+				});
 		},
 		60_000,
 	);
@@ -140,14 +202,37 @@ describe('federation gateway audit', () => {
 		expect(unknown).toEqual([]);
 	});
 
-	test('the score is the one the README gives', async () => {
-		expect(score.suites).toBe(SUITES.length);
-		expect(score.total - score.passed).toBe(EXPECTED_FAILURE_COUNT);
-		const readme = await Bun.file(
-			new URL('../../README.md', import.meta.url),
-		).text();
+	test('the README gives the measured score and the pinned version', async () => {
+		const all = await Promise.all(SUITES.map(resultOf));
+		const total = all.reduce((sum, suite) => sum + suite.total, 0);
+		const failing = all.reduce((sum, suite) => sum + suite.failures.length, 0);
+		expect(failing).toBe(EXPECTED_FAILURE_COUNT);
+		const version =
+			manifest.devDependencies['@graphql-hive/federation-gateway-audit'];
+		expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+		const readme = await readDoc('README.md');
 		expect(readme).toContain(
-			`${score.passed} of the ${score.total} cases of the ${score.suites} suites`,
+			`(\`@graphql-hive/federation-gateway-audit\` ${version})`,
 		);
+		expect(readme).toContain(
+			`${total - failing} of the ${total} cases of the ${SUITES.length} suites`,
+		);
+		// The README's table: one row per listed suite, with its count.
+		for (const [id, cases] of Object.entries(EXPECTED_FAILURES))
+			expect(readme).toMatch(
+				new RegExp(`\\| \`${id}\`\\s+\\| ${Object.keys(cases).length}\\s+\\|`),
+			);
+	}, 120_000);
+
+	test('the guide names every suite with a listed case, and leaves the score to the README', async () => {
+		const guide = await readDoc('docs/guide/router.md');
+		const section = guide.slice(
+			guide.indexOf('\n## Compatibility'),
+			guide.indexOf('\n## Not yet'),
+		);
+		for (const id of Object.keys(EXPECTED_FAILURES))
+			expect(section).toContain(`\`${id}\``);
+		// The score lives in the README only.
+		expect(section).not.toMatch(/\d+ (of|cases|suites)/);
 	});
 });
