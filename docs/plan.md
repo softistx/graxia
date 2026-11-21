@@ -127,6 +127,296 @@ Errors: `exposedError(code, message, { extensions?, fix? })` with typed code map
 - **S28** multipart uploads (off by default, own byte limit, Bun FormData File, CSRF enforced).
 - **S29** parity suite + `examples/host-embedding` (external router, context, upgrade, shutdown); publish 0.6 → `@alxia/graphql` may start its major.
 
+### M7 Federation and router
+
+Integration branch `feat/federation` off `develop`; one PR per slice into it (`CHANGESET_BASE=origin/feat/federation bun run changeset:status`); one PR into `develop` at the end. `ci.yml` already runs on `feat/**`. Every slice: tests, README + `docs/guide`, changeset, green bar, then `bun run plugin:index && bun run llms`.
+
+#### Assumed choices (M7)
+
+- `onPlan` fires per plan step (a root fetch or an entity fetch), not once per operation: the planner is stitching-based and has no whole-operation plan.
+- Explain is a recorded trace of what ran, not a precomputed plan.
+- The Redis plan cache is a shared plan record plus a warm-up list after cold start or hot reload; it does not skip planning.
+- The dev command is `graxia-router dev`; core gets no bin.
+- The Apollo subgraph compatibility suite is ported to `bun:test` for the bar; the official suite runs locally with `bun run conformance:subgraph`.
+- Both packages stay `"private": true` until S51.
+
+#### Architecture
+
+**Packages**
+
+| Package                       | Responsibility                                                                                                                                                                                                                                                                                                                             | Deps                                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation` | Subgraph side: `createSubgraphSchema`, federation directive definitions per `@link` version, `_service { sdl }`, `_entities`, `_Any`, `_Entity`, `__resolveReference` / `__resolveReferences`, `subgraphAuth()` plugin. Subpaths `./compose` (`composeSupergraph`, `checkSupergraph`) and `./token` (sign/verify, shared with the router). | peer core, `graphql ^17`; optional peer `@theguild/federation-composition` (MIT), needed by `./compose` only, with an actionable missing-peer error                                                               |
+| `@softistx/graxia-router`     | `createRouter`, subgraph transports (HTTP, in-process, SSE, graphql-transport-ws), router plugin phases, supergraph source and hot reload, plan record and cache, `defineRouterConfig`, bin `graxia-router`. Subpath `./mcp`.                                                                                                              | peer core; deps `@softistx/graxia-federation` (`workspace:^`), `@graphql-tools/federation` (pinned exact), `zod ^4`; optional peers `@softistx/graxia-mcp`, `@softistx/graxia-redis`, `@softistx/graxia-graphiql` |
+
+`@softistx/graxia-graphiql` gains an explain tab and a dev overlay (additive options). Apollo's composition (Elastic-2.0) is never a dependency.
+
+**Subgraph schema transform** (`createSubgraphSchema<Ctx>()({ typeDefs, resolvers })`)
+
+1. Parse the SDL with locations, keeping a `Source` name per file for error messages.
+2. Read `extend schema @link(url: ".../federation/v2.x", import: [...])` and resolve imports, `as:` renames and the `federation__` prefix.
+3. Append the directive definitions of that version that the document does not declare (same approach as `withCostDefinitions`), plus `FieldSet`, `link__Import`, `link__Purpose`, `_Any`, `_Service` and `Query._service`.
+4. Collect entity types (object types with a resolvable `@key`, and `@interfaceObject` types); add `union _Entity` and `Query._entities(representations: [_Any!]!): [_Entity]!` when there is at least one.
+5. Lift `__resolveReference` and `__resolveReferences` out of the resolver map. Core's `attachFields` in `packages/core/src/schema/attach.ts` refuses unknown `__` keys, so they are held in a per-schema registry and the rest goes to core's `createSchema`.
+6. `_service.sdl` is the print of the original document, not `printSchema`, which drops directive applications.
+7. `_entities` groups representations by `__typename` and calls `__resolveReferences(refs, ctx, info)` once per type, or `__resolveReference` per item. Results return in input order, a per-item error keeps its path, and `__typename` is stamped for `_Entity` resolution.
+8. Boot-time `GraxiaConfigError` for an entity without a reference resolver, or a `@key` naming an unknown field, with file and line.
+
+Typing: codegen's `typescript-resolvers` with `federation: true` types the reference from the `@key` fields. `SubgraphResolvers<Ctx, R>` adds the batched variant with the same reference type and checks `ctx` with `InferContext` through the existing `ContextCheck`. Without codegen, `entity<Ctx>()<Row, 'id' | 'sku'>({...})` gives the same compile-time check on key names.
+
+**Router inside graxia's lifecycle**
+
+- `createRouter` builds a generation: `{ supergraph id, stitched schema, subgraph executors, graxia instance }`.
+- The stitched schema comes from `getStitchedSchemaFromSupergraphSdl({ supergraphSdl, onSubschemaConfig, batch: true })`. `onSubschemaConfig` replaces each subgraph's executor with graxia's own (Bun `fetch`, in-house SSE, multipart and WebSocket clients, per R1's convention).
+- The generation's graxia instance is `createGraxia({ schema: stitched, ...edge options })`. All of core's steps 1 to 11 therefore run unchanged against the public API schema: limits, cost, CSRF, trusted documents, introspection policy, masking, telemetry, SSE, WebSocket, `@defer`, `execute`.
+- No special executor is needed: the stitched schema's resolvers delegate, and core's `experimentalExecuteIncrementally` / `subscribe` drive them.
+- The router returns a Graxia-shaped object (`fetch`, `upgrade`, `isUpgrade`, `websocket`, `execute`, `serve`, `ready`, `dispose`, `limits`, `trustedDocuments`, `schema` as a getter) plus `supergraph`, `reload()` and `explain()`.
+
+**Where the router phases fire**
+
+| Phase                | Fires                                                                                                            | Payload (besides `state`)                                                          | May                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `onSupergraph`       | at first load and after each successful swap, outside any request                                                | `{ id, sdl, schema, subgraphs, previous? }`                                        | observe; warm caches                              |
+| `onPlan`             | inside step 9, per plan step (root fetch or entity fetch), before its fetches; after-hook when the step is built | `{ kind, typeName, subgraph, fieldNodes, context }`                                | observe; annotate the plan record                 |
+| `onSubgraphRequest`  | before each subgraph call, including subscription starts                                                         | `{ subgraph, url, document, variables, operationType, headers (mutable), signal }` | set headers, `respond(result)`, `setFetch`        |
+| `onSubgraphResponse` | after each call; per event for streams                                                                           | `{ subgraph, status, headers, result, durationMs }`                                | `setResult`                                       |
+| `onSubgraphError`    | network failure, timeout, non-2xx, malformed body                                                                | `{ subgraph, error, attempt }`                                                     | `retry()`, `setResult`, rethrow as `exposedError` |
+
+- Ordering is core's `enforce: 'pre' | 'post'` order; after-hooks run in reverse.
+- `state` is the operation's `RequestState` (the fork of the client request), carried to executors through the context. `createStateKey` values set in `onRequest` are therefore readable in `onSubgraphRequest`.
+- Built-in order on `onSubgraphRequest`: header allow-list, then user plugins, then signing last, so the token covers the final body.
+- `defineRouterPlugin` extends `definePlugin` with these five hooks. A plain `GraxiaPlugin` or `fromEnvelop(...)` is accepted as is.
+- Plugin `setup` runs once (first generation) and `onDispose` once (router dispose); later generations get the same plugin objects with those two stripped.
+
+**HMAC token**
+
+- Header `x-graxia-subgraph-token: v1.<kid>.<exp>.<sig>`, all base64url except `exp` (unix seconds).
+- `sig = HMAC-SHA256(key[kid], "v1\n" + kid + "\n" + subgraphName + "\n" + exp + "\n" + sha256(body))`.
+- TTL 30 s by default, 5 s clock skew, constant-time compare.
+- Rotation: the router signs with `keys.current`; `subgraphAuth({ name, keys: [current, previous] })` accepts either by `kid`.
+- A WebSocket relay sends the token in `connection_init` (`payload.graxiaSubgraphToken`), signed over `"ws"` instead of the body hash.
+- Refusals: 401 `SUBGRAPH_TOKEN_REQUIRED`, `SUBGRAPH_TOKEN_INVALID`, `SUBGRAPH_TOKEN_EXPIRED`, each with a `fix`.
+- `protect: 'all'` (default) refuses every unsigned request; `'federation'` refuses only `_entities` and `_service`, for a subgraph that is also a public API.
+- A signed request also answers `_service` when introspection is off.
+- A replay of the same body within the TTL is possible: documented, with an optional nonce cache on `KeyValueCache`.
+
+**Hot reload**
+
+- Sources: `supergraph: string | { file, watch? } | { url, pollMs?, headers? }`.
+- File: `fs.watch` with debounce and a content hash. URL: poll with `If-None-Match`.
+- A new SDL builds generation N+1 fully and awaits `ready`. Then the current pointer is swapped atomically, `onSupergraph` fires, and the old generation gets `dispose({ timeout: reload.drainMs })` (30 s default), so in-flight requests finish on the schema they started on.
+- A failing build keeps the old generation and reports through `onUnexpected` (and the dev overlay).
+- The stable `websocket` handler dispatches each socket to the generation that upgraded it. Long subscriptions on the old generation end at `drainMs` with 1001 and clients reconnect.
+
+**In-process subgraphs**
+
+- `subgraphs: { users: app }` or `{ users: { app, path?, serverContext? } }`.
+- The executor calls `app.fetch(new Request('http://graxia.local/graphql', ...), serverContext)`: no socket, but the subgraph's full pipeline, including SSE for subscriptions.
+- `graxia.execute` is not used because it refuses subscriptions and incremental results (`packages/core/src/server/execute.ts`).
+- SDL is read with a signed `{ _service { sdl } }` at start and composed with `composeSupergraph`.
+- `{ url, sdl? }` entries may be mixed in.
+
+**Plan cache keying**
+
+- Key: `sha256(supergraphId) + ':' + sha256(document text) + ':' + (operationName ?? '') + ':' + overrideLabelsHash`.
+- Value: the plan record, a serialisable tree `{ subgraph, kind, typeName, keyFields, selection, dependsOn }`. Durations live only in the per-request trace.
+- Memory: LRU on core's memory cache. Redis: any `KeyValueCache` (`redisCache()`).
+- A supergraph swap changes the first segment, so nothing is invalidated by hand.
+
+**Core surface**
+
+No change is planned. Additive candidates only if S30 or a later slice shows the need, each named in its PR:
+
+- a public way to tag a socket with its generation (today via a symbol key in `serverContext`, which `SocketData` keeps);
+- `rawBody` on `OnParamsPayload` (today `subgraphAuth` hashes `request.clone()` in `onRequest`, bounded by `content-length`);
+- per-request relaxation of operation limits for signed router calls (today: document generous subgraph limits, since subgraphs are not public).
+
+#### Slices
+
+Each entry: scope · files · API · tests · docs · size · depends on.
+
+Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so changesets accumulate on `feat/federation` and both packages stay private until then.
+
+- **S30** `chore(router): spike @graphql-tools/federation on graphql 17 under Bun`
+  - Scope: private `packages/router` skeleton with one spec. A fixture supergraph goes through `getStitchedSchemaFromSupergraphSdl` into `createGraxia`, with fake executors, on graphql 17.1. It covers a query with an entity hop, a mutation, `@defer` across an entity boundary, a subscription with a cross-subgraph field, and abort propagation. It also runs five audit suites, wraps `delegationPlanBuilder`, checks that `buildASTSchema` accepts `extend schema @link`, checks codegen 7's `federation: true` output, and dispatches sockets across two generations.
+  - Output: a findings table in the PR, and R7 to R9 updated. Gate: any red item that is not patchable upstream stops M7 for a planner decision.
+  - Files: `packages/router/{package.json,src/spike.test.ts}`, root lockfile.
+  - API: none. Docs: none (private).
+  - Size S. Depends on: nothing.
+
+- **S31** `feat(federation): subgraph schema with the federation v2 directives and _service`
+  - Scope: package scaffold (`create-a-package`, private), transform steps 1 to 3 and 6, `@link` versions v2.0 to the newest v2.x that the pinned composer supports, `as:` renames, and `@composeDirective` custom links passed through.
+  - Files: `packages/federation/src/{index,create-subgraph-schema,link,directives,service}.ts`; AGENTS.md table.
+  - API: `createSubgraphSchema`, `federationDirectives`, `SubgraphSchemaOptions`.
+  - Tests: SDL round trip per version, rename cases, error messages with file and line.
+  - Docs: README, `docs/guide/subgraph.md`.
+  - Size M. Depends on S30.
+
+- **S32** `feat(federation): entities with __resolveReference and batched __resolveReferences`
+  - Scope: transform steps 4, 5, 7 and 8; multiple, multi-field and nested keys; `@interfaceObject`; `resolvable: false`; null and error per item; order preserved.
+  - Files: `src/{entities,any-scalar,registry}.ts`.
+  - API: resolver keys `__resolveReference`, `__resolveReferences`.
+  - Tests: unit; in process through `createTestClient`; one call per type asserted.
+  - Docs: `docs/guide/entities.md`, troubleshooting.
+  - Size M. Depends on S31.
+
+- **S33** `feat(federation): entity references typed from @key`
+  - Scope: `SubgraphResolvers<Ctx, R>`, the `entity<Ctx>()` helper, a codegen fixture with `federation: true` (same layout as `packages/core/src/schema/codegen-fixture`), and `ContextCheck` reuse so resolvers generated for another context are refused.
+  - Files: `src/types.ts`, `src/codegen-fixture/*`, `*.test-d.ts`.
+  - API: the types above.
+  - Tests: type tests where a mistyped key and a wrong context are compile errors.
+  - Docs: `docs/guide/typed-entities.md`; a section in core's `codegen.md`.
+  - Size M. Depends on S32.
+
+- **S34** `feat(federation): router token and the subgraphAuth plugin`
+  - Scope: `./token` (`signSubgraphToken`, `verifySubgraphToken`, key set type), `subgraphAuth()` with `protect`, two keys, skew, an optional nonce cache, and the `_service` exemption from the introspection policy for signed calls.
+  - Files: `src/token/*`, `src/auth/*`.
+  - API: `subgraphAuth`, `./token` exports, three error codes.
+  - Tests: vectors, expiry, rotation, tampered body, unsigned `_entities` refused, WebSocket `connection_init` variant.
+  - Docs: `docs/guide/securing-a-subgraph.md`.
+  - Size M. Depends on S32.
+
+- **S35** `test(federation): subgraph compatibility suite in the bar`
+  - Scope: the suite's `products` schema as a fixture subgraph. Its cases become `bun:test` specs: the SDL checks, and each `_entities` query as the router sends it (single, multiple, multi-field and composite keys, `@requires`, `@provides`, `@interfaceObject`). `ftv1` is reported as not supported. The official suite is a local script, `bun run conformance:subgraph`: it starts the fixture subgraph and runs `fedtest pm2 --endpoint ... --failOnRequired` (Node 24, no Docker). It is not part of the PR bar and has no workflow file; it runs in the daily full pass.
+  - Files: `packages/federation/src/compat/*`, `scripts/conformance-subgraph.ts`, root `package.json` (script `conformance:subgraph`), AGENTS.md (Scripts section).
+  - Tests: this slice is the test.
+  - Docs: a compatibility table in the README.
+  - Size M. Depends on S32.
+
+- **S36** `feat(federation): composeSupergraph with readable errors`
+  - Scope: `./compose` on `@theguild/federation-composition`. Input `{ name, url, typeDefs | file }[]`; output `{ supergraphSdl, id }` or errors as `{ code, message, subgraph, file, line, column, fix }`. The position comes from the schema coordinate in the message mapped to the subgraph AST; the fix hint comes from a table by error code.
+  - Files: `src/compose/{index,compose,locate,fixes}.ts`; `exports` and `nxgt.entrypoints`.
+  - API: `composeSupergraph`, `CompositionError`, `formatCompositionErrors`.
+  - Tests: a fixture per frequent code (`INVALID_FIELD_SHARING`, `SATISFIABILITY_ERROR`, key and external errors), missing-peer error.
+  - Docs: `docs/guide/composition.md`.
+  - Size M. Depends on S31.
+
+- **S37** `feat(federation): breaking-change check against the previous supergraph`
+  - Scope: `checkSupergraph(previousSdl, nextSdl)`. Both are reduced to their public API schema (join and link machinery and `@inaccessible` stripped), then compared with graphql 17's `findSchemaChanges`, and classed breaking, dangerous or safe with a fix hint.
+  - Files: `src/compose/{api-schema,check}.ts`.
+  - API: `checkSupergraph`, `apiSchemaFromSupergraph`.
+  - Tests: removed field, tightened argument, an `@inaccessible` addition counted as a removal.
+  - Docs: a section in `composition.md`. The `--check` flag itself lands in S47.
+  - Size S. Depends on S36.
+
+- **S38** `feat(router): createRouter over a supergraph, queries and mutations`
+  - Scope: the real package (the spike spec is replaced), a single generation, the HTTP executor on Bun `fetch` (timeout, abort, one `_entities` batch per type per tick), subgraph errors mapped with `extensions.subgraph`, masked in production like any unexpected error, mutations serial, the Graxia-shaped return value, and edge options passed to core unchanged.
+  - Files: `packages/router/src/{index,create-router,generation,stitch,executor/http,errors,options}.ts`.
+  - API: `createRouter`, `Router`, `RouterOptions`, codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT`, `SUBGRAPH_BAD_RESPONSE`.
+  - Tests: three fixture subgraphs on `Bun.serve`; limits, cost, CSRF, trusted documents and introspection-off verified at the router.
+  - Docs: README, `docs/guide/router.md`.
+  - Size L (about 1 200 lines; split the errors if it grows). Depends on S30, S32.
+
+- **S39** `test(router): federation gateway audit in the bar`
+  - Scope: `audit.test.ts` imports `serve` from `@graphql-hive/federation-gateway-audit` (devDependency, pinned). Per suite it fetches `/<id>/supergraph` and `/<id>/tests`, builds a router, and compares `data` and error presence as the audit's own runner does. Failing cases go to a committed, counted `expected-failures.ts`, so a regression and a fix both show; a spec fails when the list is stale.
+  - Files: `packages/router/src/audit/*`.
+  - Tests: this slice is the test. Fallback if `serve` misbehaves on Bun: run it with `node` as a child process.
+  - Docs: the audit score in the README.
+  - Size M. Depends on S38.
+
+- **S40** `feat(router): in-process subgraphs and composition at start`
+  - Scope: the `subgraphs` option (apps, URLs, mixed), the in-process executor over `app.fetch`, SDL through a signed `_service`, composition through `./compose`, and composition errors at start in the readable format.
+  - Files: `src/executor/in-process.ts`, `src/subgraphs.ts`.
+  - API: `subgraphs` option, `InProcessSubgraph`.
+  - Tests: the S38 scenarios with no socket; a typed host context is required when the app's `HostCtx` has required keys.
+  - Docs: `docs/guide/in-process-subgraphs.md`, testing recipe.
+  - Size M. Depends on S36, S38.
+
+- **S41** `feat(router): router plugin phases`
+  - Scope: `defineRouterPlugin`, the five phases as in the architecture table, the setup-once and dispose-once wrapping, state carried to executors, `onPlan` through the wrapped plan builder, hook errors reported like core's (`GraxiaPluginError`), and Envelop plugins accepted.
+  - Files: `src/plugins/{define,types,engine,run}.ts`.
+  - API: `defineRouterPlugin`, `RouterPlugin`, payload types.
+  - Tests: ordering, after-hooks, short-circuit, retry, state visibility, type tests.
+  - Docs: `docs/guide/router-plugins.md` (the plugin spec: ordering, per-request state, which phase sees what), linked from core's `plugins.md`.
+  - Size L. Depends on S38.
+
+- **S42** `feat(router): header allow-list and signed subgraph calls`
+  - Scope: `propagate: { headers, perSubgraph }` (nothing forwarded by default; hop-by-hop headers never; the client's `x-request-id` never, the router sends its own id), response header allow-list back to the client (`set-cookie` opt-in), signing as the last `onSubgraphRequest` built-in, `keys: { current, previous? }`.
+  - Files: `src/security/{propagate,sign}.ts`.
+  - API: options `propagate`, `signing`.
+  - Tests: end to end with `subgraphAuth`; rotation with no failed request; a direct call to a subgraph refused.
+  - Docs: `docs/guide/router-security.md`.
+  - Size M. Depends on S34, S41.
+
+- **S43** `feat(router): supergraph from a file or URL with hot reload`
+  - Scope: sources, watcher and poller, the generation swap as specified, `router.reload()`, `router.supergraph`, a failed reload keeping the old generation, and the WebSocket dispatch across generations.
+  - Files: `src/supergraph/{source,watch,poll,swap}.ts`.
+  - API: `supergraph` option forms, `reload`, `reload.drainMs`.
+  - Tests: zero failed requests under a request loop during a swap; an in-flight request finishes on the old schema; a bad SDL is kept out; sockets drain.
+  - Docs: `docs/guide/supergraph-and-hot-reload.md`.
+  - Size M. Depends on S41.
+
+- **S44** `feat(router): @defer through the router`
+  - Scope: router-level `@defer` (core's incremental executor over the stitched schema, multipart and SSE, both formats). Documented limit: fields of one subgraph fetch arrive together, so the gain is across entity boundaries. Subgraph-level defer is Later.
+  - Files: specs mostly, `src/executor/http.ts` if a multipart reader is needed.
+  - API: none new.
+  - Tests: the deferred payload arrives after the slow subgraph answers; abort cancels the pending fetch.
+  - Docs: a section in `router.md` and in core's `incremental.md`.
+  - Size S. Depends on S38.
+
+- **S45** `feat(router): federated subscriptions over SSE and graphql-transport-ws`
+  - Scope: the subscription executor per subgraph (`subscriptions: 'sse' | 'ws'`, SSE by default, in-process through `fetch`), an in-house SSE reader and a graphql-transport-ws client on Bun's `WebSocket` (one upstream per operation; multiplexing Later), the token on both, fields of other subgraphs resolved per event, client leave and `dispose` closing the upstream, and phases firing per event.
+  - Files: `src/executor/{sse-client,ws-client,subscribe}.ts`.
+  - API: `subscriptions` per subgraph.
+  - Tests: both client transports against both upstream transports, upstream close and error, shutdown.
+  - Docs: `docs/guide/federated-subscriptions.md`.
+  - Size L. Depends on S42, S43.
+
+- **S46** `feat(router): plan record, plan cache and spans`
+  - Scope: the plan record built from `onPlan` and the fetch trace; `planCache: { store?, max?, ttlMs? }` with memory by default and any `KeyValueCache` for Redis; a warm-up of the hottest documents after cold start and swap; spans `graphql.router.plan` and `graphql.subgraph.request` on `@softistx/telemetry` with trace context propagated; `router.explain()`.
+  - Files: `src/plan/{record,cache,warmup}.ts`, `src/telemetry.ts`.
+  - API: `planCache`, `explain`, `PlanRecord`.
+  - Tests: keying, a swap changing the key, a Redis spec skipped without `REDIS_URL`, an in-memory exporter.
+  - Docs: `docs/guide/plan-cache.md`; a recipe in graxia-redis's guide.
+  - Size M. Depends on S41, S43.
+
+- **S47** `feat(router): typed config and the graxia-router CLI`
+  - Scope: `defineRouterConfig()` (zod-validated at start, errors naming the key and a fix), bin `graxia-router` with `start`, `compose [--out] [--check <previous>]` and `check`, exit codes for CI, `/healthz` and `/readyz`.
+  - Files: `src/config/{define,schema,load}.ts`, `src/cli/*`, `bin`; `scripts/artifacts` gains a bin check for `verify:artifacts`.
+  - API: `defineRouterConfig`, `RouterConfig`, the bin.
+  - Tests: config type tests, CLI specs through `Bun.spawn`, `--check` exits 1 on a breaking change.
+  - Docs: `docs/guide/cli.md`, `config.md`.
+  - Size M. Depends on S37, S43.
+
+- **S48** `feat(router): dev command for subgraphs and router in watch`
+  - Scope: `graxia-router dev` runs the config's subgraphs (in-process modules or commands) and the router. An SDL change recomposes and hot reloads; composition errors print in the terminal (file, line, fix) and go out on a dev event stream; the last good supergraph keeps serving.
+  - Files: `src/cli/dev.ts`, `src/dev/{watch,events}.ts`.
+  - API: `dev` block of the config.
+  - Tests: edit a fixture SDL and see the new field served; a broken SDL keeps the old one and emits the error.
+  - Docs: `docs/guide/dev.md`.
+  - Size M. Depends on S40, S47.
+
+- **S49** `feat(graphiql): query plan explain tab and composition error overlay`
+  - Scope: a GraphiQL plugin tab reading `extensions.queryPlan` (the router adds it only outside production and with `x-graxia-explain: 1`): subgraph per field, fetch order, durations. An overlay subscribed to the dev event stream. Options `explain` and `devEvents`, off unless the router turns them on. The strict CSP is unchanged (same origin).
+  - Files: `packages/graphiql/src/client/{explain,overlay}.tsx`, `src/options.ts`; `packages/router/src/dev/explain.ts`.
+  - API: `GraphiQLOptions.explain`, `GraphiQLOptions.devEvents`.
+  - Tests: page config, the extension absent in production, bundle size noted in the PR.
+  - Docs: graphiql guide, router `dev.md`.
+  - Size M. Depends on S46, S48.
+
+- **S50** `feat(router): MCP over the supergraph`
+  - Scope: `./mcp` with `routerMcp(router, options)`, building `createMcp` per generation and swapping it in `onSupergraph`. `createMcp` reads the schema once (`packages/mcp/src/create.ts`), so the instance is rebuilt rather than patched. Persisted-operation tools are revalidated on swap; a failure keeps the previous tools and reports. `@inaccessible` is never visible; `@tag` is usable in `can`.
+  - Files: `packages/router/src/mcp/*`.
+  - API: `routerMcp`.
+  - Tests: tools run across subgraphs; a tool list change after reload; strict trusted documents honoured.
+  - Docs: `docs/guide/mcp.md`; a pointer in graxia-mcp's README.
+  - Size S. Depends on S43.
+
+- **S51** `docs(examples): federation example, guides and first publish`
+  - Scope: `examples/federation` (private; `users`, `products` and `reviews` subgraphs plus a router; in-process test; subscriptions; signed calls; MCP; `dev` script), run by the root `test`. A federation section in `production.md`. Remove `"private": true` from both packages. AGENTS.md, core README, `docs/plan.md` risks and `docs/roadmap.md` updated. Then the PR from `feat/federation` to `develop`.
+  - Files: `examples/federation/*`, docs, manifests.
+  - Tests: the example's spec and a production-profile spec for the router.
+  - Size M. Depends on all above.
+
+- **S52** `feat(graphql): subgraph option and a router recipe` (alxia repository, after the graxia release)
+  - Scope: a `federation` option on `@softistx/alxia-graphql` that builds the schema with `createSubgraphSchema` and adds `subgraphAuth`, plus a router recipe in its docs. No application is split.
+  - Tests: that package's e2e.
+  - Size S. Depends on the published S51.
+
+#### Risks (M7)
+
+R7 to R15 and the open unknowns for S30 are in [6. Risks](#6-risks).
+
 ## 5. Parity checklist vs @alxia/graphql 0.16.4
 
 1 host `fetch(request, serverContext)`, any path/prefix · 2 typed host context + `context` option + compile-time check · 3 resolvers set headers/cookies · 4 maxTokens 15 000 / maxNesting 1 000, stack overflow caught · 5 weighted parse cache + validation cache · 6 body limit 1 MiB, 413 keeps plugin headers · 7 415 non-JSON · 8 CSRF custom headers · 9 sameOrigin full semantics · 10 persisted operations (strict, sha256Hash, custom key, error codes) · 11 depth limit · 12 introspection off outside dev · 13 masked errors, originalError stripped · 14 batching off / `{ limit }` · 15 SSE GET+POST 12 s keep-alive · 16 multipart incremental · 17 streams ended on shutdown · 18 graphql-ws on same path via host upgrade, connectionParams, keep-alive or false, 1001, drain · 19 per-operation reporting (HTTP, batch, WS) · 20 request id never trusted, quiet logs · 21 GraphiQL dev-only, Apollo Sandbox, CSP per page, renderSandbox equivalent · 22 fieldRateLimit full · 23 in-process executor with signal · 24 test client · 25 CORS off (host owns it) · 26 Envelop plugins via adapter · 27 multipart uploads · 28 one stable context per operation · 29 abort signal to subscription resolvers · 30 configurable WS message limit · 31 actionable missing-peer errors · 32 host shutdown signal · 33 graphql 16 dropped (why alxia's switch is a major).
@@ -139,6 +429,19 @@ Errors: `exposedError(code, message, { extensions?, fix? })` with typed code map
 - R4 Redis pub/sub reconnect: solved by `@softistx/redis`'s shared, reconnecting raw subscriber.
 - R5 ALS overhead on Bun: measure in S5; explicit context stays primary.
 - R6 MCP spec/SDK churn: pin SDK, track spec revision.
+
+### M7 Federation and router
+
+- **R7 graphql-tools on graphql 17.** Covered by the S30 gate and by S39 on every bump; the pin is exact. Fallbacks in order: an upstream fix; a thin compatibility shim on `info` in the stitched resolvers; `@graphql-hive/router-query-planner` (MIT, declares Bun) with an own executor, which is the "own planner later" path taken early.
+- **R8 no whole-operation plan.** See "Assumed choices (M7)". `onPlan` wrapping uses stitching internals reachable from `onStitchedSchema`; S30 confirms it. If it is not reachable, `onPlan` degrades to a trace built from `onSubgraphRequest`.
+- **R9 generation swap.** Plugin `setup` and `onDispose` semantics, socket dispatch through `serverContext`, and long subscriptions cut at `drainMs`. If the wrapping proves fragile, the alternative is an additive core way to replace the schema, which is a larger change.
+- **R10 composition fidelity.** The Guild's composer is MIT but has no hints and may differ from Apollo's on edge cases. The supergraph is validated by building the stitched schema in `composeSupergraph`'s tests, and the audit runs on Apollo-composed supergraphs.
+- **R11 composition error positions.** They are heuristic (coordinate parsed from the message). When not found, the error still names the subgraph and file, without a line.
+- **R12 conformance weight.** The official subgraph suite runs outside the PR bar; the port can drift. `bun run conformance:subgraph` in the daily full pass is the check, and the port names the upstream version it mirrors.
+- **R13 token replay within the TTL and cost of hashing the body twice.** Short TTL, optional nonce cache, TLS between router and subgraphs documented; `rawBody` in core only if measured.
+- **R14 subgraph limits against router-built queries.** Entity batches can exceed depth, alias or cost defaults; the guide gives subgraph settings. A per-request relaxation for signed calls would be the additive core change.
+- **R15 dependency weight.** `@graphql-tools/federation` pulls about 15 packages, including `@whatwg-node/fetch` and `dataloader`. Only the router carries them, and `verify:artifacts` checks the packed install.
+- **Open unknowns for S30:** socket dispatch across generations; `extend schema @link` through graphql 17's `buildASTSchema`; the shape codegen 7 emits for `federation: true`; the audit's `serve` on Bun.
 
 ## Reference files
 
