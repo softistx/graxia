@@ -16,12 +16,16 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so a subgraph that masks
   nothing leaks nothing through the router. `forwardSubgraphErrors: 'verbatim'` opts out. See
   [errors and masking](./guide/errors.md).
+- **Checked against Hive's federation gateway audit** — each change runs The Guild's open test suite for
+  federation gateways through the router. The score is in the
+  [README](../README.md#compatibility), the cases that do not pass in the
+  [guide](./guide/router.md#compatibility).
 
 Not published yet.
 
 ## Next
 
-- Checked against the federation gateway audit on each change.
+- `data: null` for the whole response when a field cannot be planned, as the audit expects.
 - Subgraphs run in process, for tests and single-service deployments, and composition at start.
 - Typed plugin phases around each subgraph call (retry, replace, observe).
 - Headers passed to subgraphs by allow-list, and signed subgraph calls so subgraphs refuse direct traffic.
