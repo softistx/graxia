@@ -1,15 +1,18 @@
-import type {
-	CoreContext,
-	Graxia,
-	GraxiaOptions,
-	NeededContext,
-	NoPlugins,
-	RequireContext,
-	RequirePluginContext,
+import {
+	type CoreContext,
+	type Graxia,
+	GraxiaConfigError,
+	type GraxiaOptions,
+	type NeededContext,
+	type NoPlugins,
+	type RequireContext,
+	type RequirePluginContext,
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
-import { type AnyRouterOptions, createGeneration } from './generation';
+import type { AnyRouterOptions } from './generation';
 import type { RouterOptions } from './options';
+import { type Start, startRouter } from './start';
+import type { CheckSubgraphs } from './subgraphs';
 
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
 
@@ -22,7 +25,11 @@ const CSRF_HEADER = Symbol.for('graxia.csrfHeader');
  */
 export interface Router<HostCtx extends object = Record<never, never>>
 	extends Graxia<HostCtx> {
-	/** The public API schema of the supergraph: what clients query, without the federation machinery. */
+	/**
+	 * The public API schema of the supergraph: what clients query, without the
+	 * federation machinery. A router that composes its subgraphs at start has
+	 * it once `ready` resolved; reading it before throws a `GraxiaConfigError`.
+	 */
 	readonly schema: GraphQLSchema;
 }
 
@@ -36,20 +43,24 @@ type Needed<HostCtx, Plugins extends PluginList> = NeededContext<
 /**
  * The options `createRouter` takes: {@link RouterOptions}, with every plugin's
  * required context checked against the host, the `context` factory and the
- * plugins before it, by the checks `createGraxia` runs.
+ * plugins before it, by the checks `createGraxia` runs, and the host context
+ * of every in-process subgraph checked against its app.
  */
 export type CheckedRouterOptions<
 	HostCtx extends object,
 	Plugins extends PluginList,
 	Made extends Needed<HostCtx, Plugins>,
+	Subgraphs = unknown,
 > = RouterOptions<HostCtx, Plugins, Made> &
 	RequireContext<Needed<HostCtx, Plugins>, HostCtx> &
-	RequirePluginContext<Plugins, HostCtx & CoreContext & Made>;
+	RequirePluginContext<Plugins, HostCtx & CoreContext & Made> & {
+		subgraphs?: Subgraphs & CheckSubgraphs<Subgraphs>;
+	};
 
 /**
  * Creates a federation router over a supergraph: a graxia instance whose
  * schema is the supergraph's public API and whose fields resolve by calling
- * the subgraphs over HTTP. Every other option is `createGraxia`'s and applies
+ * the subgraphs, over HTTP or in this process. Every other option is `createGraxia`'s and applies
  * at the router: limits, cost, CSRF, trusted documents, introspection,
  * masking, plugins, telemetry.
  *
@@ -62,6 +73,12 @@ export type CheckedRouterOptions<
  * `createRouter<Host>({ ... })` (a type argument on the direct call) turns
  * inference off and skips the check: use the curried form.
  *
+ * Without `supergraph`, the router composes one from `subgraphs` (apps of
+ * this process, urls, or a mix): it returns at once, and `ready` resolves
+ * when the supergraph is served, or rejects with a `GraxiaConfigError` that
+ * holds the composition errors. Until then `fetch` and `execute` wait, and
+ * the members that cannot wait (`schema`, `serve`, …) throw.
+ *
  * Throws a `GraxiaConfigError` when the supergraph or a subgraph option
  * cannot be used.
  *
@@ -69,25 +86,60 @@ export type CheckedRouterOptions<
  * const router = createRouter({ supergraph: supergraphSdl });
  * router.serve({ port: 4000 });
  *
+ * @example Subgraphs of this process, composed at start
+ * const router = createRouter({ subgraphs: { users, reviews } });
+ * await router.ready;
+ *
  * @example Curried, the host typed explicitly
  * const router = createRouter<{ db: Db }>()({ supergraph, plugins: [needsDb] });
  */
 export function createRouter<HostCtx extends object = Record<never, never>>(): <
 	const Plugins extends PluginList = NoPlugins,
 	Made extends Needed<HostCtx, Plugins> = Needed<HostCtx, Plugins>,
+	Subgraphs = unknown,
 >(
-	options: CheckedRouterOptions<HostCtx, Plugins, Made>,
+	options: CheckedRouterOptions<HostCtx, Plugins, Made, Subgraphs>,
 ) => Router<HostCtx>;
 // last on purpose: Parameters/ReturnType<typeof createRouter> read the last overload
 export function createRouter<
 	HostCtx extends object = Record<never, never>,
 	const Plugins extends PluginList = NoPlugins,
 	Made extends Needed<HostCtx, Plugins> = Needed<HostCtx, Plugins>,
->(options: CheckedRouterOptions<HostCtx, Plugins, Made>): Router<HostCtx>;
+	Subgraphs = unknown,
+>(
+	options: CheckedRouterOptions<HostCtx, Plugins, Made, Subgraphs>,
+): Router<HostCtx>;
 export function createRouter(options?: AnyRouterOptions<object>): unknown {
 	if (options === undefined)
 		return (curried: AnyRouterOptions<object>) => build(curried);
 	return build(options);
+}
+
+/** What a client reads when the router could not compose its subgraphs: nothing about the cause. */
+function notStarted(): Response {
+	return Response.json(
+		{
+			errors: [
+				{
+					message: 'Unexpected error.',
+					extensions: { code: 'INTERNAL_SERVER_ERROR' },
+				},
+			],
+		},
+		{ status: 500 },
+	);
+}
+
+/** The instance behind a started router, for a member that cannot wait for it. */
+function instanceOf<HostCtx extends object>(
+	start: Start<HostCtx>,
+	member: string,
+): Graxia<HostCtx> {
+	if (start.graxia) return start.graxia;
+	if (start.failure !== undefined) throw start.failure;
+	throw new GraxiaConfigError(
+		`The router has not composed its subgraphs yet: await router.ready before using router.${member}.`,
+	);
 }
 
 function build<HostCtx extends object>(
@@ -95,34 +147,45 @@ function build<HostCtx extends object>(
 ): Router<HostCtx> {
 	// Read once, as core reads it for introspection and trusted documents.
 	const exposeErrors = process.env['NODE_ENV'] !== 'production';
-	const { graxia } = createGeneration(options, exposeErrors);
+	const start = startRouter(options, exposeErrors);
 	const router: Router<HostCtx> = {
 		get schema() {
-			return graxia.schema;
+			return instanceOf(start, 'schema').schema;
 		},
 		get limits() {
-			return graxia.limits;
+			return instanceOf(start, 'limits').limits;
 		},
 		get trustedDocuments() {
-			return graxia.trustedDocuments;
+			return instanceOf(start, 'trustedDocuments').trustedDocuments;
 		},
 		get ready() {
-			return graxia.ready;
+			return start.ready;
 		},
 		get websocket() {
-			return graxia.websocket;
+			return instanceOf(start, 'websocket').websocket;
 		},
-		fetch: (...args) => graxia.fetch(...args),
-		execute: (args) => graxia.execute(args),
-		serve: (...args) => graxia.serve(...args),
-		upgrade: (...args) => graxia.upgrade(...args),
-		isUpgrade: (request) => graxia.isUpgrade(request),
-		dispose: (disposeOptions) => graxia.dispose(disposeOptions),
-		[Symbol.asyncDispose]: () => graxia.dispose(),
+		// Requests wait for the composition, as core's wait for `ready`.
+		fetch: (...args) =>
+			start.graxia?.fetch(...args) ??
+			start.loaded.then((graxia) => graxia.fetch(...args), notStarted),
+		execute: (args) =>
+			start.graxia?.execute(args) ??
+			start.loaded.then((graxia) => graxia.execute(args)),
+		serve: (...args) => instanceOf(start, 'serve').serve(...args),
+		upgrade: (...args) => instanceOf(start, 'upgrade').upgrade(...args),
+		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
+		dispose: (disposeOptions) =>
+			start.graxia?.dispose(disposeOptions) ??
+			start.loaded.then(
+				(graxia) => graxia.dispose(disposeOptions),
+				() => {},
+			),
+		[Symbol.asyncDispose]: () => router.dispose(),
 	};
 	// `createTestClient(router)` reads it as it would on the instance itself.
 	Object.defineProperty(router, CSRF_HEADER, {
-		get: () => (graxia as { [CSRF_HEADER]?: string })[CSRF_HEADER],
+		get: () =>
+			(start.graxia as { [CSRF_HEADER]?: string } | undefined)?.[CSRF_HEADER],
 	});
 	return router;
 }

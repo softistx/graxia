@@ -7,24 +7,26 @@ import {
 	Kind,
 	parse,
 } from 'graphql';
+import type { Signer } from './executor/call';
 import { createHttpExecutor, type SubgraphExecutor } from './executor/http';
+import { createInProcessExecutor } from './executor/in-process';
 import { guardResolvers } from './forward';
+import type { ForwardSubgraphErrors } from './options';
 import {
-	DEFAULT_SUBGRAPH_TIMEOUT_MS,
-	type ForwardSubgraphErrors,
-	MAX_SUBGRAPH_TIMEOUT_MS,
-	type RouterOwnOptions,
-	type SubgraphOverride,
-} from './options';
+	type RouterSubgraph,
+	resolveSubgraphs,
+	type SubgraphOptions,
+} from './resolve';
 
-/** A subgraph the router calls. */
-export interface RouterSubgraph {
-	/** Its name, as composed. */
-	readonly name: string;
-	/** The endpoint the router calls: the supergraph's, or the override's. */
-	readonly url: string;
-	/** The timeout of one call, in milliseconds. */
-	readonly timeoutMs: number;
+export type { RouterSubgraph } from './resolve';
+
+/** What {@link stitchSupergraph} reads of the router's options. */
+export interface StitchOptions extends SubgraphOptions {
+	/** The supergraph SDL: the one given, or the one composed at start. */
+	readonly supergraph: string;
+	readonly forwardSubgraphErrors?: ForwardSubgraphErrors | undefined;
+	/** Signs each call to a subgraph, when the router has `keys`. */
+	readonly sign?: Signer | undefined;
 }
 
 /** The public API schema and the subgraphs behind it. */
@@ -87,29 +89,6 @@ function readSubgraphs(
 	return graphs;
 }
 
-const NOT_HTTP = 'the router calls subgraphs over http or https';
-
-/** Why the router cannot call `url`, or `undefined` when it can. The url is quoted in the message, without its credentials. */
-function urlProblem(url: string): string | undefined {
-	if (!URL.canParse(url)) return `(${JSON.stringify(url)}): ${NOT_HTTP}`;
-	const parsed = new URL(url);
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-		return `(${JSON.stringify(url)}): ${NOT_HTTP}`;
-	if (parsed.username === '' && parsed.password === '') return undefined;
-	parsed.username = '';
-	parsed.password = '';
-	return `(${JSON.stringify(parsed.href)}, credentials removed): a url must not carry a user name or a password`;
-}
-
-function timeoutOf(value: number | undefined, option: string): number {
-	if (value === undefined) return DEFAULT_SUBGRAPH_TIMEOUT_MS;
-	if (!Number.isInteger(value) || value < 1 || value > MAX_SUBGRAPH_TIMEOUT_MS)
-		throw new GraxiaConfigError(
-			`${option} must be a whole number of milliseconds from 1 to ${MAX_SUBGRAPH_TIMEOUT_MS}; got ${value}.`,
-		);
-	return value;
-}
-
 /** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. */
 function forwardOf(
 	value: ForwardSubgraphErrors | undefined,
@@ -122,45 +101,13 @@ function forwardOf(
 	);
 }
 
-/** Applies the `subgraphs` option to what the supergraph says, refusing what cannot be called. */
-function resolveSubgraphs(
-	composed: Iterable<{ name: string; url: string }>,
-	options: RouterOwnOptions,
-): Map<string, RouterSubgraph> {
-	const overrides: Readonly<Record<string, SubgraphOverride>> =
-		options.subgraphs ?? {};
-	const fallback = timeoutOf(options.subgraphTimeoutMs, 'subgraphTimeoutMs');
-	const resolved = new Map<string, RouterSubgraph>();
-	for (const { name, url: composedUrl } of composed) {
-		const override = overrides[name];
-		const url = override?.url ?? composedUrl;
-		const problem = urlProblem(url);
-		if (problem)
-			throw new GraxiaConfigError(
-				`The ${name} subgraph has no usable url ${problem}. Give it one at composition, or in createRouter: subgraphs: { ${JSON.stringify(name)}: { url } }.`,
-			);
-		const timeoutMs =
-			override?.timeoutMs === undefined
-				? fallback
-				: timeoutOf(override.timeoutMs, `subgraphs.${name}.timeoutMs`);
-		resolved.set(name, { name, url, timeoutMs });
-	}
-	for (const name of Object.keys(overrides)) {
-		if (resolved.has(name)) continue;
-		throw new GraxiaConfigError(
-			`The subgraphs option names ${JSON.stringify(name)}, which the supergraph does not have. Its subgraphs are: ${[...resolved.keys()].join(', ')}.`,
-		);
-	}
-	return resolved;
-}
-
 /**
  * Builds the public API schema of a supergraph: each of its fields resolves
  * by calling the subgraph that owns it, entities batched per type and tick.
  * Throws a `GraxiaConfigError` for a supergraph or an option it cannot use.
  */
 export function stitchSupergraph(
-	options: RouterOwnOptions,
+	options: StitchOptions,
 	exposeErrors: boolean,
 ): Stitched {
 	const document = parseSupergraph(options.supergraph);
@@ -172,12 +119,16 @@ export function stitchSupergraph(
 	const executorOf = (subgraph: RouterSubgraph): SubgraphExecutor => {
 		let executor = executors.get(subgraph.name);
 		if (!executor) {
-			executor = createHttpExecutor({
-				...subgraph,
+			const shared = {
 				subgraph: subgraph.name,
+				timeoutMs: subgraph.timeoutMs,
+				sign: options.sign,
 				forward,
 				exposeErrors,
-			});
+			};
+			executor = subgraph.app
+				? createInProcessExecutor({ ...shared, app: subgraph.app })
+				: createHttpExecutor({ ...shared, url: subgraph.url });
 			executors.set(subgraph.name, executor);
 		}
 		return executor;

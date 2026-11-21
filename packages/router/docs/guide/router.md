@@ -9,6 +9,7 @@ owns it and puts the answers together.
 - [Edge options](#edge-options)
 - [How subgraphs are called](#how-subgraphs-are-called)
 - [Urls and timeouts](#urls-and-timeouts)
+- [In-process subgraphs and composition at start](./in-process-subgraphs.md) (its own page)
 - [Options](#options)
 - [Errors and masking](./errors.md) (its own page)
 - [Testing](#testing)
@@ -240,17 +241,20 @@ days: the longest delay a timer holds). There is no way to turn it off.
 The router's own options; every other option is `createGraxia`'s, documented in
 [core's guides](../../../core/docs/README.md).
 
-| Option                  | Type                                                   | Default                                         | Effect                                                                                                        |
-| ----------------------- | ------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `supergraph`            | `string`                                               | required                                        | The supergraph SDL (the text, not a path). It names the subgraphs and their urls.                             |
-| `subgraphs`             | `Record<string, { url?: string; timeoutMs?: number }>` | `{}`                                            | Changes the url or the timeout of a subgraph, by its composed name. An unknown name is a `GraxiaConfigError`. |
-| `subgraphTimeoutMs`     | `number`                                               | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                |
-| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                                | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                    |
+| Option                  | Type                                          | Default                                         | Effect                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | --------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`            | `string`                                      | none                                            | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                         |
+| `subgraphs`             | `Record<string, entry>`                       | `{}`                                            | With `supergraph`: changes the url or the timeout of a subgraph (`{ url?, timeoutMs? }`) or serves it from an app, by its composed name; an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs? }` or `{ url, sdl?, timeoutMs? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
+| `keys`                  | `{ kid, secret }` or `{ current, previous? }` | none                                            | Signs every call to a subgraph (`x-graxia-subgraph-token`), for subgraphs that use `subgraphAuth`; see [signed calls](./in-process-subgraphs.md#signed-calls-keys).                                                                                                                                                                                                                |
+| `subgraphTimeoutMs`     | `number`                                      | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                     |
+| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                       | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                         |
 
 ## Testing
 
-The router works with core's test client, in process and without a socket. Start each subgraph on a free
-local port, point the router at it, and stop both at the end:
+The router works with core's test client, in process and without a socket. The shortest setup hands the
+router the subgraphs as apps, so nothing listens on a port at all: see the
+[testing recipe](./in-process-subgraphs.md#testing-recipe). To test against a supergraph file and subgraphs
+served over HTTP, start each subgraph on a free local port, point the router at it, and stop both at the end:
 
 ```ts
 import { createGraxia } from '@softistx/graxia';
@@ -310,7 +314,7 @@ These come with the next steps of the [roadmap](../roadmap.md):
 
 - **Subscriptions**: a subscription sent to the router is refused with `SUBSCRIPTION_NOT_SUPPORTED`.
 - **`@defer` and `@stream`** across subgraphs.
-- **Headers** forwarded to subgraphs, and signed subgraph calls.
+- **Headers** forwarded to subgraphs.
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.

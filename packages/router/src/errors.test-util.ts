@@ -35,10 +35,10 @@ export function errorHarness(fixture: () => Fixture) {
 	}
 
 	/** A users subgraph that answers every request with `respond`. */
-	function brokenUsers(respond: () => Response): Edge {
+	function brokenUsers(respond: () => Response) {
 		const raw = serveRaw(respond);
 		stops.push(raw.stop);
-		return { subgraphs: { users: { url: raw.url } } };
+		return { subgraphs: { users: { url: raw.url } } } satisfies Edge;
 	}
 
 	return {

@@ -1,5 +1,10 @@
 import type { GraxiaOptions, NoPlugins } from '@softistx/graxia';
+import type {
+	SubgraphKey,
+	SubgraphKeySet,
+} from '@softistx/graxia-federation/token';
 import type { GraphQLSchema } from 'graphql';
+import type { SubgraphEntry } from './subgraphs';
 
 /** The plugin list type core's options take. */
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
@@ -22,7 +27,7 @@ export const MAX_SUBGRAPH_TIMEOUT_MS = 2_147_483_647;
  */
 export type ForwardSubgraphErrors = 'coded' | 'verbatim';
 
-/** What the router changes about one subgraph of the supergraph. */
+/** What the router changes about one subgraph it calls over HTTP. */
 export interface SubgraphOverride {
 	/** Replaces the url the supergraph gives this subgraph (another environment, a local port). */
 	url?: string;
@@ -30,19 +35,44 @@ export interface SubgraphOverride {
 	timeoutMs?: number;
 }
 
-/** What only the router reads; everything else in {@link RouterOptions} is core's. */
-export interface RouterOwnOptions {
+/** Where the router's supergraph comes from: its SDL, or the subgraphs it composes at start. */
+export type RouterSource =
+	| {
+			/**
+			 * The supergraph SDL: the output of `composeSupergraph` from
+			 * `@softistx/graxia-federation/compose`, or of any Federation 2 composition.
+			 * It names each subgraph and its url.
+			 */
+			supergraph: string;
+			/**
+			 * Per-subgraph changes, keyed by the subgraph's name as composed: another
+			 * url or timeout, or the app that serves it in this process. A name the
+			 * supergraph does not have is a `GraxiaConfigError`.
+			 */
+			subgraphs?: Readonly<Record<string, SubgraphEntry>>;
+	  }
+	| {
+			supergraph?: undefined;
+			/**
+			 * The subgraphs, by name, when the router composes the supergraph itself
+			 * at start: an app of this process (`app`, or `{ app, path, serverContext }`),
+			 * a url (`{ url, sdl? }`), or a mix. Each SDL is the `sdl` given, or read
+			 * from the subgraph with a signed `{ _service { sdl } }`. `router.ready`
+			 * resolves once the supergraph is served and rejects with the composition
+			 * errors. Needs `@theguild/federation-composition`.
+			 */
+			subgraphs: Readonly<Record<string, SubgraphEntry>>;
+	  };
+
+/** What only the router reads, whatever its supergraph comes from. */
+export interface RouterSharedOptions {
 	/**
-	 * The supergraph SDL: the output of `composeSupergraph` from
-	 * `@softistx/graxia-federation/compose`, or of any Federation 2 composition.
-	 * It names each subgraph and its url.
+	 * The key the router signs its calls to the subgraphs with: `{ kid, secret }`,
+	 * or a key set whose `current` signs. Each call then carries the
+	 * `x-graxia-subgraph-token` header a subgraph checks with `subgraphAuth`,
+	 * the `{ _service { sdl } }` read at start included. Without it no call is signed.
 	 */
-	supergraph: string;
-	/**
-	 * Per-subgraph changes, keyed by the subgraph's name as composed. A name
-	 * the supergraph does not have is a `GraxiaConfigError`.
-	 */
-	subgraphs?: Readonly<Record<string, SubgraphOverride>>;
+	keys?: SubgraphKey | SubgraphKeySet;
 	/**
 	 * How long one call to a subgraph may take, body included, before it fails
 	 * with `SUBGRAPH_TIMEOUT`: a whole number of milliseconds from 1 to
@@ -60,6 +90,9 @@ export interface RouterOwnOptions {
 	 */
 	forwardSubgraphErrors?: ForwardSubgraphErrors;
 }
+
+/** What only the router reads; everything else in {@link RouterOptions} is core's. */
+export type RouterOwnOptions = RouterSharedOptions & RouterSource;
 
 /**
  * The options of `createRouter`: every option of `createGraxia` except

@@ -3,7 +3,8 @@ import { exposedError } from '@softistx/graxia';
 import { print } from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
 import { type ForwardOptions, forwardErrors } from '../forward';
-import { readResult, type SubgraphResult } from './response';
+import { callSubgraph, httpTransport, type SubgraphTarget } from './call';
+import type { SubgraphResult } from './response';
 
 /** What the stitched schema calls to reach one subgraph. */
 export type SubgraphExecutor = FederationSubschemaConfig['executor'];
@@ -11,18 +12,16 @@ export type SubgraphExecutor = FederationSubschemaConfig['executor'];
 /** One request of the stitched schema to a subgraph. */
 type SubgraphRequest = Parameters<SubgraphExecutor>[0];
 
+/** What an executor needs: where its subgraph is, and how its errors are forwarded. */
+export type ExecutorOptions = SubgraphTarget & ForwardOptions;
+
 /** What {@link createHttpExecutor} needs to know about a subgraph. */
-export interface HttpExecutorOptions extends ForwardOptions {
+export interface HttpExecutorOptions
+	extends ForwardOptions,
+		Pick<SubgraphTarget, 'timeoutMs' | 'sign'> {
 	/** Its GraphQL endpoint. */
 	readonly url: string;
-	/** How long one call may take, body included. */
-	readonly timeoutMs: number;
 }
-
-const HEADERS = {
-	'content-type': 'application/json',
-	accept: 'application/graphql-response+json, application/json',
-};
 
 /**
  * graphql 17 hands the operation's abort signal through `info`; upstream's
@@ -35,61 +34,35 @@ function clientSignal(request: SubgraphRequest): AbortSignal | undefined {
 	return info?.getAbortSignal?.();
 }
 
-/** Names a failed call: a timeout when the router's own timer fired, else what was thrown. */
-function toSubgraphError(
-	error: unknown,
-	timedOut: boolean,
-	{ subgraph, url, timeoutMs }: HttpExecutorOptions,
-): SubgraphError {
-	if (timedOut)
-		return new SubgraphError(
-			'SUBGRAPH_TIMEOUT',
-			subgraph,
-			`The ${subgraph} subgraph did not answer within ${timeoutMs} ms.`,
-			{ cause: error },
-		);
-	if (error instanceof SubgraphError) return error;
-	return new SubgraphError(
-		'SUBGRAPH_UNAVAILABLE',
-		subgraph,
-		`The ${subgraph} subgraph could not be reached at ${url}.`,
-		{ cause: error },
-	);
-}
-
-/** One `POST` to the subgraph, cut by the router's timeout and by the client's abort. */
-async function post(
-	request: SubgraphRequest,
-	options: HttpExecutorOptions,
-): Promise<SubgraphResult> {
-	const client = clientSignal(request);
-	const timeout = new AbortController();
-	const timer = setTimeout(() => timeout.abort(), options.timeoutMs);
-	try {
-		const response = await fetch(options.url, {
-			method: 'POST',
-			headers: HEADERS,
-			redirect: 'manual',
-			body: JSON.stringify({
-				query: print(request.document),
-				variables: request.variables,
-				operationName: request.operationName,
-			}),
-			signal: client
-				? AbortSignal.any([client, timeout.signal])
-				: timeout.signal,
+/**
+ * The executor of one subgraph over its transport: a JSON `POST` per request
+ * of the stitched schema. No client header is forwarded.
+ */
+export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
+	const call = async (request: SubgraphRequest): Promise<SubgraphResult> => {
+		if (request.operationType === 'subscription')
+			throw exposedError(
+				'SUBSCRIPTION_NOT_SUPPORTED',
+				'The router does not serve subscriptions yet.',
+				{ fix: 'Send the subscription to the subgraph that owns it.' },
+			);
+		const body = JSON.stringify({
+			query: print(request.document),
+			variables: request.variables,
+			operationName: request.operationName,
 		});
-		return await readResult(response, options.subgraph);
-	} catch (error) {
-		// The client left: core answers the abort itself, there is no subgraph failure to name.
-		if (client?.aborted && !timeout.signal.aborted) throw error;
-		throw toThrown(
-			toSubgraphError(error, timeout.signal.aborted, options),
-			options.exposeErrors,
-		);
-	} finally {
-		clearTimeout(timer);
-	}
+		const { data, errors } = await callSubgraph(
+			options,
+			body,
+			clientSignal(request),
+		).catch((error: unknown) => {
+			if (!(error instanceof SubgraphError)) throw error;
+			throw toThrown(error, options.exposeErrors);
+		});
+		// Outside the call: a failure here is the router's own, not the subgraph's.
+		return errors ? { data, errors: forwardErrors(errors, options) } : { data };
+	};
+	return call as SubgraphExecutor;
 }
 
 /**
@@ -100,16 +73,9 @@ async function post(
 export function createHttpExecutor(
 	options: HttpExecutorOptions,
 ): SubgraphExecutor {
-	const call = async (request: SubgraphRequest): Promise<SubgraphResult> => {
-		if (request.operationType === 'subscription')
-			throw exposedError(
-				'SUBSCRIPTION_NOT_SUPPORTED',
-				'The router does not serve subscriptions yet.',
-				{ fix: 'Send the subscription to the subgraph that owns it.' },
-			);
-		const { data, errors } = await post(request, options);
-		// Outside `post`: a failure here is the router's own, not the subgraph's.
-		return errors ? { data, errors: forwardErrors(errors, options) } : { data };
-	};
-	return call as SubgraphExecutor;
+	return createExecutor({
+		...options,
+		where: `at ${options.url}`,
+		transport: httpTransport(options.url),
+	});
 }

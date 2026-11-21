@@ -3,7 +3,7 @@
 A federation router on [graxia](../core): `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that owns it. What it returns is a graxia instance, so the limits, the cost analysis, CSRF, trusted documents, the introspection policy, plugins and telemetry of `createGraxia` all apply at the router, with the same options. In production the router masks what goes wrong in a subgraph: a client reads only the errors a subgraph gave a code, reduced to their message, path, code and fix.
 
 > Status: not published yet. The package is private until the router effort is complete; follow the
-> [roadmap](./docs/roadmap.md). Queries and mutations over HTTP subgraphs work today; subscriptions,
+> [roadmap](./docs/roadmap.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process; subscriptions,
 > `@defer`, header propagation and hot reload come next.
 
 ## Install
@@ -26,7 +26,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url.
+`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
 
 ## Edge options
 
@@ -72,6 +72,35 @@ const router = createRouter({
 	},
 });
 ```
+
+## In-process subgraphs and composition at start
+
+`subgraphs` also takes the subgraphs themselves: apps of this process, urls, or a mix. The router reads each SDL (`{ _service { sdl } }`), composes the supergraph when it starts and calls an app through its `fetch`, without a socket. Composition needs `@theguild/federation-composition` installed.
+
+```ts
+import { createGraxia } from '@softistx/graxia';
+import { createSubgraphSchema } from '@softistx/graxia-federation';
+import { createRouter } from '@softistx/graxia-router';
+
+const users = createGraxia({
+	schema: createSubgraphSchema()({
+		typeDefs: await Bun.file('users.graphql').text(),
+		resolvers: { Query: { me: () => ({ id: 'u1', name: 'Ada' }) } },
+	}),
+});
+
+const router = createRouter({
+	subgraphs: {
+		users, // an app: called in process
+		reviews: { url: 'http://reviews.internal:4002/graphql' },
+	},
+});
+await router.ready; // rejects with the composition errors, in a readable format
+
+router.serve({ port: 4000 });
+```
+
+`{ app, path, serverContext, timeoutMs }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. `keys` signs every call for subgraphs that use `subgraphAuth`. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
 
 ## When a subgraph fails
 
@@ -120,6 +149,7 @@ The router is checked on each change against Hive's [federation gateway audit](h
 The [documentation index](./docs/README.md) says which page to read when.
 
 - [Guide: the router](./docs/guide/router.md)
+- [Guide: in-process subgraphs and composition at start](./docs/guide/in-process-subgraphs.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)
