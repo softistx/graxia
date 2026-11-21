@@ -1,0 +1,118 @@
+import { SUBGRAPH_TOKEN_PARAM } from '../token/payload';
+import {
+	checkOpenedToken,
+	openToken,
+	type SubgraphTokenVerdict,
+} from '../token/verify';
+import { readBody } from './body';
+import type { ResolvedSubgraphAuth } from './options';
+import type { Refusal } from './refusal';
+
+/** How a call stands: signed by the router, or refused for a reason. */
+export type Standing = { signed: true } | { signed: false; refusal: Refusal };
+
+const SIGNED: Standing = { signed: true };
+const refused = (refusal: Refusal): Standing => ({ signed: false, refusal });
+
+/** Spends the token's nonce: a refusal when it has none or was seen before. */
+async function spendNonce(
+	config: ResolvedSubgraphAuth,
+	verdict: Extract<SubgraphTokenVerdict, { ok: true }>,
+): Promise<Standing> {
+	const { nonces } = config;
+	if (!nonces) return SIGNED;
+	if (verdict.nonce === undefined) {
+		return refused({
+			code: 'SUBGRAPH_TOKEN_INVALID',
+			fix: 'This subgraph keeps a nonce cache: sign each call with signSubgraphToken({ nonce: true }).',
+		});
+	}
+	const key = `graxia:subgraph-token:${config.name}:${verdict.kid}:${verdict.nonce}`;
+	if ((await nonces.get(key)) !== undefined) {
+		return refused({
+			code: 'SUBGRAPH_TOKEN_INVALID',
+			fix: 'This token was already used: sign a new token, with a new nonce, for each call.',
+		});
+	}
+	const left = verdict.exp + config.skewSeconds - config.now() / 1000;
+	await nonces.set(key, '1', {
+		ttlMs: Math.ceil(Math.max(1, left + 1) * 1000),
+	});
+	return SIGNED;
+}
+
+const standingOf = (
+	config: ResolvedSubgraphAuth,
+	verdict: SubgraphTokenVerdict,
+): Standing | Promise<Standing> =>
+	verdict.ok ? spendNonce(config, verdict) : refused({ code: verdict.code });
+
+/** Checks the token of an HTTP call against the body the request carries. */
+export async function checkHttp(
+	config: ResolvedSubgraphAuth,
+	request: Request,
+	token: string,
+): Promise<Standing> {
+	if (request.method !== 'POST') {
+		return refused({
+			code: 'SUBGRAPH_TOKEN_INVALID',
+			fix: 'Send a signed call with POST: the token covers the request body, and a GET has none.',
+		});
+	}
+	// The shape and the key id first: a token that cannot be right costs no body read and no hash.
+	const opened = openToken(token, config.keys);
+	if (typeof opened === 'string') {
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+	}
+	const body = await readBody(request, config.maxBodyBytes);
+	if (!body) {
+		return refused({
+			code: 'SUBGRAPH_TOKEN_INVALID',
+			fix: `The body is over the ${config.maxBodyBytes} bytes subgraphAuth hashes; send a smaller operation or raise maxBodyBytes (and limits.bodyBytes).`,
+		});
+	}
+	return standingOf(
+		config,
+		await checkOpenedToken(opened, config.name, { body }, config, config.now),
+	);
+}
+
+/**
+ * Checks the token a socket sent in its `connection_init` payload. The
+ * standing is worked out once per connection (per payload object) and kept
+ * for its operations, so a socket outlives its token.
+ */
+export function socketChecker(config: ResolvedSubgraphAuth) {
+	const known = new WeakMap<object, Promise<Standing>>();
+	return (connectionParams: Readonly<Record<string, unknown>>) => {
+		let standing = known.get(connectionParams);
+		if (!standing) {
+			standing = checkSocket(config, connectionParams[SUBGRAPH_TOKEN_PARAM]);
+			known.set(connectionParams, standing);
+		}
+		return standing;
+	};
+}
+
+async function checkSocket(
+	config: ResolvedSubgraphAuth,
+	token: unknown,
+): Promise<Standing> {
+	if (token === undefined || token === null) {
+		return refused({ code: 'SUBGRAPH_TOKEN_REQUIRED' });
+	}
+	const opened = openToken(token, config.keys);
+	if (typeof opened === 'string') {
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+	}
+	return standingOf(
+		config,
+		await checkOpenedToken(
+			opened,
+			config.name,
+			{ ws: true },
+			config,
+			config.now,
+		),
+	);
+}

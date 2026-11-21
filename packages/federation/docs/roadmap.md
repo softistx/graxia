@@ -15,9 +15,13 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
   graphql-codegen's `federation: true` output, batched resolver included, or with the `entity` helper. A
   mistyped key field is a compile error. See [the guide](./guide/typed-entities.md). Not published yet.
 
+- **Signed subgraph calls** — `subgraphAuth` refuses the requests the router did not sign: all of them, or
+  only `_entities` and `_service` for a subgraph that is also a public API. Two keys for rotation, a clock
+  skew, an optional nonce cache against replay, and a WebSocket form. `./token` signs and verifies for any
+  other caller. See [the guide](./guide/securing-a-subgraph.md). Not published yet.
+
 ## Next
 
-- **Signed subgraph calls** — a plugin that refuses requests the router did not sign.
 - **Composition** — compose and check a supergraph from subgraph SDL, with file and line in the errors.
 - First publish to npm, with `@softistx/graxia-router`.
 

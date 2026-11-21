@@ -147,6 +147,75 @@ describe('short-circuit', () => {
 		expect(e.result).toEqual({ data: { ok: true } });
 	});
 
+	test('refuse in onValidate ends the stage: a later setResult cannot replace it', async () => {
+		const refusal = [new GraphQLError('no')];
+		const ran: string[] = [];
+		const done: string[] = [];
+		const engine = createPluginEngine([
+			plain({
+				name: 'before',
+				onValidate: () => {
+					ran.push('before');
+					return () => void done.push('before');
+				},
+			}),
+			plain({
+				name: 'guard',
+				onValidate: ({ refuse }) => {
+					ran.push('guard');
+					refuse(refusal);
+					return () => void done.push('guard');
+				},
+			}),
+			plain({
+				name: 'cache',
+				onValidate: ({ setResult }) => {
+					ran.push('cache');
+					setResult([]);
+					return () => void done.push('cache');
+				},
+			}),
+		]);
+		const outcome = await engine.runners.onValidate({
+			...base(),
+			schema: {} as never,
+			document: parse('{ a }'),
+		});
+		expect(outcome.out.errors).toBe(refusal);
+		expect(ran).toEqual(['before', 'guard']);
+		await outcome.runAfter({ errors: refusal });
+		expect(done).toEqual(['guard', 'before']);
+	});
+
+	test('setResult alone is replaced by a later hook', async () => {
+		const engine = createPluginEngine([
+			plain({
+				name: 'guard',
+				onValidate: ({ setResult }) => setResult([new GraphQLError('no')]),
+			}),
+			plain({ name: 'cache', onValidate: ({ setResult }) => setResult([]) }),
+		]);
+		const outcome = await engine.runners.onValidate({
+			...base(),
+			schema: {} as never,
+			document: parse('{ a }'),
+		});
+		expect(outcome.out.errors).toEqual([]);
+	});
+
+	test('refuse([]) is a configuration error', async () => {
+		const engine = createPluginEngine([
+			plain({ name: 'guard', onValidate: ({ refuse }) => refuse([]) }),
+		]);
+		const outcome = await engine.runners.onValidate({
+			...base(),
+			schema: {} as never,
+			document: parse('{ a }'),
+		});
+		expect(outcome.error).toBeInstanceOf(GraxiaConfigError);
+		expect(outcome.out.errors).toBeUndefined();
+	});
+
 	test('execute after-hook can replace the result', async () => {
 		const engine = createPluginEngine([
 			plain({

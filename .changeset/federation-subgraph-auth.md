@@ -1,0 +1,5 @@
+---
+'@softistx/graxia-federation': minor
+---
+
+`subgraphAuth` lets only the router call a subgraph. The router signs each call with `signSubgraphToken` (the new `@softistx/graxia-federation/token` subpath, on Web Crypto): an HMAC-SHA256 over the key id, the subgraph name, a 30-second expiry and the SHA-256 of the body, sent in the `x-graxia-subgraph-token` header. The plugin answers `401` with `SUBGRAPH_TOKEN_REQUIRED`, `SUBGRAPH_TOKEN_INVALID` or `SUBGRAPH_TOKEN_EXPIRED`, each with a `fix` and a `WWW-Authenticate: GraxiaSubgraph` challenge. `protect: 'all'` (default) refuses every unsigned request; `'federation'` refuses only an unsigned `_entities` or `_service`, for a subgraph that is also a public API. `_service { sdl }` answers signed calls when `introspection` is off. `keys` takes a current and a previous key for rotation, `skewSeconds` (5) the clock difference, `maxTtlSeconds` (300) the longest life a token may claim, and `nonces` a `KeyValueCache` that makes each token single-use. Over a WebSocket the token goes in the `connection_init` payload as `graxiaSubgraphToken`, signed with `ws: true`. `verifySubgraphToken` checks a token outside the plugin.

@@ -2,7 +2,7 @@
 	"name": "@softistx/graxia-federation",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers",
+	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, and subgraphAuth for calls signed by the router",
 	"license": "MIT",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -19,6 +19,11 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
+		},
+		"./token": {
+			"types": "./dist/token/index.d.ts",
+			"import": "./dist/token/index.js",
+			"default": "./dist/token/index.js"
 		},
 		"./package.json": "./package.json"
 	},
@@ -44,7 +49,8 @@
 	},
 	"nxgt": {
 		"entrypoints": [
-			"src/index.ts"
+			"src/index.ts",
+			"src/token/index.ts"
 		]
 	},
 	"devDependencies": {

@@ -118,15 +118,51 @@ const gate = definePlugin({
 | `onRequest`                | `serverContext`; `respond(response)` ends the stage; earlier after-hooks still run                                                                                                    |
 | `onParams`                 | `setParams(params)`, `respond(response)`                                                                                                                                              |
 | `onParse`                  | `serverContext`; `setParseFn(fn)`, `setDocument(doc)` (skips parsing)                                                                                                                 |
-| `onValidate`               | `serverContext`; `setValidationFn(fn)`, `addRule(rule)`, `setResult(errors)` (skips validation)                                                                                       |
+| `onValidate`               | `serverContext`; `setValidationFn(fn)`, `addRule(rule)`, `setResult(errors)` (skips validation), `refuse(errors)` (ends the stage)                                                    |
 | `onExecute`, `onSubscribe` | `executeFn` (the function that will run: the last one set, else the engine's), `setExecuteFn(fn)`, `setResult(result)` (skips execution); the after-hook gets `{ result, setResult }` |
 | `onResultChunk`            | `setChunk(chunk)`                                                                                                                                                                     |
 | `onResponse`               | `setResponse(response)`                                                                                                                                                               |
 
-Only `respond` stops a stage. The other setters (`setParams`, `setDocument`, `setParseFn`,
-`setValidationFn`, `setResult`, `setChunk`, `setResponse`) leave later hooks running: the last write
-wins, and the caller skips the step when `out.document`, `out.errors` or `out.result` is set.
-`addRule` accumulates across plugins.
+Only `respond`, and `refuse` in `onValidate`, stop a stage. The other setters (`setParams`,
+`setDocument`, `setParseFn`, `setValidationFn`, `setResult`, `setChunk`, `setResponse`) leave later
+hooks running: the last write wins, and the caller skips the step when `out.document`, `out.errors` or
+`out.result` is set. `addRule` accumulates across plugins.
+
+### Refusing a document
+
+`setResult(errors)` in `onValidate` is a result any later plugin can replace: a validation cache that
+runs after yours calls `setResult` with what it stored. For a decision about the caller rather than
+the document (this caller may not run this operation), call `refuse(errors)`. It sets the errors and
+ends the stage, so no later hook runs and validation is skipped; the after-hooks of the plugins that ran
+before still run. The errors are answered as on any validation failure, over HTTP, SSE and WebSocket,
+and `extensions.http` sets the status.
+
+```ts
+import { definePlugin, exposedError } from '@softistx/graxia';
+import { Kind } from 'graphql';
+
+const membersOnly = definePlugin()({
+	name: 'members-only',
+	enforce: 'pre',
+	onValidate({ request, document, refuse }) {
+		const mutates = document.definitions.some(
+			(definition) =>
+				definition.kind === Kind.OPERATION_DEFINITION &&
+				definition.operation === 'mutation',
+		);
+		if (mutates && !request.headers.has('authorization')) {
+			refuse([
+				exposedError('UNAUTHENTICATED', 'Sign in to change data.', {
+					extensions: { http: { status: 401 } },
+				}),
+			]);
+		}
+	},
+});
+```
+
+`refuse([])` throws a `GraxiaConfigError`: an empty list would accept the document unvalidated. To do
+that on purpose, call `setResult([])`.
 
 ## Observing operations over WebSocket
 

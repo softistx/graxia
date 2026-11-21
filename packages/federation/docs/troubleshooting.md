@@ -280,3 +280,161 @@ property. The fix is the same.
 The second type argument of `entity<Ctx>()<Row, Key>` names the fields of the entity's `@key`s, and
 each must be a field of `Row`: `'id'`, `['sku', 'package']` for a key on two fields, a union for
 several keys. An empty tuple is refused too.
+
+## This subgraph answers calls signed by its router only.
+
+A `401` with the code `SUBGRAPH_TOKEN_REQUIRED`, from `subgraphAuth`: the request has no
+`x-graxia-subgraph-token` header (over a WebSocket, no `graxiaSubgraphToken` in the `connection_init`
+payload). With `protect: 'all'` every unsigned request gets it; with `protect: 'federation'`, only a
+document that selects `_entities` or `_service`.
+
+Query the router instead. A script or a test that has to call the subgraph signs its call:
+
+```ts
+import {
+	SUBGRAPH_TOKEN_HEADER,
+	signSubgraphToken,
+} from '@softistx/graxia-federation/token';
+
+const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const body = JSON.stringify({ query: '{ _service { sdl } }' });
+const token = await signSubgraphToken({ name: 'products', key, body });
+await fetch('https://products.internal/graphql', {
+	method: 'POST',
+	headers: {
+		'content-type': 'application/json',
+		[SUBGRAPH_TOKEN_HEADER]: token,
+	},
+	body,
+});
+```
+
+`graxia.execute` and the test client get it too under `protect: 'all'`: build the instance under test
+without the plugin, or sign the body `execute` builds (the
+[guide](./guide/securing-a-subgraph.md#limits) has the snippet).
+
+## The subgraph token is not valid.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID`. The answer does not say which check failed; the `fix`
+narrows it in four cases (a `GET`, a body over `maxBodyBytes`, a missing nonce, a token used twice).
+Otherwise, check in this order:
+
+- **The body.** The token covers the exact bytes sent. Serialize the body once, sign that string and
+  send that string; a client that re-serializes the JSON changes it.
+- **The name.** `signSubgraphToken({ name })` must equal the subgraph's `subgraphAuth({ name })`.
+- **The key.** The token's `kid` must be one of the subgraph's `keys`, with the same secret. During a
+  rotation, add the new key to the subgraphs before the router signs with it.
+- **The transport.** A WebSocket takes a token signed with `ws: true`; a request takes one signed with
+  its `body`.
+- **The life.** A token signed with a `ttlSeconds` above the subgraph's `maxTtlSeconds` (300 by
+  default) is refused until it is within that life. Sign with a shorter `ttlSeconds`, or raise
+  `maxTtlSeconds`. A router whose clock runs far ahead of the subgraph's gives this too.
+
+To read the reason on the subgraph's side:
+
+```ts
+import { verifySubgraphToken } from '@softistx/graxia-federation/token';
+
+const keys = {
+	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+};
+
+/** `token` is the header's value, `body` the request body as text. */
+async function why(token: string | null, body: string) {
+	const verdict = await verifySubgraphToken(token, {
+		name: 'products',
+		keys,
+		body,
+	});
+	if (!verdict.ok) console.warn(verdict.reason); // "the signature does not match", 'no key has the kid "2026-10"'
+}
+```
+
+## The subgraph token has expired.
+
+A `401` with the code `SUBGRAPH_TOKEN_EXPIRED`: the signature is good, and the token is past its expiry
+(30 seconds after signing by default) plus the subgraph's `skewSeconds` (5). Sign a new token for each
+call rather than reusing one. If fresh tokens expire, the two machines' clocks differ: synchronize them
+(NTP), or raise `skewSeconds` on the subgraph.
+
+## The secret of the subgraph key "2026-11" must be at least 32 bytes
+
+A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken` or `verifySubgraphToken`: a short secret
+can be guessed. Generate one with `openssl rand -base64 48` and give the same value to the router and
+the subgraph. An environment variable that is not set gives this error too.
+
+## Two subgraph keys share the kid "2026-11"
+
+A `GraxiaConfigError`: the `kid` is how a subgraph picks the key a token was signed with, so `current`
+and `previous` need different ones. Name each key when you create it (a month, a counter), and keep the
+name when the key moves from `current` to `previous`.
+
+## No subgraph key was given
+
+A `GraxiaConfigError`: `keys` is missing or an empty list. Pass the key the router signs with:
+`keys: { current: { kid, secret } }`.
+
+## The subgraph key set has no "current" key
+
+A `GraxiaConfigError`: `keys` is an object without `current`, such as `{ previous }` alone or a single
+key passed where a key set is expected. Pass `keys: { current: { kid, secret } }`, with `previous`
+beside it during a rotation, or a list: `keys: [{ kid, secret }]`.
+
+## A subgraph key needs a "kid": one line of 1 to 128 characters, such as "2026-11".
+
+A `GraxiaConfigError`: a key has no `kid`, an empty one, one over 128 characters or one with a line
+break. The `kid` names the key in each token, so a subgraph can pick it among two. Any one-line label
+works: `{ kid: '2026-11', secret }`.
+
+## The subgraph "name" must be one line of 1 to 256 characters
+
+A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken` or `verifySubgraphToken`: `name` is
+missing, empty, over 256 characters or has a line break. Give the name the router knows the subgraph
+by, the same on both sides: `subgraphAuth({ name: 'products', keys })`.
+
+## "ttlSeconds" must be a positive number of seconds, such as 30.
+
+A `GraxiaConfigError` from `signSubgraphToken`: `ttlSeconds` is zero, negative or not a finite number.
+Leave it out for the default 30 seconds, and keep it at or under the subgraph's `maxTtlSeconds`.
+
+## A token "nonce" is true, or 1 to 64 characters of the base64url alphabet
+
+A `GraxiaConfigError` from `signSubgraphToken`: `nonce` is a string that is empty, over 64 characters
+or has a character outside `A-Z`, `a-z`, `0-9`, `-` and `_` (a `.` would split the token). Pass
+`nonce: true` to draw a random one.
+
+## "skewSeconds" must be zero or a positive number of seconds
+
+A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
+`verifySubgraphToken`: `skewSeconds` is negative, `NaN` or infinite. An environment variable read with
+`Number()` gives `NaN` when it is not set: `skewSeconds: Number(process.env.SKEW ?? 5)`.
+
+## "maxTtlSeconds" must be a positive number of seconds
+
+A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
+`verifySubgraphToken`: `maxTtlSeconds` is zero, negative, `NaN` or infinite. Leave it out for the
+default 300 seconds. The bound cannot be turned off; a large number is the closest.
+
+## subgraphAuth: "maxBodyBytes" must be a positive whole number of bytes.
+
+A `GraxiaConfigError` when the plugin is created: `maxBodyBytes` is zero, negative or not a whole
+number. Give it in bytes and keep it at the instance's `limits.bodyBytes`: `maxBodyBytes: 2 * 1024 * 1024`.
+
+## subgraphAuth needs its options: subgraphAuth({ name, keys }).
+
+A `GraxiaConfigError`: the plugin was called with no argument. It has no default name and no default
+key:
+
+```ts
+import { subgraphAuth } from '@softistx/graxia-federation';
+
+subgraphAuth({
+	name: 'products',
+	keys: { current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! } },
+});
+```
+
+## subgraphAuth: "protect" is 'all' or 'federation', not "none".
+
+A `GraxiaConfigError` when the plugin is created. To leave a subgraph open, remove the plugin; to keep
+its public fields open and close `_entities` and `_service`, use `protect: 'federation'`.
