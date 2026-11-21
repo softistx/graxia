@@ -343,6 +343,6 @@ describe('the optional peer', () => {
 	test('another failure of the import is not hidden', async () => {
 		const broken = new Error('boom');
 		composerLoader.load = () => Promise.reject(broken);
-		expect(composeSupergraph(COMPOSABLE)).rejects.toBe(broken);
+		await expect(composeSupergraph(COMPOSABLE)).rejects.toBe(broken);
 	});
 });

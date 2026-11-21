@@ -136,7 +136,7 @@ const FIXES: Readonly<Record<string, string>> = {
 	TYPE_DEFINITION_INVALID:
 		'Remove your own definition of the federation type, or give it the definition of the linked version.',
 	[UNCODED]:
-		'The composer gave this error no code. Read the message; when it names no subgraph, compose the subgraphs one more at a time to find the one it refuses.',
+		'The composer gave no code: it reported an error without one, threw, or answered with nothing. Compose the subgraphs one more at a time to find the one it stops on, and check that the installed composer is in the range this package asks for.',
 	UNSUPPORTED_FEATURE:
 		'The composer does not support this feature. Remove it from the subgraph.',
 };

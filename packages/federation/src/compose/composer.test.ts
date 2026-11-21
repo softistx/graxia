@@ -36,7 +36,7 @@ describe('the composer', () => {
 
 	test('is loaded before a file is read', async () => {
 		composerLoader.load = () => Promise.reject(new Error('no composer'));
-		expect(
+		await expect(
 			composeSupergraph([
 				{ name: 'products', url: 'http://products', file: 'missing.graphql' },
 			]),
@@ -45,7 +45,9 @@ describe('the composer', () => {
 
 	test('a wrong list is refused before the composer is loaded', async () => {
 		composerLoader.load = () => Promise.reject(new Error('no composer'));
-		expect(composeSupergraph([])).rejects.toBeInstanceOf(GraxiaConfigError);
+		await expect(composeSupergraph([])).rejects.toBeInstanceOf(
+			GraxiaConfigError,
+		);
 	});
 
 	test('a throw is one COMPOSITION_ERROR, not a rejection', async () => {
@@ -54,7 +56,7 @@ describe('the composer', () => {
 			{
 				code: 'COMPOSITION_ERROR',
 				message: 'The composer threw instead of composing: boom',
-				fix: 'The composer gave this error no code. Read the message; when it names no subgraph, compose the subgraphs one more at a time to find the one it refuses.',
+				fix: 'The composer gave no code: it reported an error without one, threw, or answered with nothing. Compose the subgraphs one more at a time to find the one it stops on, and check that the installed composer is in the range this package asks for.',
 				locations: [],
 			},
 		]);
