@@ -40,8 +40,8 @@ and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `Su
 `CompositionErrorLocation`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphCheckFailure`,
 `SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
-Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
-`FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
+Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
+`SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
 `SignSubgraphTokenOptions`, `VerifySubgraphTokenOptions`, `SubgraphTokenVerdict`, `SubgraphTokenSubject`,
 `SubgraphTokenRefusalCode`, `FederationErrorCode`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 

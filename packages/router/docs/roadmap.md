@@ -16,6 +16,12 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so a subgraph that masks
   nothing leaks nothing through the router. `forwardSubgraphErrors: 'verbatim'` opts out. See
   [errors and masking](./guide/errors.md).
+- **Subgraphs in process, composed at start** — `subgraphs` takes apps of the router's process, urls or a
+  mix. The router reads each SDL, composes the supergraph when it starts (`router.ready` rejects with the
+  composition errors in a readable format) and calls an app through its `fetch`, without a socket: a whole
+  federated API in one test process, or one deployed service. The host context an app needs is typed, and
+  `keys` signs the router's calls for subgraphs that use `subgraphAuth`. See
+  [in-process subgraphs](./guide/in-process-subgraphs.md).
 - **Checked against Hive's federation gateway audit** — each change runs The Guild's open test suite for
   federation gateways through the router. A field that cannot be planned gives `data: null` for the whole
   response, as the audit expects. The score is in the
@@ -26,9 +32,9 @@ Not published yet.
 
 ## Next
 
-- Subgraphs run in process, for tests and single-service deployments, and composition at start.
 - Typed plugin phases around each subgraph call (retry, replace, observe).
-- Headers passed to subgraphs by allow-list, and signed subgraph calls so subgraphs refuse direct traffic.
+- Headers passed to subgraphs by allow-list; a nonce and a ttl on the signed calls, for subgraphs that
+  keep a nonce cache.
 - The supergraph read from a file or a url, reloaded without dropping requests.
 - `@defer` across subgraphs, and subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.

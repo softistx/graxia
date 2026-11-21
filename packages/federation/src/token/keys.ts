@@ -58,6 +58,25 @@ export function assertKey(key: SubgraphKey): void {
 	}
 }
 
+/**
+ * Checks the key `signSubgraphToken` would sign with, without signing: a
+ * caller that signs later (a router, at its first call) can refuse a bad key
+ * when it starts. Of a key set, `current` is checked.
+ *
+ * @example
+ * assertSigningKey({ kid: '2026-11', secret: process.env.SUBGRAPH_SECRET ?? '' });
+ * @throws {GraxiaConfigError} when the value is not a key or a key set, the
+ * key has no usable `kid`, or its secret is under 32 bytes.
+ */
+export function assertSigningKey(key: SubgraphKey | SubgraphKeySet): void {
+	if (typeof key !== 'object' || key === null) {
+		throw new GraxiaConfigError(
+			'A signing key must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',
+		);
+	}
+	assertKey('current' in key ? key.current : key);
+}
+
 const NO_KEY =
 	'No subgraph key was given: pass the key the router signs with, { kid, secret }.';
 

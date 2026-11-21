@@ -2,11 +2,13 @@
 
 The errors a consumer can hit, headed by the message as it appears. The first part lists the errors a
 client reads in a response, by `extensions.code`; the second the `GraxiaConfigError`s `createRouter` throws
-when it is called.
+when it is called, and the ones `router.ready` rejects with when the router composes its subgraphs at
+start.
 
 **Responses**
 
 - [The users subgraph could not be reached at http://…](#the-users-subgraph-could-not-be-reached-at-http-subgraph_unavailable)
+- [The users subgraph could not be reached in process](#the-users-subgraph-could-not-be-reached-in-process-subgraph_unavailable)
 - [The users subgraph is unavailable: its endpoint answered 503](#the-users-subgraph-is-unavailable-its-endpoint-answered-503-subgraph_unavailable)
 - [The users subgraph did not answer within 30000 ms](#the-users-subgraph-did-not-answer-within-30000-ms-subgraph_timeout)
 - [The users subgraph answered 200 with a body that is not a GraphQL response](#the-users-subgraph-answered-200-with-a-body-that-is-not-a-graphql-response-subgraph_bad_response)
@@ -20,13 +22,20 @@ when it is called.
 
 **`createRouter`**
 
-- [createRouter needs the supergraph option](#createrouter-needs-the-supergraph-option-the-supergraph-sdl-as-a-string)
+- [createRouter needs the supergraph option … or the subgraphs option](#createrouter-needs-the-supergraph-option-the-supergraph-sdl-as-a-string-or-the-subgraphs-option-the-subgraphs-to-compose-at-start-by-name)
+- [createRouter needs the supergraph option: the supergraph SDL, as a string](#createrouter-needs-the-supergraph-option-the-supergraph-sdl-as-a-string)
 - [The supergraph option is not valid GraphQL SDL](#the-supergraph-option-is-not-valid-graphql-sdl-)
 - [The supergraph option is not a supergraph](#the-supergraph-option-is-not-a-supergraph-it-has-no-join__graph-enum-naming-the-subgraphs)
 - [The supergraph names no subgraph for USERS / has two subgraphs named "users"](#the-supergraph-names-no-subgraph-for-users-its-join__graph-has-no-name)
 - [The supergraph cannot be served](#the-supergraph-cannot-be-served-)
 - [The users subgraph has no usable url](#the-users-subgraph-has-no-usable-url--the-router-calls-subgraphs-over-http-or-https)
 - [The subgraphs option names "billing"](#the-subgraphs-option-names-billing-which-the-supergraph-does-not-have)
+- [subgraphs.users must be an app, { app } or { url }](#subgraphsusers-must-be-an-app-an-object-with-a-fetch-function--app--or--url-)
+- [subgraphs.users.path must start with "/"](#subgraphsuserspath-must-start-with--like-the-path-option-of-the-app-got-graphql)
+- [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
+- [The router has not composed its subgraphs yet](#the-router-has-not-composed-its-subgraphs-yet-await-routerready-before-using-routerschema)
+- [The subgraphs do not compose (1 error).](#the-subgraphs-do-not-compose-1-error)
+- [The router could not read the SDL of the users subgraph](#the-router-could-not-read-the-sdl-of-the-users-subgraph-)
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
 - [The plugin "router:mine" cannot be used](#the-plugin-routermine-cannot-be-used-names-that-start-with-router-are-reserved-for-the-plugins-createrouter-adds-itself-rename-the-plugin)
@@ -73,6 +82,14 @@ const router = createRouter({
 	subgraphs: { users: { url: 'http://users.internal:4001/graphql' } },
 });
 ```
+
+### The users subgraph could not be reached in process (`SUBGRAPH_UNAVAILABLE`)
+
+The `fetch` of an [in-process subgraph](./guide/in-process-subgraphs.md) threw, or its promise rejected,
+instead of answering a `Response`. A graxia instance never does: the app is a handler of your own, or it
+was wrapped by one. The thrown value is the `cause` of the `SubgraphError` that `onUnexpected` receives
+in production; outside production, catch it in the handler to see it. A handler that fails should answer
+a `Response` with a GraphQL `errors` body.
 
 ### The users subgraph is unavailable: its endpoint answered 503 (`SUBGRAPH_UNAVAILABLE`)
 
@@ -200,9 +217,27 @@ fragment).
 
 ## `createRouter`
 
+### createRouter needs the supergraph option (the supergraph SDL, as a string) or the subgraphs option (the subgraphs to compose at start, by name)
+
+Neither was given, or `subgraphs` is empty and there is no `supergraph`. Pass the supergraph SDL, or the
+subgraphs the router composes itself:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const users: { fetch(request: Request): Promise<Response> };
+
+const fromSdl = createRouter({
+	supergraph: await Bun.file('supergraph.graphql').text(),
+});
+const composed = createRouter({
+	subgraphs: { users, reviews: { url: 'http://localhost:4002/graphql' } },
+});
+```
+
 ### createRouter needs the supergraph option: the supergraph SDL, as a string
 
-`supergraph` is missing or empty. It takes the SDL itself, not a path: read the file first
+`supergraph` is empty, or not a string. It takes the SDL itself, not a path: read the file first
 (`await Bun.file('supergraph.graphql').text()`).
 
 ### The supergraph option is not valid GraphQL SDL: …
@@ -253,12 +288,107 @@ Give the url at composition, or in `subgraphs: { users: { url } }`.
 
 The same error ends with `a url must not carry a user name or a password` for a url such as
 `http://user:secret@users/graphql`: the router sends no credentials taken from a url, and the message
-quotes the url without them. Signed subgraph calls are on the [roadmap](./roadmap.md).
+quotes the url without them. To authenticate the router to a subgraph, sign its calls with
+[`keys`](./guide/in-process-subgraphs.md#signed-calls-keys).
+
+When the router composes at start, the same error means a `subgraphs` entry is neither an app nor a
+`{ url }`: `subgraphs: { users: {} }`, or a `url` that is `undefined` because its environment variable is
+not set.
 
 ### The subgraphs option names "billing", which the supergraph does not have
 
 A key of `subgraphs` is not the name of a subgraph; the message lists the names. They are the `name`s
 given at composition, case included.
+
+### subgraphs.users must be an app (an object with a fetch function), { app } or { url }
+
+The entry is something else: a url as a bare string, `null`, or `{ app }` whose `app` has no `fetch`
+function (an options object, a schema, a promise of an instance not awaited). Pass the instance
+`createGraxia` returned, or `{ url: 'http://…' }` for a subgraph called over HTTP.
+
+### subgraphs.users.path must start with "/", like the path option of the app; got "graphql"
+
+`path` is the path of the app's GraphQL endpoint, the value of its own `path` option: `/graphql` by
+default, `/api/graphql` and the like otherwise. It is a path, not a url.
+
+### The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }
+
+`keys` is a string or another value. Pass the key the subgraphs accept in `subgraphAuth`:
+`keys: { kid: '2026-11', secret }`, or `keys: { current, previous }`.
+
+### The secret of the subgraph key "2026-11" must be at least 32 bytes; generate one with crypto.getRandomValues(new Uint8Array(32))
+
+`createRouter` threw: the key in `keys` (of a key set, `current`) cannot sign. The secret is shorter than
+32 bytes, often because its environment variable is unset or cut. The other form of the message is
+`A subgraph key needs a "kid": one line of 1 to 128 characters, such as "2026-11".`, for a `kid` that is
+empty or missing. Read the secret once, and refuse to start without it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const supergraph: string;
+
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
+
+const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
+```
+
+### subgraphs.users has both app and url: an app is called in this process and gives its own SDL
+
+An entry is one or the other: an app (`users`, or `{ app, path?, serverContext?, timeoutMs? }`), called
+through its `fetch`, or `{ url, sdl?, timeoutMs? }`, called over HTTP. The same message names `sdl` for
+`{ app, sdl }`. Remove the field that does not belong.
+
+### The router has not composed its subgraphs yet: await router.ready before using router.schema
+
+A router created without `supergraph` composes it in the background. `schema`, `limits`,
+`trustedDocuments`, `websocket`, `serve`, `upgrade` and `isUpgrade` need the result and cannot wait for it;
+`fetch` and `execute` can. Await `ready` first:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const users: { fetch(request: Request): Promise<Response> };
+
+const router = createRouter({ subgraphs: { users } });
+await router.ready;
+router.serve({ port: 4000 });
+```
+
+### The subgraphs do not compose (1 error).
+
+`router.ready` rejected: the SDLs were read, and composition refused them. The message goes on with one
+block per error (the subgraph, the composer's code, its message and a `Fix:` line), as
+[`formatCompositionErrors`](../../federation/docs/guide/composition.md) prints them; the errors
+themselves are the `cause`. Fix the subgraph schemas the blocks name. The router serves nothing until it
+is created again: `fetch` answers a `500`.
+
+### composeSupergraph needs the optional peer "@theguild/federation-composition", which is not installed. Run: bun add @theguild/federation-composition
+
+`router.ready` rejected: a router created without `supergraph` composes one, and the composer is an
+optional peer that is not installed. Install it beside the router:
+
+```sh
+bun add @theguild/federation-composition
+```
+
+A router that is given its `supergraph` does not need it.
+
+### The router could not read the SDL of the users subgraph: …
+
+`router.ready` rejected: to compose, the router asked the subgraph `{ _service { sdl } }` and got no SDL.
+The message continues with the reason:
+
+- `The users subgraph could not be reached at http://…` or `did not answer within … ms`: it is not
+  running yet, or its url is wrong. Start it before the router, or give its `sdl` in the entry so it is not
+  asked.
+- `it answered "…" (SUBGRAPH_TOKEN_REQUIRED)` or `(SUBGRAPH_TOKEN_INVALID)`: the subgraph uses
+  `subgraphAuth`. Set [`keys`](./guide/in-process-subgraphs.md#signed-calls-keys) in `createRouter` to a key
+  it accepts, and check that the entry's name is the `name` given to `subgraphAuth`.
+- `it answered "…" (GRAPHQL_VALIDATION_FAILED)` or `its answer has no _service.sdl.`: it is not a
+  federation subgraph. Build its schema with `createSubgraphSchema`. For an in-process app on another path
+  than `/graphql`, set `path` in the entry: a `404` is not a GraphQL answer.
 
 ### subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got 0
 

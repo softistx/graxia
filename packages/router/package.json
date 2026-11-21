@@ -47,22 +47,26 @@
 		]
 	},
 	"dependencies": {
-		"@graphql-tools/federation": "4.6.6"
+		"@graphql-tools/federation": "4.6.6",
+		"@softistx/graxia-federation": "workspace:^"
 	},
 	"devDependencies": {
 		"@graphql-hive/federation-gateway-audit": "0.0.3",
 		"@softistx/graxia": "workspace:^",
-		"@softistx/graxia-federation": "workspace:^",
 		"@theguild/federation-composition": "0.27.2",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"
 	},
 	"peerDependencies": {
 		"@softistx/graxia": "workspace:^",
+		"@theguild/federation-composition": "^0.27.2",
 		"graphql": "^17.1.0",
 		"typescript": "^6.0.3 || ^7.0.0"
 	},
 	"peerDependenciesMeta": {
+		"@theguild/federation-composition": {
+			"optional": true
+		},
 		"typescript": {
 			"optional": true
 		}

@@ -1,6 +1,7 @@
 export type { FederationErrorCode, SubgraphTokenRefusalCode } from './codes';
 export { FEDERATION_ERROR_CODES } from './codes';
 export type { SubgraphKey, SubgraphKeySet, SubgraphKeys } from './keys';
+export { assertSigningKey } from './keys';
 export type { SubgraphTokenSubject } from './payload';
 export { SUBGRAPH_TOKEN_HEADER, SUBGRAPH_TOKEN_PARAM } from './payload';
 export type { SignSubgraphTokenOptions } from './sign';

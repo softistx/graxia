@@ -215,6 +215,7 @@ Typing: codegen's `typescript-resolvers` with `federation: true` types the refer
 - `graxia.execute` is not used because it refuses subscriptions and incremental results (`packages/core/src/server/execute.ts`).
 - SDL is read with a signed `{ _service { sdl } }` at start and composed with `composeSupergraph`.
 - `{ url, sdl? }` entries may be mixed in.
+- S40 ships the `keys` option with it (the SDL read has to be signed): every subgraph call carries the token. S42 moves the signing into the last `onSubgraphRequest` built-in and adds `propagate`.
 
 **Plan cache keying**
 

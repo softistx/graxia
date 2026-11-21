@@ -359,7 +359,8 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 ## The secret of the subgraph key "2026-11" must be at least 32 bytes
 
-A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken` or `verifySubgraphToken`: a short secret
+A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken`, `verifySubgraphToken` or `assertSigningKey`
+(and so from `createRouter`, which checks its `keys` with it): a short secret
 can be guessed. Generate one with `openssl rand -base64 48` and give the same value to the router and
 the subgraph. An environment variable that is not set gives this error too.
 
@@ -703,3 +704,8 @@ if (check.ok && check.breaking.length > 0) process.exit(1);
 
 Expected: the check compares what a client can query, and the move changes only which subgraph answers.
 A change in the `join__` directives, a subgraph url or a `@key` is never listed.
+
+## A signing key must be a subgraph key, { kid, secret }, or a key set, { current, previous? }
+
+A `GraxiaConfigError` from `assertSigningKey`: the value is not an object, such as the secret passed alone.
+Pass the key itself, `{ kid: '2026-11', secret }`, or the key set whose `current` signs.
