@@ -6,7 +6,9 @@ import {
 	expect,
 	test,
 } from 'bun:test';
+import { SubgraphError } from './errors';
 import { errorHarness } from './errors.test-util';
+import { readResult } from './executor/response';
 import { type Fixture, startFixture } from './fixtures.test-util';
 
 let fx: Fixture;
@@ -85,6 +87,18 @@ describe('a body that is not a GraphQL response', () => {
 			status: 307,
 		});
 		expect(followed).toBe(0);
+	});
+
+	test('the body of a redirect is cancelled, not left unread', async () => {
+		let cancelled = false;
+		const body = new ReadableStream<Uint8Array>({
+			cancel() {
+				cancelled = true;
+			},
+		});
+		const read = readResult(new Response(body, { status: 302 }), 'users');
+		await expect(read).rejects.toBeInstanceOf(SubgraphError);
+		expect(cancelled).toBe(true);
 	});
 });
 

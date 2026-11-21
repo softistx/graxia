@@ -139,6 +139,53 @@ needed, `RequirePluginContext<Plugins, Provided>` refuses a plugin whose require
 provides, and `NoPlugins` is the default of the plugin list. Intersect them with the wrapper's options
 type and keep `const Plugins` on the wrapper, as `createRouter` of `@softistx/graxia-router` does.
 
+```ts
+import {
+	type CoreContext,
+	createGraxia,
+	type Graxia,
+	type GraxiaOptions,
+	type GraxiaPlugin,
+	type NeededContext,
+	type NoPlugins,
+	type RequireContext,
+	type RequirePluginContext,
+} from '@softistx/graxia';
+import type { GraphQLSchema } from 'graphql';
+
+type PluginList = readonly GraxiaPlugin<any, any>[];
+
+/** `createGraxia`'s options and one of the wrapper's own, with `createGraxia`'s checks. */
+type ApiOptions<
+	Host extends object,
+	Schema extends GraphQLSchema,
+	Plugins extends PluginList,
+	Made extends NeededContext<Schema, Host, Plugins>,
+> = GraxiaOptions<Host, Schema, Plugins, Made> & {
+	region: string;
+} & RequireContext<NeededContext<Schema, Host, Plugins>, Host> &
+	RequirePluginContext<Plugins, Host & CoreContext & Made>;
+
+export function createApi<
+	Host extends object = Record<never, never>,
+	Schema extends GraphQLSchema = GraphQLSchema,
+	const Plugins extends PluginList = NoPlugins,
+	Made extends NeededContext<Schema, Host, Plugins> = NeededContext<
+		Schema,
+		Host,
+		Plugins
+	>,
+>(options: ApiOptions<Host, Schema, Plugins, Made>): Graxia<Host> {
+	const { region, ...rest } = options;
+	console.info(`api in ${region}`);
+	// Checked on the wrapper's parameter: the inner call takes the options as they are.
+	return createGraxia<Host>()(rest as GraxiaOptions<Host>);
+}
+```
+
+`createApi({ schema, plugins: [needsUser], region: 'eu' })` then refuses a plugin whose required context
+nobody provides, with the same error as `createGraxia`.
+
 `ContextInit` is `{ request, serverContext, params, signal }`.
 
 ## Cancellation: `signal`

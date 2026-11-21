@@ -197,6 +197,10 @@ describe('options that are refused at once', () => {
 			/^subgraphs\.users has both app and sdl: /,
 		],
 		[
+			{ subgraphs: { users: { fetch() {} } }, forwardSubgraphErrors: 'all' },
+			"forwardSubgraphErrors must be 'coded' or 'verbatim'; got \"all\".",
+		],
+		[
 			{ subgraphs: { users: { fetch() {} } }, keys: 'secret' },
 			'The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',
 		],

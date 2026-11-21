@@ -63,10 +63,13 @@ async function readSdl(
  * given, or a signed `{ _service { sdl } }`) and the subgraphs are composed.
  * The promise rejects with a `GraxiaConfigError`: an SDL that could not be
  * read, or the composition errors as `formatCompositionErrors` prints them.
+ * Aborting `reads` cancels the pending SDL reads: the promise then rejects
+ * with the abort's reason.
  */
 export function composeAtStart(
 	options: SubgraphOptions,
 	sign: Signer | undefined,
+	reads: AbortController = new AbortController(),
 ): Promise<string> {
 	const sources = readSubgraphs(options.subgraphs);
 	if (sources.size === 0) throw new GraxiaConfigError(NO_SOURCE);
@@ -74,8 +77,6 @@ export function composeAtStart(
 		[...sources.keys()].map((name) => ({ name, url: '' })),
 		options,
 	);
-	// One SDL that cannot be read fails the start: the other reads are cancelled.
-	const reads = new AbortController();
 	return (async () => {
 		const services = await Promise.all(
 			[...subgraphs.values()].map(async (subgraph) => ({
@@ -86,10 +87,13 @@ export function composeAtStart(
 					(await readSdl(subgraph, sign, reads.signal)),
 			})),
 		).catch((error: unknown) => {
+			// One SDL that cannot be read fails the start: the other reads are cancelled.
 			reads.abort();
 			throw error;
 		});
+		reads.signal.throwIfAborted();
 		const composed = await composeSupergraph(services);
+		reads.signal.throwIfAborted();
 		if (composed.ok) return composed.supergraphSdl;
 		throw new GraxiaConfigError(formatCompositionErrors(composed.errors), {
 			cause: composed.errors,

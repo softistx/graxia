@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
-import { GraxiaConfigError } from '@softistx/graxia';
+import { GraxiaConfigError, GraxiaExecuteError } from '@softistx/graxia';
 import { composeSupergraph } from '@softistx/graxia-federation/compose';
 import { createRouter } from './create-router';
 import { inProcessTransport } from './executor/in-process';
@@ -37,6 +37,56 @@ describe('requests around the start', () => {
 		const response = await router.fetch(post());
 		expect(response.status).toBe(503);
 		await expect(router.execute({ document: ME })).rejects.toThrow();
+	});
+
+	test('dispose during a pending start gives up the SDL reads instead of waiting for them', async () => {
+		const { promise: aborted, resolve } = Promise.withResolvers<boolean>();
+		const received = Promise.withResolvers<void>();
+		const reported: unknown[] = [];
+		// Never answers: without the abort, dispose would wait for the 30 s timeout.
+		const stuck = {
+			fetch: (request: Request) => {
+				request.signal.addEventListener('abort', () => resolve(true));
+				received.resolve();
+				return new Promise<Response>(() => {});
+			},
+		};
+		const router = createRouter({
+			subgraphs: { users: stuck },
+			onUnexpected: (error) => reported.push(error),
+		});
+		await received.promise;
+		const started = performance.now();
+		await router.dispose();
+		expect(performance.now() - started).toBeLessThan(1_000);
+		expect(await aborted).toBe(true);
+		const reason = await router.ready.catch((error: unknown) => error);
+		expect(reason).toBeInstanceOf(GraxiaConfigError);
+		expect((reason as Error).message).toBe(
+			'The router was disposed before it composed its subgraphs: create it again.',
+		);
+		expect(() => router.schema).toThrow(reason as Error);
+		// Giving up is not a failure: nothing is reported, and requests meet a disposed router.
+		expect(reported).toEqual([]);
+		const response = await router.fetch(post());
+		expect(response.status).toBe(503);
+		expect(await response.json()).toEqual({
+			errors: [
+				{
+					message: 'Server is shutting down.',
+					extensions: {
+						code: 'SHUTTING_DOWN',
+						fix: 'Retry the request in a few seconds, once the server is back.',
+					},
+				},
+			],
+		});
+		const refused = await router
+			.execute({ document: ME })
+			.catch((error: unknown) => error);
+		expect(refused).toBeInstanceOf(GraxiaExecuteError);
+		expect((refused as GraxiaExecuteError).status).toBe(503);
+		await router.dispose();
 	});
 
 	test('dispose resolves when the start failed', async () => {

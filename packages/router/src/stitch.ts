@@ -90,8 +90,8 @@ function readJoinGraphs(
 	return graphs;
 }
 
-/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. */
-function forwardOf(
+/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. Throws a `GraxiaConfigError` for another value. */
+export function forwardOf(
 	value: ForwardSubgraphErrors | undefined,
 	exposeErrors: boolean,
 ): ForwardSubgraphErrors {

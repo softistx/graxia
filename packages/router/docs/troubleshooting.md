@@ -17,6 +17,7 @@ start.
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
+- [Subscriptions are served over server-sent events … or WebSocket](#subscriptions-are-served-over-server-sent-events-send-accept-textevent-stream-or-websocket-graphql-transport-ws-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
 
@@ -33,8 +34,12 @@ start.
 - [subgraphs.users must be an app, { app } or { url }](#subgraphsusers-must-be-an-app-an-object-with-a-fetch-function--app--or--url-)
 - [subgraphs.users.path must start with "/"](#subgraphsuserspath-must-start-with--like-the-path-option-of-the-app-got-graphql)
 - [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
+- [The secret of the subgraph key "2026-11" must be at least 32 bytes](#the-secret-of-the-subgraph-key-2026-11-must-be-at-least-32-bytes-generate-one-with-cryptogetrandomvaluesnew-uint8array32)
+- [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
 - [The router has not composed its subgraphs yet](#the-router-has-not-composed-its-subgraphs-yet-await-routerready-before-using-routerschema)
+- [The router was disposed before it composed its subgraphs](#the-router-was-disposed-before-it-composed-its-subgraphs-create-it-again)
 - [The subgraphs do not compose (1 error).](#the-subgraphs-do-not-compose-1-error)
+- [composeSupergraph needs the optional peer "@theguild/federation-composition"](#composesupergraph-needs-the-optional-peer-theguildfederation-composition-which-is-not-installed-run-bun-add-theguildfederation-composition)
 - [The router could not read the SDL of the users subgraph](#the-router-could-not-read-the-sdl-of-the-users-subgraph-)
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
@@ -201,6 +206,17 @@ The supergraph has a `Subscription` type and a client subscribed through the rou
 through the router are on the [roadmap](./roadmap.md). Until then, send the subscription to the subgraph
 that owns it.
 
+### Subscriptions are served over server-sent events (send "Accept: text/event-stream") or WebSocket (graphql-transport-ws). (`SUBSCRIPTION_NOT_SUPPORTED`)
+
+A subscription reached the router as a plain JSON `POST`, through `router.execute` or through the test
+client. The refusal is the engine's own, made before any subgraph is asked, and its `fix` (`Send the
+subscription with "Accept: text/event-stream", or over a graphql-transport-ws WebSocket.`; the wording
+follows the `subscriptions` option) is written for a graxia server that serves subscriptions. Do not
+follow it at the router:
+over server-sent events and over WebSocket the router refuses the same subscription with
+[`The router does not serve subscriptions yet`](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported),
+above. Until subscriptions through the router ship, send the subscription to the subgraph that owns it.
+
 ### The subscription operation is not supported by the schema (`GRAPHQL_VALIDATION_FAILED`)
 
 A client sent a subscription and no subgraph of the supergraph defines a `Subscription` type: the
@@ -356,6 +372,14 @@ await router.ready;
 router.serve({ port: 4000 });
 ```
 
+### The router was disposed before it composed its subgraphs: create it again.
+
+`router.ready` rejected, and `schema`, `serve` and the other members that need the supergraph throw the
+same `GraxiaConfigError`: `dispose()` was called while a router created without `supergraph` was still
+reading the SDL of its subgraphs. `dispose()` does not wait for those reads: it aborts them. Nothing is
+reported to `onUnexpected`, and `fetch` answers the `503` `SHUTTING_DOWN` of a disposed instance. Await
+`router.ready` before disposing when the router must have started, and create a new router to serve again.
+
 ### The subgraphs do not compose (1 error).
 
 `router.ready` rejected: the SDLs were read, and composition refused them. The message goes on with one
@@ -406,7 +430,9 @@ The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV
 
 `createRouter` adds plugins of its own after yours, named `router:…` (`router:critical-error` applies
 the [`data: null` rule](./guide/errors.md#errors-that-null-the-whole-response)). A plugin of yours cannot
-take such a name. Rename it:
+take such a name. `createRouter` throws when it is given a `supergraph`; a router that composes its
+subgraphs at start reads the plugin list once the supergraph is composed, so there `router.ready` rejects
+with this error instead. Rename it:
 
 ```ts
 import { definePlugin } from '@softistx/graxia';

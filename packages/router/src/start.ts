@@ -6,6 +6,8 @@ import {
 import { composeAtStart } from './compose';
 import type { Signer } from './executor/call';
 import { type AnyRouterOptions, createGeneration } from './generation';
+import { reporterOf } from './report';
+import { forwardOf } from './stitch';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
 export interface Start<HostCtx extends object> {
@@ -17,7 +19,18 @@ export interface Start<HostCtx extends object> {
 	readonly loaded: Promise<Graxia<HostCtx>>;
 	/** What `router.ready` is. */
 	readonly ready: Promise<void>;
+	/**
+	 * Gives up a start that is still composing, for `dispose`: the pending SDL
+	 * reads are aborted, `loaded` and `ready` reject at once and nothing is
+	 * reported. Does nothing once the start has settled.
+	 */
+	cancel(): void;
+	/** Whether {@link Start.cancel} gave the start up. */
+	readonly cancelled: boolean;
 }
+
+const DISPOSED =
+	'The router was disposed before it composed its subgraphs: create it again.';
 
 /**
  * The signer of the `keys` option: every call to a subgraph carries a token
@@ -58,15 +71,25 @@ function report(
  * Starts a router. Over a `supergraph` the instance exists when this
  * returns. Over `subgraphs` alone the options are checked at once, then the
  * supergraph is composed in the background: `loaded` and `ready` resolve
- * when it is served, and reject with the reason when it cannot be.
+ * when it is served, and reject with the reason when it cannot be, or with
+ * a `GraxiaConfigError` when the start was cancelled first.
  */
 export function startRouter<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx>,
 	exposeErrors: boolean,
 ): Start<HostCtx> {
 	const sign = signerOf(options.keys);
+	const onUnexpected = reporterOf(options.onUnexpected);
 	const generate = (supergraph: string) =>
-		createGeneration({ ...options, supergraph }, exposeErrors, sign).graxia;
+		createGeneration(
+			{
+				...options,
+				supergraph,
+				...(onUnexpected === undefined ? {} : { onUnexpected }),
+			},
+			exposeErrors,
+			sign,
+		).graxia;
 	if (options.supergraph !== undefined) {
 		const graxia = generate(options.supergraph);
 		return {
@@ -74,9 +97,14 @@ export function startRouter<HostCtx extends object>(
 			failure: undefined,
 			loaded: Promise.resolve(graxia),
 			ready: graxia.ready,
+			cancel() {},
+			cancelled: false,
 		};
 	}
-	const composed = composeAtStart(options, sign);
+	// Checked here, not when the composed supergraph is stitched: a wrong value is thrown, not left to `ready`.
+	forwardOf(options.forwardSubgraphErrors, exposeErrors);
+	const reads = new AbortController();
+	const composed = composeAtStart(options, sign, reads);
 	const start: Start<HostCtx> = {
 		graxia: undefined,
 		failure: undefined,
@@ -87,12 +115,20 @@ export function startRouter<HostCtx extends object>(
 		get ready() {
 			return ready;
 		},
+		cancel() {
+			if (start.graxia || start.failure !== undefined) return;
+			reads.abort(new GraxiaConfigError(DISPOSED));
+		},
+		get cancelled() {
+			return reads.signal.aborted && start.failure === reads.signal.reason;
+		},
 	};
 	const ready = start.loaded.then((graxia) => graxia.ready);
 	ready.catch(() => {});
 	start.loaded.catch((error: unknown) => {
 		start.failure = error;
-		report(options.onUnexpected, error);
+		// A start its owner gave up did not fail: there is nothing to report.
+		if (error !== reads.signal.reason) report(options.onUnexpected, error);
 	});
 	return start;
 }

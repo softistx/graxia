@@ -69,17 +69,42 @@ export function forwardErrors(
 	}));
 }
 
+/** The failures hidden with the one a field threw, when a response joined several: by the one thrown. */
+const joined = new WeakMap<object, SubgraphError[]>();
+
+/** The failure a hidden error carries, or `undefined` for any other value. */
+function hiddenOf(value: unknown): SubgraphError | undefined {
+	if (!(value instanceof Error)) return undefined;
+	const { extensions } = value as { extensions?: Record<symbol, unknown> };
+	return extensions?.[HIDDEN] as SubgraphError | undefined;
+}
+
+/**
+ * The other failures of the response `error` was hidden from: stitching
+ * joins the errors of one null response and a field throws only the first,
+ * so the report of that one carries the rest.
+ */
+export function hiddenWith(error: unknown): readonly SubgraphError[] {
+	return (error instanceof SubgraphError && joined.get(error)) || [];
+}
+
 /**
  * What a field resolver hands graphql for `value`: the failure a hidden error
  * carries, in its place. A plain `Error`, so core masks it and reports it.
  */
 function surface(value: unknown): unknown {
-	// Stitching joins several errors of one null response; the first one says where.
-	if (value instanceof AggregateError) return surface(value.errors[0]);
-	if (value instanceof Error) {
-		const { extensions } = value as { extensions?: Record<symbol, unknown> };
-		return extensions?.[HIDDEN] ?? value;
+	if (value instanceof AggregateError) {
+		// Stitching joins several errors of one null response; the first one says where.
+		const first = hiddenOf(value.errors[0]);
+		if (!first) return surface(value.errors[0]);
+		const rest = value.errors
+			.slice(1)
+			.map(hiddenOf)
+			.filter((other) => other !== undefined && other !== first);
+		if (rest.length > 0) joined.set(first, rest as SubgraphError[]);
+		return first;
 	}
+	if (value instanceof Error) return hiddenOf(value) ?? value;
 	if (Array.isArray(value) && value.some(needsSurface))
 		return value.map(surface);
 	return value;

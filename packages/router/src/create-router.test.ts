@@ -207,6 +207,8 @@ describe('the router is a graxia instance', () => {
 	test('after dispose it refuses requests like any instance', async () => {
 		const short = createRouter({ supergraph: fx.supergraphSdl });
 		await short.dispose();
-		expect(short.execute({ document: '{ me { name } }' })).rejects.toThrow();
+		await expect(
+			short.execute({ document: '{ me { name } }' }),
+		).rejects.toThrow();
 	});
 });
