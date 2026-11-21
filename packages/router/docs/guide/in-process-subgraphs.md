@@ -103,12 +103,12 @@ Until `ready` resolves:
 
 When the start failed, `fetch` answers a `500` with `Unexpected error.` and nothing about the cause,
 `execute` rejects with the failure, and the failure is reported once to `onUnexpected` (phase `'setup'`),
-or to the console outside production when there is none. Options that are wrong on their face (an entry
-that is neither an app nor a url, an entry with both `app` and `url` or `sdl`, a timeout out of range, a
-`forwardSubgraphErrors` that is neither value, a key that cannot sign) are thrown by `createRouter`
-itself. What is only read once the supergraph is composed is not: a plugin named `router:…` (the prefix is
-reserved) and an option `createGraxia` itself refuses reject `router.ready` with their
-`GraxiaConfigError`, where a router given its `supergraph` throws them from `createRouter`.
+or to the console outside production when there is none. A wrong value of an option of the router's own
+(an entry that is neither an app nor a url, an entry with both `app` and `url` or `sdl`, a timeout out of
+range, a `forwardSubgraphErrors` that is neither value, a key that cannot sign) is thrown by `createRouter`
+itself. An option the router hands to `createGraxia` (`path`, `limits`, `plugins`…) is checked by
+`createGraxia`, which needs the schema: a wrong value there rejects `router.ready` with its
+`GraxiaConfigError`, where a router given its `supergraph` throws it from `createRouter`.
 
 `dispose()` does not wait for a start that is still composing: the SDL reads are aborted, `ready` rejects
 with `The router was disposed before it composed its subgraphs: create it again.`, nothing is reported to
