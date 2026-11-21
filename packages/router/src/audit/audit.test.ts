@@ -195,6 +195,39 @@ describe('federation gateway audit', () => {
 		60_000,
 	);
 
+	test('in production, a field that cannot be planned gives `data: null` and keeps its mark', async () => {
+		const id = 'corrupted-supergraph-node-id';
+		const supergraph = await (await get(`${origin}/${id}/supergraph`)).text();
+		const [first] = (await (
+			await get(`${origin}/${id}/tests`)
+		).json()) as AuditCase[];
+		const unexpected: unknown[] = [];
+		const before = process.env['NODE_ENV'];
+		process.env['NODE_ENV'] = 'production';
+		let router: ReturnType<typeof createRouter>;
+		try {
+			router = createRouter({
+				supergraph,
+				onUnexpected: (error) => unexpected.push(error),
+			});
+		} finally {
+			if (before === undefined) delete process.env['NODE_ENV'];
+			else process.env['NODE_ENV'] = before;
+		}
+		try {
+			const result = await router.execute({ document: first?.query ?? '' });
+			expect(result.data).toBeNull();
+			expect(result.errors).toHaveLength(1);
+			expect(result.errors?.[0]?.message).toStartWith(
+				'Was not able to find any options for ',
+			);
+			expect(result.errors?.[0]?.extensions?.['CRITICAL_ERROR']).toBe(true);
+			expect(unexpected).toEqual([]);
+		} finally {
+			await router.dispose({ timeout: 100 });
+		}
+	});
+
 	test('every suite listed in expected-failures.ts exists', () => {
 		const unknown = Object.keys(EXPECTED_FAILURES).filter(
 			(id) => !SUITES.includes(id),

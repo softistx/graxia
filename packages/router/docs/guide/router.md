@@ -146,6 +146,14 @@ const router = createRouter({
 The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
 [`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
 
+### Plugin names starting with `router:`
+
+`createRouter` adds its own plugins after yours, `enforce: 'post'` ones included, and their names start
+with `router:` (today `router:critical-error`, which applies the
+[`data: null` rule](./errors.md#errors-that-null-the-whole-response)). They are listed in
+`setup({ plugins })` with yours. The prefix is reserved: a plugin of yours named `router:…` is refused
+with a `GraxiaConfigError`.
+
 ### The host context and the plugins' context
 
 The host context is typed like `createGraxia`'s, and every plugin's required context
@@ -294,12 +302,15 @@ Each change to the router runs Hive's [federation gateway audit](https://github.
 federation gateways (it is not an official Apollo suite): for each of its suites, a router is built over the
 suite's supergraph and answers the suite's queries, and `data` and the presence of errors are compared as the
 audit's own runner compares them. The [README](../../README.md#compatibility) gives the version of the audit
-and the score. The cases the router does not pass:
+and the score.
 
-- **A field that cannot be planned** (`corrupted-supergraph-node-id`, `non-resolvable-interface-object`): the
-  supergraph gives no subgraph that can resolve the field. The audit expects `data: null` for the whole
-  response; the router answers `null` for that field, with its error, and keeps the fields it could resolve.
-  This is temporary: the router will answer `data: null` too ([#221](https://github.com/softistx/graxia/issues/221)).
+One rule of the audit goes beyond graphql's own execution, and the router applies it: when a field cannot
+be planned at all (the supergraph gives no subgraph that can resolve it), the answer is `data: null` for
+the whole response, with the error, not `null` for that field beside the others. See
+[errors that null the whole response](./errors.md#errors-that-null-the-whole-response).
+
+The cases the router does not pass:
+
 - **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
   share, the router returns the field of a member that only one of them knows, where the audit expects
   `null`. The cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)).
@@ -314,5 +325,3 @@ These come with the next steps of the [roadmap](../roadmap.md):
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.
-- **`data: null` when a field cannot be planned**: today only that field is `null`
-  ([compatibility](#compatibility), [#221](https://github.com/softistx/graxia/issues/221)).

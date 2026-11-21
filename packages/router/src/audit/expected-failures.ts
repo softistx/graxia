@@ -13,8 +13,6 @@ export interface ExpectedFailure {
 	received: AuditOutcome;
 }
 
-const CRITICAL_ERROR =
-	'expects `data: null` on an error marked `CRITICAL_ERROR`: graphql 17 nulls the field only, the router does not apply that rule yet (#221)';
 const PARTIAL_UNION =
 	"returns the field of a union member the audit expects null below a shareable path; upstream's own executor does too, cause open (#222)";
 
@@ -31,25 +29,6 @@ const label = 'common label';
 export const EXPECTED_FAILURES: Readonly<
 	Record<string, Readonly<Record<number, ExpectedFailure>>>
 > = {
-	'corrupted-supergraph-node-id': {
-		0: {
-			reason: CRITICAL_ERROR,
-			received: { data: { node: null }, errors: true },
-		},
-		5: {
-			reason: CRITICAL_ERROR,
-			received: {
-				data: { account: null, chat: { __typename: 'Chat' } },
-				errors: true,
-			},
-		},
-	},
-	'non-resolvable-interface-object': {
-		1: {
-			reason: CRITICAL_ERROR,
-			received: { data: { a: null }, errors: true },
-		},
-	},
 	'partial-union-complex': {
 		0: {
 			reason: PARTIAL_UNION,
