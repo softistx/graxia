@@ -1,5 +1,8 @@
 import { type Graxia, GraxiaConfigError } from '@softistx/graxia';
-import { signSubgraphToken } from '@softistx/graxia-federation/token';
+import {
+	assertSigningKey,
+	signSubgraphToken,
+} from '@softistx/graxia-federation/token';
 import { composeAtStart } from './compose';
 import type { Signer } from './executor/call';
 import { type AnyRouterOptions, createGeneration } from './generation';
@@ -16,13 +19,18 @@ export interface Start<HostCtx extends object> {
 	readonly ready: Promise<void>;
 }
 
-/** The signer of the `keys` option: every call to a subgraph carries a token signed with the current key. */
+/**
+ * The signer of the `keys` option: every call to a subgraph carries a token
+ * signed with the current key. A key that cannot sign is refused here, when
+ * the router is created.
+ */
 function signerOf(keys: AnyRouterOptions<object>['keys']): Signer | undefined {
 	if (keys === undefined) return undefined;
 	if (typeof keys !== 'object' || keys === null)
 		throw new GraxiaConfigError(
 			'The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',
 		);
+	assertSigningKey(keys);
 	return (name, body) => signSubgraphToken({ name, key: keys, body });
 }
 
@@ -57,30 +65,22 @@ export function startRouter<HostCtx extends object>(
 	exposeErrors: boolean,
 ): Start<HostCtx> {
 	const sign = signerOf(options.keys);
-	// A key that cannot sign is known before the first call: it fails `ready`.
-	const keysChecked = sign?.('router', '').then(() => {});
-	keysChecked?.catch(() => {});
 	const generate = (supergraph: string) =>
 		createGeneration({ ...options, supergraph }, exposeErrors, sign).graxia;
 	if (options.supergraph !== undefined) {
 		const graxia = generate(options.supergraph);
-		const ready = keysChecked
-			? Promise.all([keysChecked, graxia.ready]).then(() => {})
-			: graxia.ready;
-		// Handled here, as core handles its own: never an unhandled rejection.
-		ready.catch(() => {});
 		return {
 			graxia,
 			failure: undefined,
 			loaded: Promise.resolve(graxia),
-			ready,
+			ready: graxia.ready,
 		};
 	}
 	const composed = composeAtStart(options, sign);
 	const start: Start<HostCtx> = {
 		graxia: undefined,
 		failure: undefined,
-		loaded: Promise.all([composed, keysChecked]).then(([supergraph]) => {
+		loaded: composed.then((supergraph) => {
 			start.graxia = generate(supergraph);
 			return start.graxia;
 		}),

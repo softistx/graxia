@@ -41,13 +41,16 @@ function reasonOf({ errors }: SubgraphResult): string {
 async function readSdl(
 	subgraph: RouterSubgraph,
 	sign: Signer | undefined,
+	cancelled: AbortSignal,
 ): Promise<string> {
 	const { name, timeoutMs } = subgraph;
 	const target = { subgraph: name, timeoutMs, sign, ...reach(subgraph) };
-	const result = await callSubgraph(target, SERVICE).catch((error: unknown) => {
-		if (!(error instanceof SubgraphError)) throw error;
-		throw noSdl(name, error.message, error);
-	});
+	const result = await callSubgraph(target, SERVICE, cancelled).catch(
+		(error: unknown) => {
+			if (!(error instanceof SubgraphError)) throw error;
+			throw noSdl(name, error.message, error);
+		},
+	);
 	const service = result.data?.['_service'] as { sdl?: unknown } | undefined;
 	if (typeof service?.sdl === 'string' && service.sdl.trim() !== '')
 		return service.sdl;
@@ -71,17 +74,22 @@ export function composeAtStart(
 		[...sources.keys()].map((name) => ({ name, url: '' })),
 		options,
 	);
+	// One SDL that cannot be read fails the start: the other reads are cancelled.
+	const reads = new AbortController();
 	return (async () => {
-		const composed = await composeSupergraph(
-			await Promise.all(
-				[...subgraphs.values()].map(async (subgraph) => ({
-					name: subgraph.name,
-					url: subgraph.url,
-					typeDefs:
-						sources.get(subgraph.name)?.sdl ?? (await readSdl(subgraph, sign)),
-				})),
-			),
-		);
+		const services = await Promise.all(
+			[...subgraphs.values()].map(async (subgraph) => ({
+				name: subgraph.name,
+				url: subgraph.url,
+				typeDefs:
+					sources.get(subgraph.name)?.sdl ??
+					(await readSdl(subgraph, sign, reads.signal)),
+			})),
+		).catch((error: unknown) => {
+			reads.abort();
+			throw error;
+		});
+		const composed = await composeSupergraph(services);
 		if (composed.ok) return composed.supergraphSdl;
 		throw new GraxiaConfigError(formatCompositionErrors(composed.errors), {
 			cause: composed.errors,

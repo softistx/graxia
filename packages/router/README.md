@@ -12,7 +12,13 @@ A federation router on [graxia](../core): `createRouter` serves a Federation 2 s
 bun add @softistx/graxia-router @softistx/graxia graphql
 ```
 
-Bun only (`>= 1.4.4`), graphql 17 only.
+Bun only (`>= 1.4.4`), graphql 17 only. To let the router compose the supergraph itself from
+[its subgraphs](#in-process-subgraphs-and-composition-at-start), also install the composer, an optional
+peer:
+
+```sh
+bun add @softistx/graxia-federation @theguild/federation-composition
+```
 
 ## Serve a supergraph
 
@@ -75,7 +81,7 @@ const router = createRouter({
 
 ## In-process subgraphs and composition at start
 
-`subgraphs` also takes the subgraphs themselves: apps of this process, urls, or a mix. The router reads each SDL (`{ _service { sdl } }`), composes the supergraph when it starts and calls an app through its `fetch`, without a socket. Composition needs `@theguild/federation-composition` installed.
+`subgraphs` also takes the subgraphs themselves: apps of this process, urls, or a mix. The router reads each SDL (`{ _service { sdl } }`), composes the supergraph when it starts and calls an app through its `fetch`, without a socket. Composition needs the composer, and the example below builds its subgraph with `@softistx/graxia-federation`: `bun add @softistx/graxia-federation @theguild/federation-composition`.
 
 ```ts
 import { createGraxia } from '@softistx/graxia';

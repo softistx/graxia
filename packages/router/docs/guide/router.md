@@ -68,7 +68,8 @@ schema, so the router starts while they are still starting.
 
 ## What the router returns
 
-A `Router` is a graxia instance: the same object `createGraxia` returns, over the supergraph.
+A `Router` is a graxia instance: the same object `createGraxia` returns, whose schema is the supergraph's
+public API.
 
 | member                              | what it does                                                           |
 | ----------------------------------- | ---------------------------------------------------------------------- |
@@ -76,9 +77,14 @@ A `Router` is a graxia instance: the same object `createGraxia` returns, over th
 | `serve(options)`                    | starts `Bun.serve` with the router                                     |
 | `execute({ document, … })`          | runs one operation in process, through the same pipeline               |
 | `schema`                            | the public API schema: the supergraph without the federation machinery |
-| `ready`, `dispose()`                | plugin setup, and graceful shutdown                                    |
+| `ready`, `dispose()`                | plugin setup (and composition, see below), and graceful shutdown       |
 | `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                 |
 | `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                     |
+
+A router created without `supergraph` [composes it from its subgraphs](./in-process-subgraphs.md#composition-at-start-and-ready)
+in the background. `ready` then also waits for the composition, and rejects with its errors; until it
+resolves, `fetch`, `execute` and `dispose` wait, and `schema`, `limits`, `trustedDocuments`, `websocket`,
+`serve`, `upgrade` and `isUpgrade` throw a `GraxiaConfigError` that says to await `ready` first.
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';
@@ -182,17 +188,24 @@ with a type argument on the direct call: it turns inference, and so the check, o
 
 ## How subgraphs are called
 
-- **One HTTP `POST` per step of the plan**, as JSON (`{ query, variables, operationName }`), with
+- **One `POST` per step of the plan**, as JSON (`{ query, variables, operationName }`), with
   `accept: application/graphql-response+json, application/json`. Root fields owned by different subgraphs
   are fetched in parallel.
+- **Over HTTP, or in process.** A subgraph with a url is called with Bun's `fetch`. A subgraph given as an
+  app is handed the same request through its own `fetch`, without a socket; see
+  [in-process subgraphs](./in-process-subgraphs.md). Everything below holds for both.
 - **Entities are batched**: the entities of one type needed at one step go to their subgraph in a single
   `_entities` call, whatever the number of rows. A list of 50 products with their reviews is one call to
   the products subgraph and one to the reviews subgraph, not 51.
 - **Mutations run in order**: the root fields of a mutation are sent one after the other, each waiting for
   the one before, also when they belong to different subgraphs.
 - **No client header is forwarded.** A subgraph receives `content-type: application/json` and the
-  `accept` header above, and nothing of the client's request (no `authorization`, no `cookie`). Passing headers by allow-list is on the
-  [roadmap](../roadmap.md).
+  `accept` header above, and nothing of the client's request (no `authorization`, no `cookie`). Passing
+  headers by allow-list is on the [roadmap](../roadmap.md).
+- **With `keys`, each call is signed.** It also carries `x-graxia-subgraph-token`, signed for the
+  subgraph's name and that exact body, which a subgraph checks with `subgraphAuth`. The `name` given to
+  `subgraphAuth` must equal the subgraph's name at the router: the key of its entry in `subgraphs`, or its
+  name in the supergraph. See [signed calls](./in-process-subgraphs.md#signed-calls-keys).
 - **A client that leaves aborts the calls.** When the client's request is aborted, the subgraph calls in
   flight are aborted too.
 - **Redirects are not followed.** A subgraph that answers a 3xx fails with `SUBGRAPH_BAD_RESPONSE`: the
@@ -239,7 +252,9 @@ days: the longest delay a timer holds). There is no way to turn it off.
 ## Options
 
 The router's own options; every other option is `createGraxia`'s, documented in
-[core's guides](../../../core/docs/README.md).
+[core's guides](../../../core/docs/README.md). Their types are exported: `RouterSharedOptions` (the options
+below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
+of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
 
 | Option                  | Type                                          | Default                                         | Effect                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------- | --------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

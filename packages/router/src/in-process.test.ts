@@ -181,7 +181,9 @@ describe('the router is a graxia instance', () => {
 		const short = createRouter({ subgraphs: { users: apps.users } });
 		await short.ready;
 		await short.dispose();
-		expect(short.execute({ document: '{ me { name } }' })).rejects.toThrow();
+		await expect(
+			short.execute({ document: '{ me { name } }' }),
+		).rejects.toThrow();
 		const response = await apps.users.fetch(
 			new Request('http://graxia.local/graphql', {
 				method: 'POST',

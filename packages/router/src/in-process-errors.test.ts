@@ -6,7 +6,7 @@ import {
 	expect,
 	test,
 } from 'bun:test';
-import { createGraxia } from '@softistx/graxia';
+import { createGraxia, GraxiaConfigError } from '@softistx/graxia';
 import { subgraphAuth } from '@softistx/graxia-federation';
 import { createRouter } from './create-router';
 import { SubgraphError } from './errors';
@@ -158,21 +158,24 @@ describe('signed calls', () => {
 			subgraphs: { users: apps.users },
 			onUnexpected: false,
 		});
-		expect(router.ready).rejects.toThrow(
+		await expect(router.ready).rejects.toThrow(
 			/^The router could not read the SDL of the users subgraph: it answered ".*" \(SUBGRAPH_TOKEN_REQUIRED\)\. Check that/,
 		);
 		await router.dispose();
 		await apps.dispose();
 	});
 
-	test('a key that cannot sign fails the start', async () => {
-		const router = createRouter({
-			subgraphs: { users: fx.users },
-			keys: { kid: 'short', secret: 'too short' },
-			onUnexpected: false,
-		});
-		expect(router.ready).rejects.toThrow();
-		await router.dispose();
+	test('a key that cannot sign is refused when the router is created', () => {
+		expect(() =>
+			createRouter({
+				subgraphs: { users: fx.users },
+				keys: { kid: 'short', secret: 'too short' },
+			}),
+		).toThrow(
+			new GraxiaConfigError(
+				'The secret of the subgraph key "short" must be at least 32 bytes; generate one with crypto.getRandomValues(new Uint8Array(32)).',
+			),
+		);
 	});
 });
 

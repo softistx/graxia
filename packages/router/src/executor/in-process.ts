@@ -1,6 +1,6 @@
 import type { ForwardOptions } from '../forward';
 import type { SubgraphTarget, Transport } from './call';
-import { createExecutor, type SubgraphExecutor } from './http';
+import { createExecutor, type SubgraphExecutor } from './executor';
 
 /** The origin of the requests an in-process subgraph receives: no socket is behind it. */
 export const IN_PROCESS_ORIGIN = 'http://graxia.local';
@@ -33,21 +33,35 @@ export function inProcessUrl(path: string): string {
  * The transport of an in-process subgraph: each call is a `Request` handed to
  * the app's `fetch`, so the app's whole pipeline runs (plugins, limits,
  * masking) and no socket opens. An app that does not watch the request's
- * signal is still cut by it: the call rejects when the signal aborts.
+ * signal is still cut by it: the call rejects when the signal aborts, while
+ * the app answers and while its body is read. A call whose signal is already
+ * aborted never reaches the app.
  */
 export function inProcessTransport(target: InProcessTarget): Transport {
 	const url = inProcessUrl(target.path);
-	return ({ signal, ...init }) => {
-		const { promise, reject } = Promise.withResolvers<never>();
+	return async ({ signal, ...init }) => {
+		signal.throwIfAborted();
+		const { promise: aborted, reject } = Promise.withResolvers<never>();
 		const abort = () => reject(signal.reason);
-		if (signal.aborted) abort();
-		else signal.addEventListener('abort', abort, { once: true });
-		const answer = Promise.resolve().then(() =>
-			target.fetch(new Request(url, { ...init, signal }), target.serverContext),
-		);
-		return Promise.race([answer, promise]).finally(() =>
-			signal.removeEventListener('abort', abort),
-		);
+		signal.addEventListener('abort', abort, { once: true });
+		try {
+			const response = await Promise.race([
+				Promise.resolve().then(() =>
+					target.fetch(
+						new Request(url, { ...init, signal }),
+						target.serverContext,
+					),
+				),
+				aborted,
+			]);
+			if (!response.body) return response;
+			// Read here, under the signal: a body that never ends is cut too.
+			const text = await Promise.race([response.text(), aborted]);
+			const { status, statusText, headers } = response;
+			return new Response(text, { status, statusText, headers });
+		} finally {
+			signal.removeEventListener('abort', abort);
+		}
 	};
 }
 

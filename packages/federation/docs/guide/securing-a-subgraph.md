@@ -99,10 +99,12 @@ The codes are typed: importing `@softistx/graxia-federation` adds them to `Graxi
 
 ## Sign a call
 
-`@softistx/graxia-router` will sign for you: it is an upcoming part of the federation work (see the
-[roadmap](../roadmap.md)). Until then, and for anything else that calls a protected subgraph (a script
-that fetches the SDL for composition, a test, your own gateway), sign with the `./token` subpath, which
-has no dependency on the rest of the package:
+`@softistx/graxia-router` signs for you: give `createRouter` the key in its `keys` option, and every call
+to every subgraph carries a token, the SDL read at start included (see the router's
+[signed calls](../../../router/docs/guide/in-process-subgraphs.md#signed-calls-keys)). It signs without a
+nonce, so leave `nonces` off for a subgraph the router calls. For anything else that calls a protected
+subgraph (a script that fetches the SDL for composition, a test, your own gateway), sign with the `./token`
+subpath, which has no dependency on the rest of the package:
 
 ```ts
 import {
@@ -129,6 +131,18 @@ const response = await fetch('https://products.internal/graphql', {
 
 Sign the exact bytes you send: serialize once, sign that string, send that string. A signed call is a
 `POST`; a `GET` has no body for the token to cover and is refused.
+
+`signSubgraphToken` checks the key each time it signs, so a secret that is too short shows at the first
+call. To refuse it when your server starts, call `assertSigningKey(key)`: it throws the same
+`GraxiaConfigError` (a secret under 32 bytes, a `kid` that is not one line of 1 to 128 characters) without
+signing anything. Of a key set it checks `current`, the key that signs.
+
+```ts
+import { assertSigningKey } from '@softistx/graxia-federation/token';
+
+const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET ?? '' };
+assertSigningKey(key); // throws here, not at the first call
+```
 
 | Option       | Default    | Meaning                                                                                                                                     |
 | ------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

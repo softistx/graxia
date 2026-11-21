@@ -59,10 +59,14 @@
 	},
 	"peerDependencies": {
 		"@softistx/graxia": "workspace:^",
+		"@theguild/federation-composition": "^0.27.2",
 		"graphql": "^17.1.0",
 		"typescript": "^6.0.3 || ^7.0.0"
 	},
 	"peerDependenciesMeta": {
+		"@theguild/federation-composition": {
+			"optional": true
+		},
 		"typescript": {
 			"optional": true
 		}

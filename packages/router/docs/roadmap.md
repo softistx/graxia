@@ -33,7 +33,8 @@ Not published yet.
 
 - `data: null` for the whole response when a field cannot be planned, as the audit expects.
 - Typed plugin phases around each subgraph call (retry, replace, observe).
-- Headers passed to subgraphs by allow-list.
+- Headers passed to subgraphs by allow-list; a nonce and a ttl on the signed calls, for subgraphs that
+  keep a nonce cache.
 - The supergraph read from a file or a url, reloaded without dropping requests.
 - `@defer` across subgraphs, and subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.

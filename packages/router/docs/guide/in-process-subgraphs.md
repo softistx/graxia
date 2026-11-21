@@ -104,7 +104,8 @@ Until `ready` resolves:
 When the start failed, `fetch` answers a `500` with `Unexpected error.` and nothing about the cause,
 `execute` rejects with the failure, and the failure is reported once to `onUnexpected` (phase `'setup'`),
 or to the console outside production when there is none. Options that are wrong on their face (an entry
-that is neither an app nor a url, a timeout out of range) are thrown by `createRouter` itself.
+that is neither an app nor a url, an entry with both `app` and `url` or `sdl`, a timeout out of range, a
+key that cannot sign) are thrown by `createRouter` itself.
 
 ## Urls, and a mix
 
@@ -172,7 +173,9 @@ import { createRouter } from '@softistx/graxia-router';
 import type { GraphQLSchema } from 'graphql';
 
 declare const schema: GraphQLSchema;
-const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET'] ?? '' };
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
+const key = { kid: '2026-11', secret };
 
 const users = createGraxia({
 	schema,
@@ -186,7 +189,17 @@ await router.ready;
 With `keys`, every call to every subgraph, in process or over HTTP, carries an
 `x-graxia-subgraph-token` header signed for that subgraph's name and that exact body; `{ current, previous }`
 signs with `current`. A signed `{ _service { sdl } }` is answered even by a subgraph whose introspection is
-off. A key that cannot sign (a secret under 32 bytes) fails `ready`. Without `keys` nothing is signed.
+off. Without `keys` nothing is signed.
+
+- **The name must match.** The token is signed for the key of the entry in `subgraphs` (the name in the
+  supergraph, when you give one): it must be the `name` the subgraph gives `subgraphAuth`. Another name is
+  refused with `SUBGRAPH_TOKEN_INVALID`.
+- **A bad key throws at once.** A key that cannot sign (a secret under 32 bytes, an empty `kid`) is a
+  `GraxiaConfigError` thrown by `createRouter`, not a failure of the first call.
+- **No nonce and no ttl yet.** The router signs with the default life of 30 seconds and without a nonce.
+  A subgraph whose `subgraphAuth` has [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay)
+  refuses a token without one, so it refuses the router's calls today; leave `nonces` off for a subgraph
+  the router calls. Both settings are on the [roadmap](../roadmap.md).
 
 ## Over a supergraph you already have
 
@@ -210,7 +223,7 @@ The supergraph is trusted as given: the app's SDL is not read, and an `sdl` on a
 A whole federated API in one test process: no port, no supergraph file, nothing to stop but the instances.
 
 ```ts
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
 import { createGraxia } from '@softistx/graxia';
 import { createTestClient } from '@softistx/graxia/testing';
 import { createSubgraphSchema } from '@softistx/graxia-federation';
@@ -226,7 +239,10 @@ const users = createGraxia({
 			type User @key(fields: "id") { id: ID! name: String }`,
 		resolvers: {
 			Query: { me: () => ({ id: 'u1' }) },
-			User: { name: () => 'Ada' },
+			User: {
+				__resolveReference: ({ id }: { id: string }) => ({ id }),
+				name: () => 'Ada',
+			},
 		},
 	}),
 });
@@ -235,14 +251,20 @@ const reviews = createGraxia({
 		typeDefs: `${LINK}
 			type Review { body: String }
 			type User @key(fields: "id") { id: ID! reviews: [Review!]! }`,
-		resolvers: { User: { reviews: () => [{ body: 'Good.' }] } },
+		resolvers: {
+			User: {
+				__resolveReference: ({ id }: { id: string }) => ({ id }),
+				reviews: () => [{ body: 'Good.' }],
+			},
+		},
 	}),
 });
 
 const router = createRouter({ subgraphs: { users, reviews } });
+// After `ready`: the test client reads the router once, when it is created.
+await router.ready;
 const client = createTestClient(router);
 
-beforeAll(() => router.ready);
 afterAll(async () => {
 	await router.dispose();
 	await users.dispose();
@@ -258,10 +280,54 @@ test('a query that crosses both subgraphs', async () => {
 });
 ```
 
-`await router.ready` in `beforeAll` turns a subgraph that does not compose into one readable failure,
-instead of one per test. To test a subgraph that fails, pass an app of your own: any object with a `fetch`
-is an app, so `{ fetch: () => new Response('nope') }` is a subgraph that answers garbage, and a `fetch`
-that throws is one that is down.
+Await `router.ready` before `createTestClient(router)`: the client reads the router once, when it is
+created, and a router that is still composing has nothing to read yet. Awaiting it at the top of the file
+also turns subgraphs that do not compose into one readable failure, instead of one per test.
+
+Each type with a `@key` needs its `__resolveReference` in every subgraph that defines it: it is what the
+router's `_entities` call runs.
+
+### A subgraph that fails
+
+Any object with a `fetch` is an app, so a failing subgraph is a few lines. It cannot be composed at start,
+though: the router first asks it for its SDL, and `ready` rejects when it gets none. Give the router a
+`supergraph`, which is trusted as given, and put the failing app in the place of the subgraph:
+
+```ts
+import { expect, test } from 'bun:test';
+import { createTestClient } from '@softistx/graxia/testing';
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
+import { createRouter } from '@softistx/graxia-router';
+
+declare const usersSdl: string;
+
+test('a users subgraph that is down', async () => {
+	const composed = await composeSupergraph([
+		{ name: 'users', url: 'http://users.local/graphql', typeDefs: usersSdl },
+	]);
+	if (!composed.ok) throw new Error('The subgraphs do not compose.');
+
+	const router = createRouter({
+		supergraph: composed.supergraphSdl,
+		subgraphs: {
+			users: {
+				fetch: () => {
+					throw new Error('down');
+				},
+			},
+		},
+	});
+	const { data, errors } =
+		await createTestClient(router).query('{ me { name } }');
+	expect(data).toEqual({ me: null });
+	expect(errors?.[0]?.extensions?.['code']).toBe('SUBGRAPH_UNAVAILABLE');
+	await router.dispose();
+});
+```
+
+`{ fetch: () => new Response('nope') }` is a subgraph that answers garbage (`SUBGRAPH_BAD_RESPONSE`). To
+keep composition at start, write an app that answers `{ _service { sdl } }` and fails the rest: it reads the
+request's body and returns `Response.json({ data: { _service: { sdl } } })` for that query.
 
 ## What stays the same
 

@@ -123,7 +123,7 @@ describe('a start that fails', () => {
 		expect(cause).toBeArray();
 		expect(reported).toEqual([[error, 'setup']]);
 		expect(() => router.schema).toThrow(error as Error);
-		expect(router.execute({ document: ME })).rejects.toBe(error);
+		await expect(router.execute({ document: ME })).rejects.toBe(error);
 		await router.dispose();
 	});
 
@@ -152,7 +152,7 @@ describe('a start that fails', () => {
 			subgraphs: { users: { url: 'http://127.0.0.1:1/graphql' } },
 			onUnexpected: false,
 		});
-		expect(router.ready).rejects.toThrow(
+		await expect(router.ready).rejects.toThrow(
 			'The router could not read the SDL of the users subgraph: The users subgraph could not be reached at http://127.0.0.1:1/graphql. Check that',
 		);
 	});
@@ -162,7 +162,7 @@ describe('a start that fails', () => {
 			subgraphs: { users: { fetch: () => Response.json({ data: {} }) } },
 			onUnexpected: false,
 		});
-		expect(router.ready).rejects.toThrow(
+		await expect(router.ready).rejects.toThrow(
 			'The router could not read the SDL of the users subgraph: its answer has no _service.sdl. Check that',
 		);
 	});
@@ -188,6 +188,14 @@ describe('options that are refused at once', () => {
 			'subgraphs.users.path must start with "/", like the path option of the app; got "graphql".',
 		],
 		[{ subgraphs: { users: {} } }, /^The users subgraph has no usable url/],
+		[
+			{ subgraphs: { users: { app: { fetch() {} }, url: 'http://u.local/' } } },
+			'subgraphs.users has both app and url: an app is called in this process and gives its own SDL. Keep app, or keep url (with sdl) to call the subgraph over HTTP.',
+		],
+		[
+			{ subgraphs: { users: { app: { fetch() {} }, sdl: 'type Query' } } },
+			/^subgraphs\.users has both app and sdl: /,
+		],
 		[
 			{ subgraphs: { users: { fetch() {} } }, keys: 'secret' },
 			'The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',

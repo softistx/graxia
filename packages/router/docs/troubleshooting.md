@@ -283,9 +283,31 @@ default, `/api/graphql` and the like otherwise. It is a path, not a url.
 ### The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }
 
 `keys` is a string or another value. Pass the key the subgraphs accept in `subgraphAuth`:
-`keys: { kid: '2026-11', secret }`, or `keys: { current, previous }`. A key of the right shape that cannot
-sign (a secret under 32 bytes, an empty `kid`) is refused later: `router.ready` rejects with the message of
-`signSubgraphToken`.
+`keys: { kid: '2026-11', secret }`, or `keys: { current, previous }`.
+
+### The secret of the subgraph key "2026-11" must be at least 32 bytes; generate one with crypto.getRandomValues(new Uint8Array(32))
+
+`createRouter` threw: the key in `keys` (of a key set, `current`) cannot sign. The secret is shorter than
+32 bytes, often because its environment variable is unset or cut. The other form of the message is
+`A subgraph key needs a "kid": one line of 1 to 128 characters, such as "2026-11".`, for a `kid` that is
+empty or missing. Read the secret once, and refuse to start without it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const supergraph: string;
+
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
+
+const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
+```
+
+### subgraphs.users has both app and url: an app is called in this process and gives its own SDL
+
+An entry is one or the other: an app (`users`, or `{ app, path?, serverContext?, timeoutMs? }`), called
+through its `fetch`, or `{ url, sdl?, timeoutMs? }`, called over HTTP. The same message names `sdl` for
+`{ app, sdl }`. Remove the field that does not belong.
 
 ### The router has not composed its subgraphs yet: await router.ready before using router.schema
 
@@ -311,8 +333,16 @@ block per error (the subgraph, the composer's code, its message and a `Fix:` lin
 themselves are the `cause`. Fix the subgraph schemas the blocks name. The router serves nothing until it
 is created again: `fetch` answers a `500`.
 
-A message that says `@theguild/federation-composition` is missing instead means the composer is not
-installed: `bun add @theguild/federation-composition`.
+### composeSupergraph needs the optional peer "@theguild/federation-composition", which is not installed. Run: bun add @theguild/federation-composition
+
+`router.ready` rejected: a router created without `supergraph` composes one, and the composer is an
+optional peer that is not installed. Install it beside the router:
+
+```sh
+bun add @theguild/federation-composition
+```
+
+A router that is given its `supergraph` does not need it.
 
 ### The router could not read the SDL of the users subgraph: …
 

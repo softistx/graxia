@@ -35,11 +35,6 @@ const HEADERS = {
 	accept: 'application/graphql-response+json, application/json',
 };
 
-/** The transport over Bun's `fetch`: no redirect is followed. */
-export function httpTransport(url: string): Transport {
-	return (init) => fetch(url, { ...init, redirect: 'manual' });
-}
-
 /** Names a failed call: a timeout when the router's own timer fired, else what was thrown. */
 function toSubgraphError(
 	error: unknown,

@@ -138,11 +138,18 @@ function readEntry(name: string, entry: unknown): SubgraphSource {
 				sdl: sdl as string | undefined,
 				timeoutMs: timeoutMs as number | undefined,
 			};
-		if (typeof app === 'object' && app !== null && hasFetch(app))
+		if (typeof app === 'object' && app !== null && hasFetch(app)) {
+			// An app is called in process: a url or an sdl beside it would be silently ignored.
+			const extra = url !== undefined ? 'url' : sdl !== undefined ? 'sdl' : '';
+			if (extra)
+				throw new GraxiaConfigError(
+					`subgraphs.${name} has both app and ${extra}: an app is called in this process and gives its own SDL. Keep app, or keep url (with sdl) to call the subgraph over HTTP.`,
+				);
 			return {
 				app: targetOf(name, app, path, serverContext as object | undefined),
 				timeoutMs: timeoutMs as number | undefined,
 			};
+		}
 	}
 	throw new GraxiaConfigError(
 		`subgraphs.${name} must be an app (an object with a fetch function), { app } or { url }.`,

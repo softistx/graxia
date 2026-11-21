@@ -1,5 +1,6 @@
 import { GraxiaConfigError } from '@softistx/graxia';
-import { httpTransport, type Transport } from './executor/call';
+import type { Transport } from './executor/call';
+import { httpTransport } from './executor/http';
 import {
 	type InProcessTarget,
 	inProcessTransport,

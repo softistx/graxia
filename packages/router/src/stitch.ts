@@ -8,7 +8,8 @@ import {
 	parse,
 } from 'graphql';
 import type { Signer } from './executor/call';
-import { createHttpExecutor, type SubgraphExecutor } from './executor/http';
+import type { SubgraphExecutor } from './executor/executor';
+import { createHttpExecutor } from './executor/http';
 import { createInProcessExecutor } from './executor/in-process';
 import { guardResolvers } from './forward';
 import type { ForwardSubgraphErrors } from './options';
@@ -61,7 +62,7 @@ function stringArg(directive: ConstDirectiveNode, name: string): string {
 }
 
 /** The subgraphs of a supergraph, keyed by their `join__Graph` enum value: `USERS` to `{ name: 'users', url }`. */
-function readSubgraphs(
+function readJoinGraphs(
 	document: DocumentNode,
 ): Map<string, { name: string; url: string }> {
 	const graphs = new Map<string, { name: string; url: string }>();
@@ -111,7 +112,7 @@ export function stitchSupergraph(
 	exposeErrors: boolean,
 ): Stitched {
 	const document = parseSupergraph(options.supergraph);
-	const graphs = readSubgraphs(document);
+	const graphs = readJoinGraphs(document);
 	const subgraphs = resolveSubgraphs(graphs.values(), options);
 	const forward = forwardOf(options.forwardSubgraphErrors, exposeErrors);
 	// One executor per subgraph, whatever the number of subschemas stitching makes of it.
