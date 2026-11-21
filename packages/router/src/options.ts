@@ -96,13 +96,17 @@ export type RouterOwnOptions = RouterSharedOptions & RouterSource;
 
 /**
  * The options of `createRouter`: every option of `createGraxia` except
- * `schema` (the router builds it from the supergraph), passed to core
- * unchanged, plus the router's own. The type parameters are inferred by
+ * `schema` (the router builds it from the supergraph) and `internalPlugins`
+ * (the router's own plugins take it), passed to core unchanged, plus the
+ * router's own. The type parameters are inferred by
  * `createRouter`, as `createGraxia` infers its own.
  */
 export type RouterOptions<
 	HostCtx extends object = Record<never, never>,
 	Plugins extends PluginList = NoPlugins,
 	Made extends object = object,
-> = Omit<GraxiaOptions<HostCtx, GraphQLSchema, Plugins, Made>, 'schema'> &
+> = Omit<
+	GraxiaOptions<HostCtx, GraphQLSchema, Plugins, Made>,
+	'schema' | 'internalPlugins'
+> &
 	RouterOwnOptions;

@@ -64,6 +64,27 @@ after-hook runs even if the stage itself, a later after-hook or the step in betw
 `onValidate`, a throwing validation rule included); the first error is rethrown afterwards and
 answers a 500.
 
+The after-hooks of `onExecute` and `onSubscribe` compose: `result` is read when the hook reads it, so
+an after-hook sees the result an after-hook that ran before it (a later plugin's) set with `setResult`.
+`result` is read-only: replace it with `setResult`.
+
+```ts
+const timing = definePlugin({
+	name: 'timing',
+	onExecute: () => {
+		const started = performance.now();
+		return ({ result, setResult }) => {
+			// Runs after the after-hooks of the plugins listed after `timing`: `result` holds what they set.
+			if (result && 'data' in result)
+				setResult({
+					...result,
+					extensions: { ...result.extensions, ms: performance.now() - started },
+				});
+		};
+	},
+});
+```
+
 `onContext` and `onResponse` have **no after-hook**: `onContext` returns an object to merge, and
 `onResponse` returns nothing (its type is `MaybePromise<void>`, so returning a function is a type
 error) and replaces the response with `setResponse`. `onResponse` hooks run in plugin order on the
@@ -230,7 +251,7 @@ the sequence stops there (later plugins do not run `setup`), `graxia.ready` reje
 with `phase: "setup"`. Requests then answer a 500 until the process is fixed and restarted.
 
 `setup` receives `{ plugins, transports, schema }`: `schema` is the instance's `GraphQLSchema` (so a plugin can
-read it once, at boot, as `@softistx/graxia-envelop` does for Envelop's `onSchemaChange`), `plugins` lists the plugin names in execution order, and
+read it once, at boot, as `@softistx/graxia-envelop` does for Envelop's `onSchemaChange`), `plugins` lists the names of the `plugins` option in execution order (not a package's [internal plugins](#internal-plugins-of-a-package-built-on-graxia)), and
 `transports` (`{ sse: boolean, ws: boolean }`, read-only) tells which subscription transports the
 instance has on, from its resolved `subscriptions.sse` and `subscriptions.ws` options. A plugin
 that serves a client (a GraphiQL page, say) uses it to pick the transport without a setting.
@@ -242,6 +263,64 @@ await graxia.ready; // throws GraxiaPluginError: Plugin "db" failed during setup
 
 `onDispose()` runs only for the plugins whose `setup` succeeded, so a plugin whose setup failed
 is never asked to close what it never opened.
+
+## Internal plugins of a package built on graxia
+
+A package that builds its own server on `createGraxia` (a router, a gateway) and takes `plugins` from
+its host passes its own plugins as `internalPlugins`, so that they never mix with the host's list:
+
+```ts
+import {
+	createGraxia,
+	definePlugin,
+	type GraxiaOptions,
+} from '@softistx/graxia';
+
+const stamp = definePlugin({
+	name: 'my-server:stamp',
+	onExecute({ executeFn, setExecuteFn }) {
+		// Wraps the function the host's plugins set, if any.
+		setExecuteFn(async (args) => {
+			const result = await executeFn(args);
+			return 'data' in result
+				? {
+						...result,
+						extensions: { ...result.extensions, served: 'my-server' },
+					}
+				: result;
+		});
+	},
+});
+
+export function createMyServer(
+	options: Omit<GraxiaOptions, 'internalPlugins'>,
+) {
+	return createGraxia({ ...options, internalPlugins: [stamp] });
+}
+```
+
+- **Order.** In every stage, and in `setup`, the internal plugins run after all the plugins of
+  `plugins`, an `enforce: 'post'` one included; `enforce` orders the internal plugins among themselves.
+  Their after-hooks and their `onDispose` therefore run first, and an execute function one of them wraps
+  with `setExecuteFn` goes around the one a host plugin set.
+- **A stage a host plugin ends** (`respond`, `refuse`) skips the internal plugins' hooks of that stage,
+  like any later plugin's.
+- **Not listed.** `setup({ plugins })` lists the names of `plugins` only, for a host plugin and for an
+  internal one alike.
+- **Names.** An internal plugin's name is not checked for duplicates: a host plugin may carry the same
+  one. The name still shows in the `GraxiaPluginError` of a failing `setup`, so prefix it with the
+  package's (`my-server:…`).
+- **No context check.** The required context of an internal plugin is not checked at compile time.
+- **Not for a plugin that others look for.** A plugin that detects a peer by its name in
+  `setup({ plugins })` (a check that only one explorer page is installed, say) does not see an internal
+  plugin: do not pass as internal a plugin that such a check must find.
+- **Always after the host's.** `enforce: 'pre'` only sorts an internal plugin among the internal ones;
+  running before the host's plugins would need a new option.
+- **One list per plugin.** The same plugin object given in both lists, or twice in `internalPlugins`,
+  runs its hooks, its `setup` and its `onDispose` twice.
+
+An application passes its plugins as `plugins`; `internalPlugins` is for the package between it and
+graxia.
 
 ## Per-request state
 

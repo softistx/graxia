@@ -36,7 +36,7 @@ router.serve({ port: 4000 });
 
 ## Edge options
 
-Every option of `createGraxia` except `schema` is accepted and passed to core unchanged. The operation is checked once, at the router, before any subgraph is called:
+Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. The operation is checked once, at the router, before any subgraph is called:
 
 ```ts
 import { definePlugin } from '@softistx/graxia';

@@ -59,6 +59,8 @@ type`. An optional field (`{ db?: string }`) may be absent. Before this check (a
 ## Duplicate plugin name "x" at indexes 0 and 2
 
 Two plugins in `plugins` share a `name`. Names are unique; rename one, or remove the duplicate.
+Only `plugins` is checked: the plugins a package built on graxia adds through
+[`internalPlugins`](./guide/plugins.md#internal-plugins-of-a-package-built-on-graxia) take no name from yours.
 
 ## A validation failure cannot be tied to its WebSocket
 

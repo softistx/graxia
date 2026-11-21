@@ -6,9 +6,8 @@ import {
 	expect,
 	test,
 } from 'bun:test';
-import { definePlugin, GraxiaConfigError } from '@softistx/graxia';
+import { definePlugin } from '@softistx/graxia';
 import { type ExecutionResult, GraphQLError } from 'graphql';
-import { createRouter } from './create-router';
 import { nullOnCritical, nullOutputOnCritical } from './critical';
 import { errorHarness } from './errors.test-util';
 import { type Fixture, startFixture } from './fixtures.test-util';
@@ -218,18 +217,8 @@ describe('streams', () => {
 	});
 });
 
-describe('the `router:` prefix', () => {
-	test('createRouter refuses a host plugin named with it', () => {
-		const taken = definePlugin({ name: 'router:mine' });
-		const create = () =>
-			createRouter({ supergraph: fx.supergraphSdl, plugins: [taken] });
-		expect(create).toThrow(GraxiaConfigError);
-		expect(create).toThrow(
-			'The plugin "router:mine" cannot be used: names that start with "router:" are reserved for the plugins createRouter adds itself. Rename the plugin.',
-		);
-	});
-
-	test("the router's own plugin is listed after the host's, `enforce: 'post'` ones included", async () => {
+describe("the router's own plugins", () => {
+	test("are not listed in a host plugin's `setup({ plugins })`", async () => {
 		let names: readonly string[] = [];
 		const last = definePlugin({
 			name: 'host-last',
@@ -240,7 +229,23 @@ describe('the `router:` prefix', () => {
 		});
 		await using at = routerWith({ plugins: [last] });
 		await at.router.ready;
-		expect(names).toEqual(['host-last', 'router:critical-error']);
+		expect(names).toEqual(['host-last']);
+	});
+
+	test('take no name from the host: a plugin named `router:critical-error` is accepted, and the rule still applies', async () => {
+		const same = definePlugin({
+			name: 'router:critical-error',
+			enforce: 'post',
+			onExecute({ setExecuteFn }) {
+				setExecuteFn(() => ({ data: { me: null }, errors: [marked] }));
+			},
+		});
+		const marked = new GraphQLError('No plan.', {
+			extensions: { CRITICAL_ERROR: true },
+		});
+		await using at = routerWith({ plugins: [same] });
+		const result = await at.router.execute({ document: '{ me { name } }' });
+		expect(result.data).toBeNull();
 	});
 });
 

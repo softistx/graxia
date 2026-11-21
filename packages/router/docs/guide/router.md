@@ -111,7 +111,7 @@ introspection shows when it is on.
 
 ## Edge options
 
-`RouterOptions` is every option of `createGraxia` except `schema`, plus the router's own (see
+`RouterOptions` is every option of `createGraxia` except `schema` and `internalPlugins`, plus the router's own (see
 [Options](#options)). The core options are passed to core unchanged, and each check runs once, at the
 router, on the client's operation, before any subgraph is called:
 
@@ -153,13 +153,15 @@ const router = createRouter({
 The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
 [`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
 
-### Plugin names starting with `router:`
+### The router's own plugins
 
-`createRouter` adds its own plugins after yours, `enforce: 'post'` ones included, and their names start
-with `router:` (today `router:critical-error`, which applies the
-[`data: null` rule](./errors.md#errors-that-null-the-whole-response)). They are listed in
-`setup({ plugins })` with yours. The prefix is reserved: a plugin of yours named `router:…` is refused
-with a `GraxiaConfigError`.
+`createRouter` adds plugins of its own (today `router:critical-error`, which applies the
+[`data: null` rule](./errors.md#errors-that-null-the-whole-response)) through core's
+[`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
+In every stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
+before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
+listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
+`router:…`. `createRouter` does not take `internalPlugins` itself.
 
 ### The host context and the plugins' context
 
