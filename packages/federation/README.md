@@ -2,30 +2,32 @@
 
 Apollo Federation v2 subgraphs on [graxia](https://www.npmjs.com/package/@softistx/graxia): build a subgraph schema from
 SDL with its federation `@link`, get the directive definitions of the linked version, serve `_service { sdl }`,
-resolve entities for `_entities`, one by one or in one batched call per type, and compose the subgraphs into
-a supergraph with errors that say where and what to fix.
+resolve entities for `_entities`, one by one or in one batched call per type, compose the subgraphs into
+a supergraph with errors that say where and what to fix, and check a supergraph against the one it
+replaces for breaking changes.
 
 > Status: not published yet. This package is private while the federation work lands; follow the
 > [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, refuses the calls its router did not sign, and
-> composes subgraphs into a supergraph.
+> `_entities` with references typed from the keys, refuses the calls its router did not sign, 
+> composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
+> one.
 
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
-- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `./compose` only:
+- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `composeSupergraph` only:
   `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
 
 ## Subpaths
 
-| Subpath                               | What it holds                                                                                |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                 |
-| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer.            |
-| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest. |
+| Subpath                               | What it holds                                                                                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `@softistx/graxia-federation`         | The subgraph schema, the directives, entities and the `subgraphAuth` plugin.                                                             |
+| `@softistx/graxia-federation/compose` | `composeSupergraph` over the SDL of the subgraphs, on the optional composer peer, and `checkSupergraph` against the previous supergraph. |
+| `@softistx/graxia-federation/token`   | The router token alone, on Web Crypto: sign and check a call with no dependency on the rest.                                             |
 
 Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`, `FEDERATION_VERSIONS`,
 `LATEST_FEDERATION_VERSION`, `FEDERATION_ERROR_CODES` and the types `SubgraphSchemaOptions`, `SubgraphTypeDefs`,
@@ -33,8 +35,10 @@ Exports of `.`: `createSubgraphSchema`, `entity`, `federationDirectives`, `subgr
 `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`, `SubgraphAuthOptions`, `FederationErrorCode`,
 `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 
-Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors` and the types `SupergraphSubgraph`,
-`SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`, `CompositionErrorLocation`.
+Exports of `./compose`: `composeSupergraph`, `formatCompositionErrors`, `checkSupergraph`, `apiSchemaFromSupergraph`
+and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `SupergraphFailure`, `CompositionError`,
+`CompositionErrorLocation`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphCheckFailure`,
+`SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
 Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`,
 `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
@@ -263,6 +267,33 @@ products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
 
 The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
 the error fields, how positions are found and the frequent codes.
+
+### Check for breaking changes
+
+`checkSupergraph` compares a new supergraph with the one it replaces, as a client of the router sees them:
+both are reduced to their API schema (the `join__` and `@link` machinery taken out, what `@inaccessible`
+hides removed), then compared with graphql's `findSchemaChanges`.
+
+```ts
+import { checkSupergraph } from '@softistx/graxia-federation/compose';
+
+// the supergraph being served, and the one just composed (`result.supergraphSdl`)
+declare const previousSdl: string;
+declare const nextSdl: string;
+
+const check = checkSupergraph(previousSdl, nextSdl);
+if (!check.ok) throw new Error(check.errors[0]?.message); // an SDL that cannot be read
+for (const { type, message, fix } of check.breaking) {
+	console.error(`${type}: ${message}\n  Fix: ${fix}`);
+}
+if (check.breaking.length > 0) process.exit(1);
+```
+
+Each change is `breaking`, `dangerous` or `safe`, with graphql's `type` and `message` and a `fix`. `ok: true`
+says the comparison ran; the new supergraph can replace the previous one when `breaking` is empty. A field that gains
+`@inaccessible` counts as removed, and a field that moves between subgraphs is no change.
+`apiSchemaFromSupergraph(sdl)` gives the API schema alone. See
+[checking for breaking changes](./docs/guide/composition.md#checking-for-breaking-changes).
 
 ## The directives alone
 

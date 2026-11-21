@@ -1,3 +1,4 @@
+import type { GraphQLSchema } from 'graphql';
 import type { SubgraphTypeDefs } from '../source';
 
 /** One subgraph given to `composeSupergraph`: its name, its url, and its SDL or the file that holds it. */
@@ -74,3 +75,37 @@ export interface SupergraphFailure {
 
 /** What `composeSupergraph` resolves to. */
 export type SupergraphResult = SupergraphSuccess | SupergraphFailure;
+
+/** One reason a supergraph SDL cannot be reduced to its API schema. */
+export interface ApiSchemaError {
+	/**
+	 * `INVALID_GRAPHQL` for SDL that does not parse, `INVALID_API_SCHEMA` for
+	 * SDL that parses and whose public part is not a valid schema.
+	 */
+	readonly code: 'INVALID_GRAPHQL' | 'INVALID_API_SCHEMA';
+	/** graphql's message. */
+	readonly message: string;
+	/** What to change. */
+	readonly fix: string;
+	/** The name of the `Source` given. Absent for SDL given as a string. */
+	readonly file?: string;
+	/** 1-based line; absent when graphql gives no position. */
+	readonly line?: number;
+	/** 1-based column, with `line`. */
+	readonly column?: number;
+}
+
+/** What `apiSchemaFromSupergraph` returns. */
+export type ApiSchemaResult =
+	| {
+			readonly ok: true;
+			/** The schema a client of the router sees. */
+			readonly schema: GraphQLSchema;
+			readonly errors?: undefined;
+	  }
+	| {
+			readonly ok: false;
+			/** At least one error. */
+			readonly errors: readonly ApiSchemaError[];
+			readonly schema?: undefined;
+	  };

@@ -618,3 +618,88 @@ Not a message: the position of an error between subgraphs is looked up from the 
 quotes, and nothing in the subgraph's SDL matched (the message quotes none, or a name the subgraph does not
 declare). The `subgraph`, the `file` and the `message` are still right. SDL given as a string has no
 `file`; pass a `Source` to name it. See [where the position comes from](./guide/composition.md#where-the-position-comes-from).
+
+## Checking a supergraph
+
+The errors of `checkSupergraph` and `apiSchemaFromSupergraph` (`@softistx/graxia-federation/compose`).
+Neither throws: each entry is the `message` of an error in the `errors` of a result whose `ok` is `false`,
+with the `code` named in the entry. An error of `checkSupergraph` also says which SDL it is in:
+`supergraph` is `previous` or `next`. See the
+[composition guide](./guide/composition.md#an-sdl-that-cannot-be-read).
+
+### Syntax Error: Unexpected <EOF>.
+
+`INVALID_GRAPHQL`. The SDL is empty. For the `previous` supergraph it is most often a file that was
+created but never written: check only when the file exists, and write it after the check. An SDL that
+stops in the middle of a definition (a truncated file) says `Syntax Error: Expected Name, found <EOF>.`
+instead, and the fix is the same.
+
+```ts
+const previous = Bun.file('supergraph.graphql');
+if (await previous.exists()) {
+	const check = checkSupergraph(await previous.text(), result.supergraphSdl);
+	// ...
+}
+await Bun.write('supergraph.graphql', result.supergraphSdl);
+```
+
+Any other `Syntax Error: …` has the `line` and `column` of the token: the SDL was edited by hand, or is not
+a supergraph. Pass the text `composeSupergraph` wrote.
+
+### A supergraph SDL is a string or a graphql Source, not undefined.
+
+`INVALID_GRAPHQL`, with no position. The value is not text: `undefined` for a variable that was never
+set, `object` for a parsed document or a `composeSupergraph` result. Pass the SDL itself:
+
+```ts
+checkSupergraph(
+	await Bun.file('supergraph.graphql').text(),
+	result.supergraphSdl,
+);
+```
+
+### Unknown type "Hidden".
+
+`INVALID_API_SCHEMA`, with no position. Once the `@inaccessible` elements are taken out, a field, an
+argument or an input field still returns a type that is hidden. A composer refuses such a supergraph, so
+the SDL was edited after it was composed, or was not composed. Hide the field too, or stop hiding the type:
+
+```graphql
+type Query {
+	product: Product
+	hidden: Hidden @inaccessible
+}
+
+type Hidden @inaccessible {
+	a: Int
+}
+```
+
+The same code carries graphql's other messages about SDL that is not a schema (`Unknown directive "@x".`,
+`There can be only one type named "Query".`), one error per message.
+
+### Type Product must define one or more fields.
+
+`INVALID_API_SCHEMA`, with the position of the type. Every field of the type is `@inaccessible`, so the
+API schema would have an empty type. Hide the type itself (and the fields that return it), or leave one
+field visible.
+
+### Query root type must be provided.
+
+`INVALID_API_SCHEMA`, with no position. The SDL has no `Query` type, or `Query` itself is hidden: it is
+not a supergraph, or it is one subgraph's SDL. A `Query` whose every field is hidden says
+[`Type Query must define one or more fields.`](#type-product-must-define-one-or-more-fields) instead. `checkSupergraph` takes supergraphs (or API schemas),
+not the SDL of a subgraph: compose first.
+
+### `checkSupergraph` answers `ok: true` and the change breaks a client
+
+Not a message: `ok` says the two SDLs were read and compared. Read `breaking`:
+
+```ts
+if (check.ok && check.breaking.length > 0) process.exit(1);
+```
+
+### A field moved to another subgraph and the check reports nothing
+
+Expected: the check compares what a client can query, and the move changes only which subgraph answers.
+A change in the `join__` directives, a subgraph url or a `@key` is never listed.
