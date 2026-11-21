@@ -1,5 +1,5 @@
 import { GraxiaConfigError } from '@softistx/graxia';
-import { type DocumentNode, GraphQLError, Kind, Source } from 'graphql';
+import { type DocumentNode, GraphQLError, Kind, Source, visit } from 'graphql';
 import { readFederationLink } from '../link';
 import { localCostDefinitions } from '../local-cost';
 import {
@@ -30,7 +30,12 @@ export function fileOf(name: string | undefined): string | undefined {
 	return name === undefined || NOT_A_FILE.has(name) ? undefined : name;
 }
 
-function assertShape(subgraphs: readonly SupergraphSubgraph[]): void {
+/**
+ * Refuses a wrong list before anything is read.
+ * @throws {GraxiaConfigError} on a list that is empty, a missing or repeated
+ * name, a missing url, both or neither of `typeDefs` and `file`.
+ */
+export function assertShape(subgraphs: readonly SupergraphSubgraph[]): void {
 	if (!Array.isArray(subgraphs) || subgraphs.length === 0) {
 		throw new GraxiaConfigError(
 			`composeSupergraph takes at least one subgraph: ${EXAMPLE}`,
@@ -102,7 +107,25 @@ function syntaxError(name: string, cause: GraphQLError): CompositionError {
 	};
 }
 
-/** `document` with graxia's own `@cost` and `@listSize` defined, when it applies them without an import. */
+/**
+ * `document` without the locations that lost their source (a document that
+ * went through JSON): graphql cannot build an error over such a node, so the
+ * composer would throw instead of reporting.
+ */
+function withoutBareLocations(document: DocumentNode): DocumentNode {
+	const bare = document.definitions.some(({ loc }) => loc && !loc.source);
+	if (!bare) return document;
+	return visit(document, {
+		enter: (node) =>
+			node.loc && !node.loc.source ? { ...node, loc: undefined } : undefined,
+	});
+}
+
+/**
+ * `document` with graxia's own `@cost` and `@listSize` defined, when it
+ * applies them without an import. The SDL of a subgraph that is not a graxia
+ * one gets them too: nothing tells the two apart.
+ */
 function withLocalCost(document: DocumentNode): DocumentNode {
 	try {
 		const local = localCostDefinitions(document, readFederationLink(document));
@@ -112,18 +135,18 @@ function withLocalCost(document: DocumentNode): DocumentNode {
 					kind: Kind.DOCUMENT,
 					definitions: [...document.definitions, ...local],
 				};
-	} catch {
-		// no federation @link, or a wrong one: the composer says so
-		return document;
+	} catch (cause) {
+		// no federation @link, or one graxia refuses: the composer says so
+		if (cause instanceof GraxiaConfigError) return document;
+		throw cause;
 	}
 }
 
 /**
- * Reads and parses every subgraph. A syntax error is reported per subgraph
- * instead of thrown, so one call lists them all.
- * @throws {GraxiaConfigError} on a list that is empty, a missing or repeated
- * name, a missing url, both or neither of `typeDefs` and `file`, or a file
- * that does not exist.
+ * Reads and parses every subgraph of a list `assertShape` accepted. A syntax
+ * error is reported per subgraph instead of thrown, so one call lists them
+ * all.
+ * @throws {GraxiaConfigError} on a file that does not exist.
  */
 export async function loadSubgraphs(
 	subgraphs: readonly SupergraphSubgraph[],
@@ -131,14 +154,13 @@ export async function loadSubgraphs(
 	loaded: readonly LoadedSubgraph[];
 	errors: readonly CompositionError[];
 }> {
-	assertShape(subgraphs);
 	const loaded: LoadedSubgraph[] = [];
 	const errors: CompositionError[] = [];
 	for (const subgraph of subgraphs) {
 		const { name, url } = subgraph;
 		const typeDefs = await sdlOf(subgraph);
 		try {
-			const document = toSubgraphDocument(typeDefs);
+			const document = withoutBareLocations(toSubgraphDocument(typeDefs));
 			const file = subgraph.file ?? fileOf(sourceNameOf(document));
 			loaded.push({
 				name,

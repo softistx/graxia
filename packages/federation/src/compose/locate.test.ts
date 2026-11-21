@@ -109,4 +109,49 @@ describe('locate', () => {
 			],
 		});
 	});
+
+	test("the composer's position is used only when it is in the subgraph's SDL", () => {
+		const own = a.document.definitions[1];
+		const foreign = parse(new Source('type Product {\n\n  id: ID\n}', 'x'))
+			.definitions[0];
+		const placed = (node: typeof own) =>
+			locate(
+				new GraphQLError('[a] "Product.id" is wrong', {
+					...(node ? { nodes: [node] } : {}),
+					extensions: { subgraphName: 'a' },
+				}),
+				[a, b],
+			).locations;
+		expect(placed(own)).toEqual([
+			{ subgraph: 'a', file: 'a.graphql', line: 4, column: 1 },
+		]);
+		// falls through to the coordinate
+		expect(placed(foreign)).toEqual([
+			{ subgraph: 'a', file: 'a.graphql', line: 5, column: 3 },
+		]);
+	});
+
+	test('a location without its source is no location', () => {
+		const bare = JSON.parse(JSON.stringify(a.document));
+		const subgraph = { name: 'a', url: 'http://a', document: bare };
+		// graphql refuses to build a GraphQLError over such a node
+		const error = {
+			message: '[a] "Product.id" is wrong',
+			nodes: [bare.definitions[1]],
+			extensions: { subgraphName: 'a' },
+		} as unknown as GraphQLError;
+		const { locations } = locate(error, [subgraph]);
+		expect(locations).toEqual([{ subgraph: 'a' }]);
+	});
+
+	test('the type stands in for the coordinate only in a subgraph the error names', () => {
+		// "Product.name" is in b alone
+		expect(at('Field "Product.name" is wrong')).toEqual([
+			'Product.name',
+			'b b.graphql 2 3',
+		]);
+		expect(
+			at('Field "Product.name" is wrong in subgraphs "a" and "b"'),
+		).toEqual(['Product.name', 'a a.graphql 4 6', 'b b.graphql 2 3']);
+	});
 });

@@ -1,21 +1,33 @@
 import type { GraphQLError } from 'graphql';
 import { loadComposer } from './composer';
-import { fixFor } from './fixes';
-import { locate } from './locate';
-import { type LoadedSubgraph, loadSubgraphs } from './subgraphs';
+import { fixFor, UNCODED } from './fixes';
+import { type Located, locate } from './locate';
+import { assertShape, type LoadedSubgraph, loadSubgraphs } from './subgraphs';
 import type {
 	CompositionError,
 	SupergraphResult,
 	SupergraphSubgraph,
 } from './types';
 
+/** A failure of the composer itself: what it threw, or an answer with nothing in it. */
+function uncoded(message: string): CompositionError {
+	return { code: UNCODED, message, fix: fixFor(UNCODED), locations: [] };
+}
+
 function toError(
 	error: GraphQLError,
 	subgraphs: readonly LoadedSubgraph[],
 ): CompositionError {
 	const code = error.extensions?.['code'];
-	const { message, coordinate, locations } = locate(error, subgraphs);
-	const name = typeof code === 'string' ? code : 'COMPOSITION_ERROR';
+	const name = typeof code === 'string' ? code : UNCODED;
+	let located: Located;
+	try {
+		located = locate(error, subgraphs);
+	} catch {
+		// the position is a help, never a reason to lose the error
+		located = { message: error.message, locations: [] };
+	}
+	const { message, coordinate, locations } = located;
 	return {
 		code: name,
 		message,
@@ -26,7 +38,12 @@ function toError(
 	};
 }
 
-/** Drops an error that repeats an earlier one at the same place: the composer reports an unknown directive twice. */
+/**
+ * Drops an error that repeats an earlier one: the composer reports an unknown
+ * directive twice, the second message a shorter form of the first. Two errors
+ * with a position repeat when one message starts with the other; without a
+ * position, only when the messages are equal.
+ */
 function withoutRepeats(
 	errors: readonly CompositionError[],
 ): readonly CompositionError[] {
@@ -40,7 +57,9 @@ function withoutRepeats(
 					earlier.subgraph === error.subgraph &&
 					earlier.line === error.line &&
 					earlier.column === error.column &&
-					earlier.message.startsWith(body),
+					(error.line === undefined
+						? earlier.message === error.message
+						: earlier.message.startsWith(body)),
 			);
 	});
 }
@@ -53,7 +72,8 @@ function withoutRepeats(
  * A composition that fails resolves, it does not throw: `ok` is `false` and
  * each error has the composer's `code` and `message`, the `subgraph`, `file`,
  * `line` and `column` it points at, and a `fix`. `formatCompositionErrors`
- * prints them.
+ * prints them. A composer that throws, or answers with nothing, is one
+ * `COMPOSITION_ERROR` in the same shape.
  *
  * @example
  * const result = await composeSupergraph([
@@ -70,16 +90,26 @@ function withoutRepeats(
 export async function composeSupergraph(
 	subgraphs: readonly SupergraphSubgraph[],
 ): Promise<SupergraphResult> {
+	assertShape(subgraphs);
+	const composer = await loadComposer();
 	const { loaded, errors } = await loadSubgraphs(subgraphs);
 	if (errors.length > 0) return { ok: false, errors };
-	const composer = await loadComposer();
-	const result = composer.composeServices(
-		loaded.map(({ name, url, document }) => ({
-			name,
-			url,
-			typeDefs: document,
-		})),
-	);
+	let result: ReturnType<typeof composer.composeServices>;
+	try {
+		result = composer.composeServices(
+			loaded.map(({ name, url, document }) => ({
+				name,
+				url,
+				typeDefs: document,
+			})),
+		);
+	} catch (cause) {
+		const reason = cause instanceof Error ? cause.message : String(cause);
+		return {
+			ok: false,
+			errors: [uncoded(`The composer threw instead of composing: ${reason}`)],
+		};
+	}
 	if (result.errors && result.errors.length > 0) {
 		return {
 			ok: false,
@@ -88,7 +118,15 @@ export async function composeSupergraph(
 			),
 		};
 	}
-	const supergraphSdl = result.supergraphSdl ?? '';
+	const { supergraphSdl } = result;
+	if (!supergraphSdl) {
+		return {
+			ok: false,
+			errors: [
+				uncoded('The composer returned neither a supergraph nor an error.'),
+			],
+		};
+	}
 	const id = new Bun.CryptoHasher('sha256').update(supergraphSdl).digest('hex');
 	return { ok: true, supergraphSdl, id };
 }

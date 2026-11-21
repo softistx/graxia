@@ -220,11 +220,8 @@ life a token may claim, a nonce cache against replay and the WebSocket form are 
 ## Compose a supergraph
 
 `composeSupergraph` builds the supergraph a router serves from the SDL of each subgraph, given as a file
-or as text. It runs on the MIT composer `@theguild/federation-composition`, an optional peer:
-
-```sh
-bun add @theguild/federation-composition
-```
+or as text. It runs on the MIT composer `@theguild/federation-composition`, the optional peer of the
+[requirements](#requirements).
 
 ```ts
 import {
@@ -294,23 +291,23 @@ The subgraph is checked against [Apollo's subgraph compatibility suite](https://
 repository ([`packages/federation/src/compat`](https://github.com/softistx/graxia/tree/develop/packages/federation/src/compat),
 not shipped in the installed package), and each of its cases is a spec that runs on every change.
 
-| Suite case              | Required | Status        | What is checked                                                                          |
-| ----------------------- | -------- | ------------- | ---------------------------------------------------------------------------------------- |
-| `_service`              | yes      | supported     | `_service { sdl }` holds the schema as written.                                          |
-| `@link`                 | yes      | supported     | One federation `@link`, importing federation names only.                                 |
-| `@key` (single)         | yes      | supported     | `_entities` resolves `User` by `email`.                                                  |
-| `@key` (multi)          | no       | supported     | `_entities` resolves `DeprecatedProduct` by `sku package`.                               |
-| `@key` (composite)      | no       | supported     | `_entities` resolves `ProductResearch` by `study { caseNumber }`.                        |
-| repeatable `@key`       | no       | supported     | `_entities` resolves `Product` by each of its three keys, in the order asked.            |
-| `@requires`             | no       | supported     | The field is computed from the `@external` fields the representation carries.            |
-| `@provides`             | no       | supported     | The subgraph answers the provided field itself.                                          |
-| `@shareable`            | no       | supported     | In the SDL; the shared type's fields resolve.                                            |
-| `@tag`                  | no       | supported     | In the SDL.                                                                              |
-| `@override`             | no       | supported     | In the SDL; the field taken over is answered, by a query and by `_entities`.             |
-| `@inaccessible`         | no       | supported     | In the SDL; the subgraph still serves the field.                                         |
-| `@composeDirective`     | no       | supported     | The custom `@link`, its `@composeDirective` and the directive definition are in the SDL. |
-| `@interfaceObject`      | no       | supported     | `_entities` resolves the `@interfaceObject` entity and its added fields.                 |
-| federated tracing, ftv1 | no       | not supported | The `apollo-federation-include-trace` header is ignored: no `extensions.ftv1`.           |
+| Suite case              | Required | Status        | What is checked                                                                                                                              |
+| ----------------------- | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `_service`              | yes      | supported     | `_service { sdl }` holds the schema as written, plus the definitions of `@cost` and `@listSize` when it applies them without importing them. |
+| `@link`                 | yes      | supported     | One federation `@link`, importing federation names only.                                                                                     |
+| `@key` (single)         | yes      | supported     | `_entities` resolves `User` by `email`.                                                                                                      |
+| `@key` (multi)          | no       | supported     | `_entities` resolves `DeprecatedProduct` by `sku package`.                                                                                   |
+| `@key` (composite)      | no       | supported     | `_entities` resolves `ProductResearch` by `study { caseNumber }`.                                                                            |
+| repeatable `@key`       | no       | supported     | `_entities` resolves `Product` by each of its three keys, in the order asked.                                                                |
+| `@requires`             | no       | supported     | The field is computed from the `@external` fields the representation carries.                                                                |
+| `@provides`             | no       | supported     | The subgraph answers the provided field itself.                                                                                              |
+| `@shareable`            | no       | supported     | In the SDL; the shared type's fields resolve.                                                                                                |
+| `@tag`                  | no       | supported     | In the SDL.                                                                                                                                  |
+| `@override`             | no       | supported     | In the SDL; the field taken over is answered, by a query and by `_entities`.                                                                 |
+| `@inaccessible`         | no       | supported     | In the SDL; the subgraph still serves the field.                                                                                             |
+| `@composeDirective`     | no       | supported     | The custom `@link`, its `@composeDirective` and the directive definition are in the SDL.                                                     |
+| `@interfaceObject`      | no       | supported     | `_entities` resolves the `@interfaceObject` entity and its added fields.                                                                     |
+| federated tracing, ftv1 | no       | not supported | The `apollo-federation-include-trace` header is ignored: no `extensions.ftv1`.                                                               |
 
 The cases the suite sends through Apollo Router (`@requires`, `@override`, `@interfaceObject`) are checked
 with the request a router sends the subgraph for them. The three required cases also run on every

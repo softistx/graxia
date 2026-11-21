@@ -324,6 +324,8 @@ describe('the optional peer', () => {
 	});
 
 	test('missing: the error gives the install command', async () => {
+		// what Bun 1.4.4 rejects an import() of a package that is not installed
+		// with: a ResolveMessage with this code and this message
 		composerLoader.load = () =>
 			Promise.reject(
 				Object.assign(

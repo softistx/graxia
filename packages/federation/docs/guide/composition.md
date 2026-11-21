@@ -58,7 +58,11 @@ Give `file` or `typeDefs`, never both. SDL given as a string has no file: its er
 column only. Wrap it in a `Source` to name it:
 
 ```ts
+import { composeSupergraph } from '@softistx/graxia-federation/compose';
 import { Source } from 'graphql';
+
+// the SDL from wherever you keep it: here, the answer of the subgraph's `_service { sdl }`
+declare const sdl: string;
 
 await composeSupergraph([
 	{
@@ -82,9 +86,11 @@ call [signed](./securing-a-subgraph.md)) and pass the answer as `typeDefs`.
 | `true`  | `supergraphSdl`, `id` | The supergraph SDL with its `join__` directives, and its SHA-256 in hexadecimal: the same SDL, the same id. |
 | `false` | `errors`              | At least one `CompositionError`, in the composer's order.                                                   |
 
-A composition that fails does not throw: a watcher or a CI step reads `errors` and decides. What throws,
-as a `GraxiaConfigError`, is a call that cannot compose at all: the peer not installed, an empty list, a
-repeated name, a file that does not exist.
+A composition that fails does not throw: a watcher or a CI step reads `errors` and decides. A composer
+that throws, or answers with nothing, is one error with the code `COMPOSITION_ERROR` in the same shape.
+What throws, as a `GraxiaConfigError`, is a call that cannot compose at all: an empty list, a repeated
+name, the peer not installed, a file that does not exist. They are checked in that order, so the peer is
+asked for before a file is read.
 
 ## Errors
 
@@ -113,12 +119,22 @@ products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
 To print them another way (JSON for CI annotations, an overlay), read the fields:
 
 ```ts
-for (const { file, line, column, code, message, fix } of result.errors) {
-	console.log(
-		`::error file=${file},line=${line},col=${column}::${code}: ${message} ${fix}`,
-	);
+if (!result.ok) {
+	for (const { file, line, column, code, message, fix } of result.errors) {
+		// file is absent for SDL given as a string, line and column when the composer names a subgraph only
+		const where = [
+			file && `file=${file}`,
+			line && `line=${line}`,
+			column && `col=${column}`,
+		].filter(Boolean);
+		console.log(`::error ${where.join(',')}::${code}: ${message} ${fix}`);
+	}
 }
 ```
+
+`errors` exists only on a result whose `ok` is `false`, so test `ok` first. `subgraph`, `file`, `line` and
+`column` are each optional: an error between subgraphs that quotes no type or field has a `subgraph` and
+no `line`, and an error about the whole supergraph has none of them.
 
 ### Where the position comes from
 
@@ -160,6 +176,11 @@ importing them** from its federation `@link` keeps them to itself: `_service { s
 definitions, `composeSupergraph` adds them to SDL read from a file, and the supergraph leaves them out, so
 the router does not see the weights. **Imported** (`import: ["@cost", "@listSize"]`, v2.9), they are the
 federation ones and the composer copies them to the supergraph.
+
+`composeSupergraph` adds the two definitions to **any** SDL that applies `@cost` or `@listSize` without
+importing or declaring them, whatever server wrote it: nothing in SDL tells a graxia subgraph from another.
+A subgraph that means its own directive under one of these names declares it (`directive @cost(…) on …`),
+and its declaration is the one kept.
 
 ## Traps
 

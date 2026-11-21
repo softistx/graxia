@@ -43,17 +43,23 @@ function position(source: Source, offset: number): string {
 	return `${file}:${line}:${column}`;
 }
 
-/** `file:line:column` of a node, or `undefined` for a node parsed without locations. */
+/**
+ * `file:line:column` of a node, or `undefined` for a node parsed without
+ * locations or whose location has lost its source (a document that went
+ * through JSON).
+ */
 export function positionOf(node: {
 	readonly loc?: Location | undefined;
 }): string | undefined {
-	return node.loc ? position(node.loc.source, node.loc.start) : undefined;
+	return node.loc?.source
+		? position(node.loc.source, node.loc.start)
+		: undefined;
 }
 
 /** The file name of the first definition parsed with locations, for an error about the whole document. */
 export function sourceNameOf(document: DocumentNode): string | undefined {
-	return document.definitions.find((definition) => definition.loc)?.loc?.source
-		.name;
+	return document.definitions.find((definition) => definition.loc?.source)?.loc
+		?.source.name;
 }
 
 /** A `GraxiaConfigError` whose message starts with the node's `file:line:column`. */

@@ -1,3 +1,8 @@
+import { FEDERATION_VERSIONS, LATEST_FEDERATION_VERSION } from '../directives';
+
+/** The code of an error the composer gave no code for, or that it threw. */
+export const UNCODED = 'COMPOSITION_ERROR';
+
 /**
  * What to change for each composition error code, in one or two sentences.
  * The codes are the composer's, which follows Apollo Federation's.
@@ -33,10 +38,24 @@ const FIXES: Readonly<Record<string, string>> = {
 		'Name in @requires(fields:) only fields the type declares in this subgraph, each marked @external.',
 	REQUIRES_FIELDS_MISSING_EXTERNAL:
 		'Mark @external every field named in @requires(fields:), and resolve it in another subgraph.',
+	REQUIRES_INVALID_FIELDS_TYPE:
+		'Write @requires(fields:) as a string of field names, such as @requires(fields: "weight").',
+	REQUIRES_DIRECTIVE_IN_FIELDS_ARG:
+		'Remove the directive from the selection inside @requires(fields:).',
+	REQUIRES_UNSUPPORTED_ON_INTERFACE:
+		'Use @requires on the fields of the object types, not on an interface field.',
 	PROVIDES_INVALID_FIELDS:
 		"Name in @provides(fields:) only fields of the field's return type that this subgraph declares.",
 	PROVIDES_FIELDS_MISSING_EXTERNAL:
 		'Mark @external, on the returned type, every field named in @provides(fields:).',
+	PROVIDES_INVALID_FIELDS_TYPE:
+		'Write @provides(fields:) as a string of field names, such as @provides(fields: "name").',
+	PROVIDES_FIELDS_HAS_ARGS:
+		'@provides cannot select a field that takes arguments. Name fields without arguments.',
+	PROVIDES_DIRECTIVE_IN_FIELDS_ARG:
+		'Remove the directive from the selection inside @provides(fields:).',
+	PROVIDES_UNSUPPORTED_ON_INTERFACE:
+		'Use @provides on the fields of the object types, not on an interface field.',
 	PROVIDES_ON_NON_OBJECT_FIELD:
 		'Use @provides only on a field that returns an object type.',
 	FIELD_TYPE_MISMATCH:
@@ -87,8 +106,19 @@ const FIXES: Readonly<Record<string, string>> = {
 		'An @inaccessible type cannot be the type of a visible field. Mark the field @inaccessible too, or remove it from the type.',
 	REQUIRED_INACCESSIBLE:
 		'A required argument or input field cannot be @inaccessible. Make it optional or give it a default value.',
-	UNKNOWN_FEDERATION_LINK_VERSION:
-		'Use a federation version the composer knows in the @link url: v2.0 to v2.9.',
+	COST_APPLIED_TO_INTERFACE_FIELD:
+		'Put the federation @cost on the field of each object type that implements the interface, not on the interface field.',
+	LIST_SIZE_APPLIED_TO_NON_LIST:
+		'Use the federation @listSize on a field that returns a list, or name the list fields of the returned type in sizedFields.',
+	LIST_SIZE_INVALID_ASSUMED_SIZE:
+		'Give @listSize(assumedSize:) zero or a positive integer.',
+	LIST_SIZE_INVALID_SLICING_ARGUMENT:
+		'Name in @listSize(slicingArguments:) only arguments of this field, each an Int or an Int!.',
+	LIST_SIZE_INVALID_REQUIRE_ONE_SLICING_ARGUMENT:
+		'With requireOneSlicingArgument (the default), name at least one argument in slicingArguments, or set requireOneSlicingArgument: false.',
+	LIST_SIZE_INVALID_SIZED_FIELD:
+		'Name in @listSize(sizedFields:) only list fields of the type this field returns.',
+	UNKNOWN_FEDERATION_LINK_VERSION: `Use a federation version the composer knows in the @link url: ${FEDERATION_VERSIONS[0]} to ${LATEST_FEDERATION_VERSION}.`,
 	UNKNOWN_LINK_VERSION:
 		'Use a version of the linked specification that the composer knows.',
 	INVALID_LINK_DIRECTIVE_USAGE:
@@ -105,6 +135,8 @@ const FIXES: Readonly<Record<string, string>> = {
 		'Remove your own definition of the federation directive, or give it the definition of the linked version.',
 	TYPE_DEFINITION_INVALID:
 		'Remove your own definition of the federation type, or give it the definition of the linked version.',
+	[UNCODED]:
+		'The composer gave this error no code. Read the message; when it names no subgraph, compose the subgraphs one more at a time to find the one it refuses.',
 	UNSUPPORTED_FEATURE:
 		'The composer does not support this feature. Remove it from the subgraph.',
 };
