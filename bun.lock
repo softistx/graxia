@@ -69,6 +69,23 @@
         "typescript",
       ],
     },
+    "packages/federation": {
+      "name": "@softistx/graxia-federation",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@softistx/graxia": "workspace:^",
+        "@types/bun": "^1.4.5",
+        "graphql": "17.1.0",
+      },
+      "peerDependencies": {
+        "@softistx/graxia": "workspace:^",
+        "graphql": "^17.1.0",
+        "typescript": "^6.0.3 || ^7.0.0",
+      },
+      "optionalPeers": [
+        "typescript",
+      ],
+    },
     "packages/graphiql": {
       "name": "@softistx/graxia-graphiql",
       "version": "0.3.0",
@@ -571,6 +588,8 @@
     "@softistx/graxia-envelop": ["@softistx/graxia-envelop@workspace:packages/envelop"],
 
     "@softistx/graxia-example-host-embedding": ["@softistx/graxia-example-host-embedding@workspace:examples/host-embedding"],
+
+    "@softistx/graxia-federation": ["@softistx/graxia-federation@workspace:packages/federation"],
 
     "@softistx/graxia-graphiql": ["@softistx/graxia-graphiql@workspace:packages/graphiql"],
 
