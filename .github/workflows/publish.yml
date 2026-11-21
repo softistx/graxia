@@ -27,6 +27,8 @@ jobs:
     name: Publish
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LIBS || '"ubuntu-latest"') }}
     timeout-minutes: 20
+    env:
+      NPM_SOFTISTX_READ_TOKEN: ${{ secrets.NPM_TOKEN }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
