@@ -38,8 +38,7 @@ export function inProcessUrl(path: string): string {
  * aborted never reaches the app.
  */
 export function inProcessTransport(target: InProcessTarget): Transport {
-	const url = inProcessUrl(target.path);
-	return async ({ signal, ...init }) => {
+	return async (url, { signal, ...init }) => {
 		signal.throwIfAborted();
 		const { promise: aborted, reject } = Promise.withResolvers<never>();
 		const abort = () => reject(signal.reason);
@@ -84,6 +83,7 @@ export function createInProcessExecutor({
 	return createExecutor({
 		...options,
 		where: 'in process',
+		url: inProcessUrl(app.path),
 		transport: inProcessTransport(app),
 	});
 }

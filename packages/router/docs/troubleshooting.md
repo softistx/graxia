@@ -3,7 +3,7 @@
 The errors a consumer can hit, headed by the message as it appears. The first part lists the errors a
 client reads in a response, by `extensions.code`; the second the `GraxiaConfigError`s `createRouter` throws
 when it is called, and the ones `router.ready` rejects with when the router composes its subgraphs at
-start.
+start; the third the errors of [router plugins](./guide/router-plugins.md).
 
 **Responses**
 
@@ -39,6 +39,12 @@ start.
 - [subgraphTimeoutMs must be a whole number of milliseconds](#subgraphtimeoutms-must-be-a-whole-number-of-milliseconds-from-1-to-2147483647-got-0)
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
 - [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
+
+**Router plugins**
+
+- [Plugin "registry" failed during setup: its onSupergraph hook threw: …](#plugin-registry-failed-during-setup-its-onsupergraph-hook-threw-)
+- [Plugin "slow" onPlan must be synchronous: it returned a promise](#plugin-slow-onplan-must-be-synchronous-it-returned-a-promise)
+- [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
@@ -432,3 +438,94 @@ createRouter<{ user: string }>()({ supergraph, plugins: [needsUser] });
 ```
 
 See [core's troubleshooting](../../core/docs/troubleshooting.md) for the other messages of the check.
+
+## Router plugins
+
+### Plugin "registry" failed during setup: its onSupergraph hook threw: …
+
+`router.ready` rejected with a `GraxiaPluginError`, and every request answers a 500: the
+[`onSupergraph`](./guide/router-plugins.md#onsupergraph) hook of the named plugin threw, or its promise
+rejected. The router runs the hook before it serves a supergraph and does not serve one a plugin refused.
+What the hook threw follows the last colon, and is the `cause` of the error's `cause`.
+
+The message says `during setup` because the router runs the hook where core runs a plugin's `setup`. A
+`setup` that throws gives `Plugin "registry" failed during setup: …` without the `onSupergraph` part.
+
+Fix what the hook does, or catch in the hook what must not stop the router:
+
+```ts
+import { defineRouterPlugin } from '@softistx/graxia-router';
+
+declare function publish(id: string, sdl: string): Promise<void>;
+
+export const registry = defineRouterPlugin({
+	name: 'registry',
+	async onSupergraph({ id, sdl }) {
+		try {
+			await publish(id, sdl);
+		} catch (error) {
+			// The registry being down does not stop the router.
+			console.warn('supergraph not published', error);
+		}
+	},
+});
+```
+
+### Plugin "slow" onPlan must be synchronous: it returned a promise
+
+The whole message: `Plugin "slow" onPlan must be synchronous: it returned a promise. Planning does not
+wait for a hook; do the asynchronous work in onSubgraphRequest.` It is a `GraxiaConfigError` thrown where
+the step is planned, so the fields of the step are `null`, the client reads `Unexpected error.` and
+`onUnexpected` receives the error.
+
+[`onPlan`](./guide/router-plugins.md#onplan) of the named plugin is `async`, or returns a promise. The
+types refuse it; a plugin written in JavaScript, or cast, reaches the run-time check. Keep `onPlan`
+synchronous and move what waits to `onSubgraphRequest`, which is awaited before each call:
+
+```ts
+import { createStateKey } from '@softistx/graxia';
+import { defineRouterPlugin } from '@softistx/graxia-router';
+
+declare function budgetFor(subgraph: string): Promise<number>;
+
+const stepsKey = createStateKey<number>('plan-steps');
+
+export const budget = defineRouterPlugin({
+	name: 'budget',
+	onPlan({ state }) {
+		state.set(stepsKey, (state.get(stepsKey) ?? 0) + 1);
+	},
+	async onSubgraphRequest({ subgraph, state }) {
+		const allowed = await budgetFor(subgraph);
+		if ((state.get(stepsKey) ?? 0) > allowed)
+			console.warn(`${subgraph}: more plan steps than its budget`);
+	},
+});
+```
+
+### A subgraph call was made without the context of its operation, so the router plugins cannot run
+
+The whole message adds: `A plugin that replaces the execute function must pass on the contextValue it was
+given.` It is a `GraxiaConfigError` thrown when a subgraph is about to be called, so the fields that
+needed the call are `null`, the client reads `Unexpected error.` and `onUnexpected` receives the error.
+
+A router with a plugin that hooks `onSubgraphRequest`, `onSubgraphResponse` or `onSubgraphError` finds the
+operation's [state](./guide/router-plugins.md#per-request-state) through the context of the execution.
+Another plugin (a graxia plugin with `setExecuteFn`, or an Envelop plugin) ran the operation with a
+context object of its own, so the state is not there.
+
+Pass the arguments on, and change the context in `onContext` instead:
+
+```ts
+import { definePlugin } from '@softistx/graxia';
+
+export const timed = definePlugin({
+	name: 'timed',
+	// Adds to the context without replacing it.
+	onContext: () => ({ startedAt: performance.now() }),
+	onExecute({ executeFn, setExecuteFn }) {
+		// `args` goes through as it came, `contextValue` included.
+		setExecuteFn((args) => executeFn(args));
+	},
+});
+```

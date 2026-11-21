@@ -1,8 +1,18 @@
 import type { FederationSubschemaConfig } from '@graphql-tools/federation';
 import { exposedError } from '@softistx/graxia';
-import { print } from 'graphql';
+import {
+	type FieldNode,
+	getOperationAST,
+	Kind,
+	type OperationTypeNode,
+	print,
+} from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
 import { type ForwardOptions, forwardErrors } from '../forward';
+import { NO_PHASES, type RouterPluginEngine } from '../plugins/engine';
+import { runPlanStep } from '../plugins/plan';
+import { runCall } from '../plugins/run';
+import { requireState, stateOf } from '../plugins/state';
 import { callSubgraph, type SubgraphTarget } from './call';
 import type { SubgraphResult } from './response';
 
@@ -12,8 +22,58 @@ export type SubgraphExecutor = FederationSubschemaConfig['executor'];
 /** One request of the stitched schema to a subgraph. */
 type SubgraphRequest = Parameters<SubgraphExecutor>[0];
 
-/** What an executor needs: where its subgraph is, and how its errors are forwarded. */
-export type ExecutorOptions = SubgraphTarget & ForwardOptions;
+/** What an executor needs: where its subgraph is, how its errors are forwarded, and the phases around its calls. */
+export type ExecutorOptions = SubgraphTarget &
+	ForwardOptions & {
+		/** The router phases of the host's plugins; none by default. */
+		readonly phases?: RouterPluginEngine | undefined;
+	};
+
+const ROOT_TYPES = {
+	query: 'Query',
+	mutation: 'Mutation',
+	subscription: 'Subscription',
+} as const;
+
+/** The name of the entity field of a subgraph: a request that selects it is an entity step, reported by the plan builder. */
+const ENTITIES = '_entities';
+
+/** The root fields `request` selects, or `undefined` for an entity fetch. */
+function rootFields(request: SubgraphRequest): FieldNode[] | undefined {
+	const selections =
+		getOperationAST(request.document, request.operationName)?.selectionSet
+			.selections ?? [];
+	const fields = selections.filter((node) => node.kind === Kind.FIELD);
+	return fields.some((field) => field.name.value === ENTITIES)
+		? undefined
+		: fields;
+}
+
+/** Reports the root step `request` is to `onPlan`, when it is one and the operation's state is known. */
+function reportRootStep(
+	{ hooks }: RouterPluginEngine,
+	request: SubgraphRequest,
+	operationType: OperationTypeNode,
+	subgraph: string,
+): void {
+	const state = stateOf(request.context);
+	const fieldNodes = state && rootFields(request);
+	if (!state || !fieldNodes) return;
+	runPlanStep(
+		hooks.onPlan,
+		{
+			kind: 'root',
+			typeName:
+				request.info?.schema.getRootType(operationType)?.name ??
+				ROOT_TYPES[operationType],
+			subgraph,
+			fieldNodes,
+			context: request.context,
+			state,
+		},
+		[subgraph],
+	);
+}
 
 /**
  * graphql 17 hands the operation's abort signal through `info`; upstream's
@@ -28,9 +88,11 @@ function clientSignal(request: SubgraphRequest): AbortSignal | undefined {
 
 /**
  * The executor of one subgraph over its transport: a JSON `POST` per request
- * of the stitched schema. No client header is forwarded.
+ * of the stitched schema, through the phases of the router plugins when there
+ * are some. No client header is forwarded.
  */
 export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
+	const phases = options.phases ?? NO_PHASES;
 	const call = async (request: SubgraphRequest): Promise<SubgraphResult> => {
 		if (request.operationType === 'subscription')
 			throw exposedError(
@@ -43,11 +105,25 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 			variables: request.variables,
 			operationName: request.operationName,
 		});
-		const { data, errors } = await callSubgraph(
-			options,
-			body,
-			clientSignal(request),
-		).catch((error: unknown) => {
+		const operationType =
+			request.operationType ??
+			getOperationAST(request.document, request.operationName)?.operation ??
+			('query' as OperationTypeNode);
+		if (phases.hooks.onPlan.length > 0)
+			reportRootStep(phases, request, operationType, options.subgraph);
+		const client = clientSignal(request);
+		const pending = phases.perCall
+			? runCall(phases.hooks, {
+					target: options,
+					document: request.document,
+					variables: request.variables ?? {},
+					operationType,
+					body,
+					state: requireState(request.context),
+					client,
+				})
+			: callSubgraph(options, body, client);
+		const { data, errors } = await pending.catch((error: unknown) => {
 			if (!(error instanceof SubgraphError)) throw error;
 			throw toThrown(error, options.exposeErrors);
 		});

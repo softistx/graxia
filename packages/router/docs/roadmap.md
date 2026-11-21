@@ -27,12 +27,17 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   response, as the audit expects. The score is in the
   [README](../README.md#compatibility), the cases that do not pass in the
   [guide](./guide/router.md#compatibility).
+- **Router plugins** — `defineRouterPlugin` adds five phases to a graxia plugin: the supergraph about to
+  be served, each step of an operation's plan, and each call to a subgraph before it is sent, after it
+  answered and when it failed. A plugin changes the headers of a call, replaces what sends it, answers in
+  its place, replaces a result, or sends a failed call again (five times at most). The phases share the
+  per-request state of the core hooks, run in plugin order, and sit beside graxia and Envelop plugins. See
+  [router plugins](./guide/router-plugins.md).
 
 Not published yet.
 
 ## Next
 
-- Typed plugin phases around each subgraph call (retry, replace, observe).
 - Headers passed to subgraphs by allow-list; a nonce and a ttl on the signed calls, for subgraphs that
   keep a nonce cache.
 - The supergraph read from a file or a url, reloaded without dropping requests.

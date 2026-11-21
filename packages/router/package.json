@@ -53,6 +53,7 @@
 	"devDependencies": {
 		"@graphql-hive/federation-gateway-audit": "0.0.3",
 		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-envelop": "workspace:^",
 		"@theguild/federation-composition": "0.27.2",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"

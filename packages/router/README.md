@@ -140,6 +140,32 @@ const router = createRouter({
 
 `forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, in production too; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
 
+## Router plugins
+
+`defineRouterPlugin` builds a graxia plugin with the phases only a router has: `onSupergraph`, `onPlan`, `onSubgraphRequest`, `onSubgraphResponse` and `onSubgraphError`. They share the per-request state of the core hooks, and `plugins` takes them beside graxia plugins and Envelop plugins (`fromEnvelop`).
+
+```ts
+import { createRouter, defineRouterPlugin } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+
+const resilient = defineRouterPlugin({
+	name: 'resilient',
+	onSubgraphRequest({ headers }) {
+		headers.set('x-via', 'router');
+	},
+	onSubgraphError({ operationType, attempt, retry }) {
+		// Sent again, twice at most; never a mutation.
+		if (operationType === 'query' && attempt < 3) retry();
+	},
+});
+
+const router = createRouter({ supergraph, plugins: [resilient] });
+router.serve({ port: 4000 });
+```
+
+The [guide](./docs/guide/router-plugins.md) has each phase, the order of the hooks, and what a phase can change.
+
 ## Compatibility
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
@@ -156,6 +182,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 
 - [Guide: the router](./docs/guide/router.md)
 - [Guide: in-process subgraphs and composition at start](./docs/guide/in-process-subgraphs.md)
+- [Guide: router plugins](./docs/guide/router-plugins.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)

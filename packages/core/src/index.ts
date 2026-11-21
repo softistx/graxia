@@ -41,6 +41,7 @@ export type {
 	RequiresContext,
 } from './plugins/define';
 export { definePlugin } from './plugins/define';
+export { sortByEnforce } from './plugins/order';
 export type { RequirePluginContext } from './plugins/requirement';
 export type { RequestState, StateKey } from './plugins/state';
 export { createStateKey } from './plugins/state';

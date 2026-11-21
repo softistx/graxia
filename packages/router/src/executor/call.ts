@@ -11,8 +11,11 @@ export interface TransportInit {
 	readonly signal: AbortSignal;
 }
 
-/** How a request reaches a subgraph: Bun's `fetch` to its url, or the `fetch` of an app in this process. */
-export type Transport = (init: TransportInit) => Promise<Response>;
+/**
+ * How a request reaches a subgraph: Bun's `fetch` to its url, or the `fetch`
+ * of an app in this process.
+ */
+export type Transport = (url: string, init: TransportInit) => Promise<Response>;
 
 /** Signs the body of a call to the named subgraph: the token of `x-graxia-subgraph-token`. */
 export type Signer = (subgraph: string, body: string) => Promise<string>;
@@ -21,6 +24,8 @@ export type Signer = (subgraph: string, body: string) => Promise<string>;
 export interface SubgraphTarget {
 	/** The subgraph's name, as composed. */
 	readonly subgraph: string;
+	/** The endpoint the transport is given. */
+	readonly url: string;
 	/** Where it is, for a message: `at http://…` or `in process`. */
 	readonly where: string;
 	/** How long one call may take, body included. */
@@ -57,6 +62,75 @@ function toSubgraphError(
 	);
 }
 
+/** What a subgraph answered: its GraphQL response, and the status and headers it came with. */
+export interface SubgraphAnswer {
+	readonly result: SubgraphResult;
+	readonly status: number;
+	readonly headers: Headers;
+}
+
+/** One call to a subgraph that is not sent yet. */
+export interface OpenCall {
+	/** Aborted by the router's timeout, once the call is sent, or when the client leaves. */
+	readonly signal: AbortSignal;
+	/**
+	 * Sends `body`, signed when the router has keys, with `headers` in place
+	 * of the router's own and over `transport` in place of the target's. The
+	 * timeout starts here. Throws the {@link SubgraphError} that names the
+	 * failure, or what the abort threw when the client left.
+	 */
+	send(
+		body: string,
+		headers?: Headers,
+		transport?: Transport,
+	): Promise<SubgraphAnswer>;
+}
+
+/** The headers of a call when nothing changes them. */
+export function defaultHeaders(): Headers {
+	return new Headers(HEADERS);
+}
+
+/** Prepares one `POST` to a subgraph, cut by the router's timeout and by the client's abort. */
+export function openCall(
+	target: SubgraphTarget,
+	client?: AbortSignal,
+): OpenCall {
+	const timeout = new AbortController();
+	const signal = client
+		? AbortSignal.any([client, timeout.signal])
+		: timeout.signal;
+	return {
+		signal,
+		async send(body, headers, transport = target.transport) {
+			// Outside the `try`: a key that cannot sign is a configuration error, not the subgraph's failure.
+			const token = await target.sign?.(target.subgraph, body);
+			const sent: Record<string, string> = headers
+				? Object.fromEntries(headers)
+				: { ...HEADERS };
+			// Last, so no hook replaces the signature.
+			if (token) sent[SUBGRAPH_TOKEN_HEADER] = token;
+			const timer = setTimeout(() => timeout.abort(), target.timeoutMs);
+			try {
+				const response = await transport(target.url, {
+					method: 'POST',
+					headers: sent,
+					body,
+					signal,
+				});
+				const result = await readResult(response, target.subgraph);
+				return { result, status: response.status, headers: response.headers };
+			} catch (error) {
+				// The client left: core answers the abort itself, there is no subgraph failure to name.
+				if (client?.aborted && !timeout.signal.aborted) throw error;
+				throw toSubgraphError(error, timeout.signal.aborted, target);
+			} finally {
+				clearTimeout(timer);
+			}
+		},
+	};
+}
+
 /**
  * One `POST` of `body` to a subgraph, signed when the router has keys, cut by
  * the router's timeout and by the client's abort. Resolves to the GraphQL
@@ -68,25 +142,5 @@ export async function callSubgraph(
 	body: string,
 	client?: AbortSignal,
 ): Promise<SubgraphResult> {
-	// Outside the `try`: a key that cannot sign is a configuration error, not the subgraph's failure.
-	const token = await target.sign?.(target.subgraph, body);
-	const timeout = new AbortController();
-	const timer = setTimeout(() => timeout.abort(), target.timeoutMs);
-	try {
-		const response = await target.transport({
-			method: 'POST',
-			headers: token ? { ...HEADERS, [SUBGRAPH_TOKEN_HEADER]: token } : HEADERS,
-			body,
-			signal: client
-				? AbortSignal.any([client, timeout.signal])
-				: timeout.signal,
-		});
-		return await readResult(response, target.subgraph);
-	} catch (error) {
-		// The client left: core answers the abort itself, there is no subgraph failure to name.
-		if (client?.aborted && !timeout.signal.aborted) throw error;
-		throw toSubgraphError(error, timeout.signal.aborted, target);
-	} finally {
-		clearTimeout(timer);
-	}
+	return (await openCall(target, client).send(body)).result;
 }

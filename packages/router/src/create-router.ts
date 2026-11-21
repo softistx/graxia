@@ -142,6 +142,32 @@ function instanceOf<HostCtx extends object>(
 	);
 }
 
+/**
+ * The router's `dispose`: once the instance has drained and disposed of the
+ * router's own plugins, the host's plugins are disposed of, whatever the
+ * instance's `dispose` threw; the first error is rethrown.
+ */
+async function thenDisposePlugins(
+	start: Start<object>,
+	drained: Promise<void>,
+): Promise<void> {
+	let error: unknown;
+	let failed = false;
+	try {
+		await drained;
+	} catch (thrown) {
+		error = thrown;
+		failed = true;
+	}
+	try {
+		await start.disposePlugins();
+	} catch (thrown) {
+		if (!failed) error = thrown;
+		failed = true;
+	}
+	if (failed) throw error;
+}
+
 function build<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx>,
 ): Router<HostCtx> {
@@ -175,10 +201,13 @@ function build<HostCtx extends object>(
 		upgrade: (...args) => instanceOf(start, 'upgrade').upgrade(...args),
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
 		dispose: (disposeOptions) =>
-			start.graxia?.dispose(disposeOptions) ??
-			start.loaded.then(
-				(graxia) => graxia.dispose(disposeOptions),
-				() => {},
+			thenDisposePlugins(
+				start,
+				start.graxia?.dispose(disposeOptions) ??
+					start.loaded.then(
+						(graxia) => graxia.dispose(disposeOptions),
+						() => {},
+					),
 			),
 		[Symbol.asyncDispose]: () => router.dispose(),
 	};

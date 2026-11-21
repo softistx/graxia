@@ -95,9 +95,11 @@ export function resolveSubgraphs(
 /** How the router reaches `subgraph`, and where that is for a message. */
 export function reach(subgraph: RouterSubgraph): {
 	where: string;
+	url: string;
 	transport: Transport;
 } {
+	const { url } = subgraph;
 	return subgraph.app
-		? { where: 'in process', transport: inProcessTransport(subgraph.app) }
-		: { where: `at ${subgraph.url}`, transport: httpTransport(subgraph.url) };
+		? { where: 'in process', url, transport: inProcessTransport(subgraph.app) }
+		: { where: `at ${url}`, url, transport: httpTransport };
 }

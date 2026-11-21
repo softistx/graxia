@@ -6,6 +6,8 @@ import {
 import { composeAtStart } from './compose';
 import type { Signer } from './executor/call';
 import { type AnyRouterOptions, createGeneration } from './generation';
+import { createRouterPluginEngine } from './plugins/engine';
+import { createPluginLifecycle } from './plugins/lifecycle';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
 export interface Start<HostCtx extends object> {
@@ -17,6 +19,8 @@ export interface Start<HostCtx extends object> {
 	readonly loaded: Promise<Graxia<HostCtx>>;
 	/** What `router.ready` is. */
 	readonly ready: Promise<void>;
+	/** Runs the `onDispose` of the host's plugins, once: no instance of the router runs it. */
+	disposePlugins(): Promise<void>;
 }
 
 /**
@@ -65,8 +69,16 @@ export function startRouter<HostCtx extends object>(
 	exposeErrors: boolean,
 ): Start<HostCtx> {
 	const sign = signerOf(options.keys);
+	const hostPlugins = options.plugins ?? [];
+	const phases = createRouterPluginEngine(hostPlugins);
+	const lifecycle = createPluginLifecycle(hostPlugins);
+	const disposePlugins = () => lifecycle.dispose();
 	const generate = (supergraph: string) =>
-		createGeneration({ ...options, supergraph }, exposeErrors, sign).graxia;
+		createGeneration({ ...options, supergraph }, exposeErrors, {
+			sign,
+			phases,
+			plugins: lifecycle.next(),
+		}).graxia;
 	if (options.supergraph !== undefined) {
 		const graxia = generate(options.supergraph);
 		return {
@@ -74,6 +86,7 @@ export function startRouter<HostCtx extends object>(
 			failure: undefined,
 			loaded: Promise.resolve(graxia),
 			ready: graxia.ready,
+			disposePlugins,
 		};
 	}
 	const composed = composeAtStart(options, sign);
@@ -87,6 +100,7 @@ export function startRouter<HostCtx extends object>(
 		get ready() {
 			return ready;
 		},
+		disposePlugins,
 	};
 	const ready = start.loaded.then((graxia) => graxia.ready);
 	ready.catch(() => {});
