@@ -144,6 +144,55 @@ const schema = createSubgraphSchema<AppContext>()({
 
 See the [typed entities guide](./docs/guide/typed-entities.md).
 
+## Calls signed by the router
+
+`_entities` and `_service` are for the router. `subgraphAuth` refuses the requests the router did not
+sign, with a `401` and a `fix`:
+
+```ts
+import { createGraxia } from '@softistx/graxia';
+import {
+	createSubgraphSchema,
+	subgraphAuth,
+} from '@softistx/graxia-federation';
+
+const graxia = createGraxia({
+	schema: createSubgraphSchema()({ typeDefs, resolvers }),
+	plugins: [
+		subgraphAuth({
+			name: 'products',
+			keys: {
+				current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+			},
+			// protect: 'federation' keeps the public fields open
+		}),
+	],
+});
+```
+
+A caller signs the exact body it sends, with the `./token` subpath:
+
+```ts
+import {
+	SUBGRAPH_TOKEN_HEADER,
+	signSubgraphToken,
+} from '@softistx/graxia-federation/token';
+
+const body = JSON.stringify({ query: '{ _service { sdl } }' });
+const token = await signSubgraphToken({ name: 'products', key, body });
+await fetch(url, {
+	method: 'POST',
+	headers: {
+		'content-type': 'application/json',
+		[SUBGRAPH_TOKEN_HEADER]: token,
+	},
+	body,
+});
+```
+
+Two keys for rotation, the clock skew, a nonce cache against replay and the WebSocket form are in the
+[securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
+
 ## The directives alone
 
 For a `GraphQLSchema` you build yourself, `federationDirectives(version)` returns the directives of a

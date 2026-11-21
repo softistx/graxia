@@ -1,0 +1,544 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+	createGraxia,
+	createMemoryCache,
+	GraxiaConfigError,
+} from '@softistx/graxia';
+import { createSubgraphSchema } from '../create-subgraph-schema';
+import {
+	SUBGRAPH_TOKEN_HEADER,
+	type SubgraphKey,
+	signSubgraphToken,
+} from '../token';
+import type { SubgraphAuthOptions } from './options';
+import { subgraphAuth } from './subgraph-auth';
+
+const key: SubgraphKey = {
+	kid: '2026-11',
+	secret: 'graxia-test-secret-0123456789abcdef',
+};
+const older: SubgraphKey = {
+	kid: '2026-10',
+	secret: 'graxia-older-secret-0123456789abcdef',
+};
+const NAME = 'products';
+const URL = 'http://subgraph.test/graphql';
+
+const schema = createSubgraphSchema()({
+	typeDefs: `
+		extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key"])
+		type Query { hello: String }
+		type Product @key(fields: "id") { id: ID! name: String }
+	`,
+	resolvers: {
+		Query: { hello: () => 'world' },
+		Product: {
+			__resolveReference: (reference: { id: string }) => ({
+				id: reference.id,
+				name: `Product ${reference.id}`,
+			}),
+		},
+	},
+});
+
+const subgraph = (
+	options: Partial<SubgraphAuthOptions> = {},
+	introspection = false,
+) =>
+	createGraxia({
+		schema,
+		introspection,
+		onUnexpected: false,
+		plugins: [subgraphAuth({ name: NAME, keys: { current: key }, ...options })],
+	});
+
+interface Answer {
+	status: number;
+	headers: Headers;
+	data?: Record<string, unknown> | null;
+	errors?: { message: string; extensions?: Record<string, unknown> }[];
+}
+
+const answerOf = async (response: Response): Promise<Answer> => ({
+	status: response.status,
+	headers: response.headers,
+	...((await response.json()) as object),
+});
+
+const post = (
+	graxia: ReturnType<typeof subgraph>,
+	body: string,
+	headers: Record<string, string> = {},
+) =>
+	graxia
+		.fetch(
+			new Request(URL, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', ...headers },
+				body,
+			}),
+		)
+		.then(answerOf);
+
+const bodyOf = (query: string, variables?: Record<string, unknown>) =>
+	JSON.stringify({ query, variables });
+
+/** Posts a query signed as the router signs it. */
+const signed = async (
+	graxia: ReturnType<typeof subgraph>,
+	query: string,
+	sign: Partial<Parameters<typeof signSubgraphToken>[0]> = {},
+	variables?: Record<string, unknown>,
+) => {
+	const body = bodyOf(query, variables);
+	const token = await signSubgraphToken({
+		name: NAME,
+		key,
+		body,
+		...sign,
+	} as Parameters<typeof signSubgraphToken>[0]);
+	return post(graxia, body, { [SUBGRAPH_TOKEN_HEADER]: token });
+};
+
+const codeOf = (answer: Answer) => answer.errors?.[0]?.extensions?.['code'];
+
+const ENTITIES =
+	'query ($r: [_Any!]!) { _entities(representations: $r) { ... on Product { name } } }';
+const REPRESENTATIONS = { r: [{ __typename: 'Product', id: '1' }] };
+
+describe("subgraphAuth, protect: 'all'", () => {
+	test('an unsigned request is refused with a 401 and a fix', async () => {
+		const answer = await post(subgraph(), bodyOf('{ hello }'));
+		expect(answer.status).toBe(401);
+		expect(answer.data).toBeUndefined();
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+		expect(answer.errors?.[0]?.extensions?.['fix']).toContain(
+			'x-graxia-subgraph-token',
+		);
+		expect(answer.headers.get('cache-control')).toBe('no-store');
+	});
+
+	test('an unsigned _entities is refused', async () => {
+		const answer = await post(subgraph(), bodyOf(ENTITIES, REPRESENTATIONS));
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test('an unsigned GET is refused', async () => {
+		const graxia = subgraph();
+		const get = await graxia.fetch(
+			new Request(`${URL}?query=${encodeURIComponent('{ hello }')}`, {
+				headers: { 'x-graphql-csrf': '1' },
+			}),
+		);
+		expect(get.status).toBe(401);
+	});
+
+	test('the refusal follows the Accept header', async () => {
+		const answer = await post(subgraph(), bodyOf('{ hello }'), {
+			accept: 'application/graphql-response+json',
+		});
+		expect(answer.headers.get('content-type')).toContain(
+			'application/graphql-response+json',
+		);
+	});
+
+	test('a signed request is answered', async () => {
+		const graxia = subgraph();
+		expect((await signed(graxia, '{ hello }')).data).toEqual({
+			hello: 'world',
+		});
+		const entities = await signed(graxia, ENTITIES, {}, REPRESENTATIONS);
+		expect(entities.status).toBe(200);
+		expect(entities.data).toEqual({ _entities: [{ name: 'Product 1' }] });
+	});
+
+	test('a signed _service answers with introspection off, and __schema does not', async () => {
+		const graxia = subgraph({}, false);
+		const service = await signed(graxia, '{ _service { sdl } }');
+		expect(service.status).toBe(200);
+		expect(
+			(service.data as { _service: { sdl: string } })._service.sdl,
+		).toContain('type Product');
+		const introspected = await signed(
+			graxia,
+			'{ __schema { types { name } } }',
+		);
+		expect(introspected.data).toBeUndefined();
+		expect(introspected.errors?.[0]?.message).toContain(
+			'introspection is not allowed',
+		);
+	});
+
+	test('a tampered body is refused', async () => {
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body: bodyOf('{ hello }'),
+		});
+		const answer = await post(subgraph(), bodyOf('{ hello  }'), {
+			[SUBGRAPH_TOKEN_HEADER]: token,
+		});
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('a token for another subgraph, or made with an unknown key, is refused', async () => {
+		const graxia = subgraph();
+		expect(codeOf(await signed(graxia, '{ hello }', { name: 'reviews' }))).toBe(
+			'SUBGRAPH_TOKEN_INVALID',
+		);
+		expect(codeOf(await signed(graxia, '{ hello }', { key: older }))).toBe(
+			'SUBGRAPH_TOKEN_INVALID',
+		);
+	});
+
+	test('an expired token is refused as expired, within the skew it is not', async () => {
+		const start = Date.now();
+		const late = subgraph({ now: () => start + 36_000 });
+		const answer = await signed(late, '{ hello }', { now: () => start });
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_EXPIRED');
+		const within = subgraph({ now: () => start + 34_000 });
+		expect(
+			(await signed(within, '{ hello }', { now: () => start })).status,
+		).toBe(200);
+		const strict = subgraph({ now: () => start + 32_000, skewSeconds: 0 });
+		expect(
+			codeOf(await signed(strict, '{ hello }', { now: () => start })),
+		).toBe('SUBGRAPH_TOKEN_EXPIRED');
+	});
+
+	test('rotation: both keys of the set are accepted, by key id', async () => {
+		const graxia = subgraph({ keys: { current: key, previous: older } });
+		expect((await signed(graxia, '{ hello }')).status).toBe(200);
+		expect((await signed(graxia, '{ hello }', { key: older })).status).toBe(
+			200,
+		);
+		const list = subgraph({ keys: [key, older] });
+		expect((await signed(list, '{ hello }', { key: older })).status).toBe(200);
+	});
+
+	test('a signed GET is refused: the token covers a body', async () => {
+		const token = await signSubgraphToken({ name: NAME, key, body: '' });
+		const response = await subgraph().fetch(
+			new Request(`${URL}?query=${encodeURIComponent('{ hello }')}`, {
+				headers: { 'x-graphql-csrf': '1', [SUBGRAPH_TOKEN_HEADER]: token },
+			}),
+		);
+		const answer = await answerOf(response);
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(answer.errors?.[0]?.extensions?.['fix']).toContain('POST');
+	});
+
+	test('a signed body over maxBodyBytes is refused before it is hashed', async () => {
+		const graxia = subgraph({ maxBodyBytes: 64 });
+		const answer = await signed(graxia, `{ hello ${'#'.repeat(80)}\n }`);
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(answer.errors?.[0]?.extensions?.['fix']).toContain('maxBodyBytes');
+		expect((await signed(graxia, '{ hello }')).status).toBe(200);
+	});
+
+	test('a forged Upgrade header on a POST does not pass', async () => {
+		const answer = await post(subgraph(), bodyOf('{ hello }'), {
+			upgrade: 'websocket',
+		});
+		expect(answer.data).toBeUndefined();
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+		expect(answer.status).toBe(401);
+	});
+
+	test('graxia.execute is an unsigned request too', async () => {
+		const refused = subgraph()
+			.execute({ document: '{ hello }' })
+			.catch((error: { response?: Response }) => error.response?.status);
+		expect(await refused).toBe(401);
+		const open = subgraph({ protect: 'federation' });
+		expect((await open.execute({ document: '{ hello }' })).data).toEqual({
+			hello: 'world',
+		});
+	});
+});
+
+describe("subgraphAuth, protect: 'federation'", () => {
+	const open = () => subgraph({ protect: 'federation' });
+
+	test('an unsigned public query is answered', async () => {
+		const answer = await post(open(), bodyOf('{ hello }'));
+		expect(answer.status).toBe(200);
+		expect(answer.data).toEqual({ hello: 'world' });
+	});
+
+	test('an unsigned _entities is refused', async () => {
+		const answer = await post(open(), bodyOf(ENTITIES, REPRESENTATIONS));
+		expect(answer.status).toBe(401);
+		expect(answer.data).toBeUndefined();
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test.each([
+		['plain', '{ _service { sdl } }'],
+		['aliased, beside a public field', '{ hello s: _service { sdl } }'],
+		['in an inline fragment', '{ ... on Query { ... { _service { sdl } } } }'],
+		[
+			'in a nested fragment',
+			'query { ...A } fragment A on Query { ...B } fragment B on Query { _service { sdl } }',
+		],
+		[
+			'in the operation that is not picked',
+			'query Public { hello } query Hidden { _service { sdl } }',
+		],
+		['skipped', '{ hello _service @skip(if: true) { sdl } }'],
+	])('an unsigned _service is refused: %s', async (_label, query) => {
+		const answer = await post(
+			open(),
+			JSON.stringify({
+				query,
+				...(query.includes('Public') ? { operationName: 'Public' } : {}),
+			}),
+		);
+		expect(answer.status).toBe(401);
+		expect(answer.data).toBeUndefined();
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test('a signed _entities and _service are answered', async () => {
+		const graxia = open();
+		expect((await signed(graxia, ENTITIES, {}, REPRESENTATIONS)).data).toEqual({
+			_entities: [{ name: 'Product 1' }],
+		});
+		expect((await signed(graxia, '{ _service { sdl } }')).status).toBe(200);
+	});
+
+	test('a token that is sent and wrong is refused, public query or not', async () => {
+		const answer = await post(open(), bodyOf('{ hello }'), {
+			[SUBGRAPH_TOKEN_HEADER]: 'v1.nope',
+		});
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('a public query is refused once, then served from the validation cache as before', async () => {
+		const graxia = open();
+		for (let i = 0; i < 2; i += 1) {
+			expect((await post(graxia, bodyOf('{ hello }'))).status).toBe(200);
+			expect((await post(graxia, bodyOf('{ _service { sdl } }'))).status).toBe(
+				401,
+			);
+			expect((await signed(graxia, '{ _service { sdl } }')).status).toBe(200);
+		}
+	});
+});
+
+describe('subgraphAuth: nonces', () => {
+	test('a token is accepted once', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const body = bodyOf('{ hello }');
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body,
+			nonce: true,
+		});
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		expect((await post(graxia, body, headers)).status).toBe(200);
+		const replay = await post(graxia, body, headers);
+		expect(replay.status).toBe(401);
+		expect(codeOf(replay)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(replay.errors?.[0]?.extensions?.['fix']).toContain('already used');
+	});
+
+	test('a token without a nonce is refused', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const answer = await signed(graxia, '{ hello }');
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(answer.errors?.[0]?.extensions?.['fix']).toContain('nonce: true');
+	});
+
+	test('without a cache, a token replays until it expires', async () => {
+		const graxia = subgraph();
+		const body = bodyOf('{ hello }');
+		const token = await signSubgraphToken({ name: NAME, key, body });
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		expect((await post(graxia, body, headers)).status).toBe(200);
+		expect((await post(graxia, body, headers)).status).toBe(200);
+	});
+
+	test('a refused token does not spend its nonce', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const body = bodyOf('{ hello }');
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body,
+			nonce: 'n-1',
+		});
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		expect((await post(graxia, `${body} `, headers)).status).toBe(401);
+		expect((await post(graxia, body, headers)).status).toBe(200);
+	});
+});
+
+describe('subgraphAuth over a WebSocket', () => {
+	const servers: { stop(force?: boolean): unknown }[] = [];
+	afterEach(() => {
+		for (const server of servers.splice(0)) server.stop(true);
+	});
+
+	/** Opens a socket, sends connection_init with the payload, then one query; resolves with its messages. */
+	const run = (
+		graxia: ReturnType<typeof subgraph>,
+		payload: Record<string, unknown> | undefined,
+		queries: string[],
+	) => {
+		const server = graxia.serve({ port: 0 });
+		servers.push(server);
+		const socket = new WebSocket(
+			`ws://localhost:${server.port}/graphql`,
+			'graphql-transport-ws',
+		);
+		const messages: Record<string, unknown>[] = [];
+		return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+			let ended = 0;
+			socket.onopen = () =>
+				socket.send(JSON.stringify({ type: 'connection_init', payload }));
+			socket.onerror = () => reject(new Error('socket error'));
+			socket.onclose = () => resolve(messages);
+			socket.onmessage = (event) => {
+				const message = JSON.parse(String(event.data)) as Record<
+					string,
+					unknown
+				>;
+				messages.push(message);
+				if (message['type'] === 'connection_ack') {
+					queries.forEach((query, index) => {
+						socket.send(
+							JSON.stringify({
+								id: String(index),
+								type: 'subscribe',
+								payload: { query },
+							}),
+						);
+					});
+				}
+				if (message['type'] === 'complete' || message['type'] === 'error') {
+					ended += 1;
+					if (ended === queries.length) socket.close();
+				}
+			};
+		});
+	};
+
+	const errorCode = (message: Record<string, unknown> | undefined) =>
+		(
+			message?.['payload'] as { extensions?: { code?: string } }[] | undefined
+		)?.[0]?.extensions?.code;
+	const byId = (messages: Record<string, unknown>[], id: string) =>
+		messages.filter((message) => message['id'] === id);
+
+	test('a signed connection_init opens the socket for its operations', async () => {
+		const token = await signSubgraphToken({ name: NAME, key, ws: true });
+		const messages = await run(subgraph(), { graxiaSubgraphToken: token }, [
+			'{ hello }',
+			'{ _service { sdl } }',
+		]);
+		expect(byId(messages, '0')[0]).toEqual({
+			id: '0',
+			type: 'next',
+			payload: { data: { hello: 'world' } },
+		});
+		expect(byId(messages, '1')[0]?.['type']).toBe('next');
+	});
+
+	test('without a token every operation is refused', async () => {
+		const messages = await run(subgraph(), undefined, ['{ hello }']);
+		expect(byId(messages, '0')).toHaveLength(1);
+		expect(byId(messages, '0')[0]?.['type']).toBe('error');
+		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test('a token signed for a body does not open a socket', async () => {
+		const token = await signSubgraphToken({ name: NAME, key, body: '' });
+		const messages = await run(subgraph(), { graxiaSubgraphToken: token }, [
+			'{ hello }',
+		]);
+		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('an expired token is refused as expired', async () => {
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			now: () => Date.now() - 120_000,
+		});
+		const messages = await run(subgraph(), { graxiaSubgraphToken: token }, [
+			'{ hello }',
+		]);
+		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_EXPIRED');
+	});
+
+	test("protect: 'federation': an unsigned socket reads public fields only", async () => {
+		const messages = await run(subgraph({ protect: 'federation' }), {}, [
+			'{ hello }',
+			'{ _service { sdl } }',
+		]);
+		expect(byId(messages, '0')[0]?.['type']).toBe('next');
+		expect(byId(messages, '1')[0]?.['type']).toBe('error');
+		expect(errorCode(byId(messages, '1')[0])).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	});
+
+	test('with nonces, one token opens one socket', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			nonce: true,
+		});
+		const first = await run(graxia, { graxiaSubgraphToken: token }, [
+			'{ hello }',
+			'{ hello }',
+		]);
+		expect(byId(first, '0')[0]?.['type']).toBe('next');
+		expect(byId(first, '1')[0]?.['type']).toBe('next');
+		const second = await run(graxia, { graxiaSubgraphToken: token }, [
+			'{ hello }',
+		]);
+		expect(errorCode(byId(second, '0')[0])).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+});
+
+describe('subgraphAuth: options', () => {
+	const bad = (options: unknown) => () =>
+		subgraphAuth(options as SubgraphAuthOptions);
+
+	test.each([
+		['no options', undefined],
+		['no name', { keys: [key] }],
+		['a name over several lines', { name: 'a\nb', keys: [key] }],
+		['no key', { name: NAME, keys: [] }],
+		['a short secret', { name: NAME, keys: [{ kid: 'k', secret: 'short' }] }],
+		[
+			'two keys with one key id',
+			{
+				name: NAME,
+				keys: { current: key, previous: { ...older, kid: key.kid } },
+			},
+		],
+		['an unknown protect', { name: NAME, keys: [key], protect: 'none' }],
+		['a negative skew', { name: NAME, keys: [key], skewSeconds: -1 }],
+		['a maxBodyBytes of zero', { name: NAME, keys: [key], maxBodyBytes: 0 }],
+	])('%s throws a GraxiaConfigError', (_label, options) => {
+		expect(bad(options)).toThrow(GraxiaConfigError);
+	});
+
+	test('the plugin is named and runs first', () => {
+		const plugin = subgraphAuth({ name: NAME, keys: [key] });
+		expect(plugin.name).toBe('subgraph-auth');
+		expect(plugin.enforce).toBe('pre');
+	});
+});

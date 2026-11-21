@@ -280,3 +280,83 @@ property. The fix is the same.
 The second type argument of `entity<Ctx>()<Row, Key>` names the fields of the entity's `@key`s, and
 each must be a field of `Row`: `'id'`, `['sku', 'package']` for a key on two fields, a union for
 several keys. An empty tuple is refused too.
+
+## This subgraph answers calls signed by its router only.
+
+A `401` with the code `SUBGRAPH_TOKEN_REQUIRED`, from `subgraphAuth`: the request has no
+`x-graxia-subgraph-token` header (over a WebSocket, no `graxiaSubgraphToken` in the `connection_init`
+payload). With `protect: 'all'` every unsigned request gets it; with `protect: 'federation'`, only a
+document that selects `_entities` or `_service`.
+
+Query the router instead. A script or a test that has to call the subgraph signs its call:
+
+```ts
+import {
+	SUBGRAPH_TOKEN_HEADER,
+	signSubgraphToken,
+} from '@softistx/graxia-federation/token';
+
+const body = JSON.stringify({ query: '{ _service { sdl } }' });
+const token = await signSubgraphToken({ name: 'products', key, body });
+await fetch(url, {
+	method: 'POST',
+	headers: {
+		'content-type': 'application/json',
+		[SUBGRAPH_TOKEN_HEADER]: token,
+	},
+	body,
+});
+```
+
+`graxia.execute` and the test client get it too under `protect: 'all'`: pass the signed header in
+`headers`, or build the instance under test without the plugin.
+
+## The subgraph token is not valid.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID`. The answer does not say which check failed; the `fix`
+narrows it in four cases (a `GET`, a body over `maxBodyBytes`, a missing nonce, a token used twice).
+Otherwise, check in this order:
+
+- **The body.** The token covers the exact bytes sent. Serialize the body once, sign that string and
+  send that string; a client that re-serializes the JSON changes it.
+- **The name.** `signSubgraphToken({ name })` must equal the subgraph's `subgraphAuth({ name })`.
+- **The key.** The token's `kid` must be one of the subgraph's `keys`, with the same secret. During a
+  rotation, add the new key to the subgraphs before the router signs with it.
+- **The transport.** A WebSocket takes a token signed with `ws: true`; a request takes one signed with
+  its `body`.
+
+To read the reason on the subgraph's side:
+
+```ts
+const verdict = await verifySubgraphToken(token, { name, keys, body });
+if (!verdict.ok) console.warn(verdict.reason); // "the signature does not match", "no key has the kid ..."
+```
+
+## The subgraph token has expired.
+
+A `401` with the code `SUBGRAPH_TOKEN_EXPIRED`: the signature is good, and the token is past its expiry
+(30 seconds after signing by default) plus the subgraph's `skewSeconds` (5). Sign a new token for each
+call rather than reusing one. If fresh tokens expire, the two machines' clocks differ: synchronize them
+(NTP), or raise `skewSeconds` on the subgraph.
+
+## The secret of the subgraph key "2026-11" must be at least 32 bytes
+
+A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken` or `verifySubgraphToken`: a short secret
+can be guessed. Generate one with `openssl rand -base64 48` and give the same value to the router and
+the subgraph. An environment variable that is not set gives this error too.
+
+## Two subgraph keys share the kid "2026-11"
+
+A `GraxiaConfigError`: the `kid` is how a subgraph picks the key a token was signed with, so `current`
+and `previous` need different ones. Name each key when you create it (a month, a counter), and keep the
+name when the key moves from `current` to `previous`.
+
+## No subgraph key was given
+
+A `GraxiaConfigError`: `keys` is an empty list, or a key set without `current`. Pass the key the router
+signs with: `keys: { current: { kid, secret } }`.
+
+## subgraphAuth: "protect" is 'all' or 'federation', not "none".
+
+A `GraxiaConfigError` when the plugin is created. To leave a subgraph open, remove the plugin; to keep
+its public fields open and close `_entities` and `_service`, use `protect: 'federation'`.
