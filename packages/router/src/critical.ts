@@ -1,7 +1,6 @@
 import {
 	definePlugin,
 	type ExecutionOutput,
-	GraxiaConfigError,
 	type GraxiaOptions,
 } from '@softistx/graxia';
 import type { ExecutionResult } from 'graphql';
@@ -16,9 +15,6 @@ import type { ExecutionResult } from 'graphql';
  * only the field.
  */
 export const CRITICAL_ERROR = 'CRITICAL_ERROR';
-
-/** The prefix of the names of the plugins `createRouter` adds itself; a host plugin cannot use it. */
-export const RESERVED_PREFIX = 'router:';
 
 /** Whether the output is one result, not a stream of them (`@defer`, a subscription). A copy of core's internal `isSingleResult` (see AGENTS.md, "Deliberate duplication"). */
 function isSingle(output: ExecutionOutput): output is ExecutionResult {
@@ -46,14 +42,13 @@ export function nullOutputOnCritical(output: ExecutionOutput): ExecutionOutput {
 /**
  * Applies {@link nullOnCritical} to what the operation's execute function
  * answers, by wrapping that function: every after-hook, and core's masking
- * after them, read the result the client gets. Last in the plugin order, so
- * it wraps whatever execute function the host's plugins set. A host plugin
- * that answers from its `onExecute` hook with `setResult` skips execution,
- * and the rule with it.
+ * after them, read the result the client gets. An internal plugin (see
+ * {@link ROUTER_PLUGINS}), so it wraps whatever execute function the host's
+ * plugins set. A host plugin that answers from its `onExecute` hook with
+ * `setResult` skips execution, and the rule with it.
  */
 export const criticalErrors = definePlugin({
-	name: `${RESERVED_PREFIX}critical-error`,
-	enforce: 'post',
+	name: 'router:critical-error',
 	onExecute({ executeFn, setExecuteFn }) {
 		// Read once: the payload's `executeFn` would be this wrapper after `setExecuteFn`.
 		setExecuteFn(async (args) => nullOutputOnCritical(await executeFn(args)));
@@ -61,16 +56,10 @@ export const criticalErrors = definePlugin({
 });
 
 /**
- * The plugins of a router: the host's, then the router's own. Throws a
- * `GraxiaConfigError` for a host plugin named with {@link RESERVED_PREFIX}.
+ * The plugins `createRouter` adds itself, given to core as `internalPlugins`:
+ * they run after every plugin of the host, are not listed in its
+ * `setup({ plugins })` and take no name from it.
  */
-export function routerPlugins(
-	host: GraxiaOptions['plugins'],
-): NonNullable<GraxiaOptions['plugins']> {
-	const taken = host?.find((plugin) => plugin.name.startsWith(RESERVED_PREFIX));
-	if (taken)
-		throw new GraxiaConfigError(
-			`The plugin ${JSON.stringify(taken.name)} cannot be used: names that start with "${RESERVED_PREFIX}" are reserved for the plugins createRouter adds itself. Rename the plugin.`,
-		);
-	return [...(host ?? []), criticalErrors];
-}
+export const ROUTER_PLUGINS: NonNullable<GraxiaOptions['internalPlugins']> = [
+	criticalErrors,
+];

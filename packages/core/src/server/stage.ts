@@ -84,7 +84,10 @@ export async function runExecutionStage(
 		stage.runAfter === NO_AFTER
 			? stage.error
 			: await settle(stage, {
-					result,
+					// Live: an after-hook reads what an earlier one set.
+					get result() {
+						return result;
+					},
 					setResult: (next: ExecutionOutput) => {
 						result = next;
 					},

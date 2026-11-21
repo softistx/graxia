@@ -1,5 +1,5 @@
 import { GraphQLSchema } from 'graphql';
-import { orderPlugins } from '../order';
+import { orderPlugins, sortByEnforce } from '../order';
 import type { GraxiaPlugin, HookStage, SetupApi } from '../types';
 import { createDispose } from './dispose';
 import type { PluginRunners } from './outputs';
@@ -20,7 +20,7 @@ export type {
 
 /** The plugin engine: ordered plugins, one runner per stage, one-time `init`. */
 export interface PluginEngine {
-	/** Plugin names in execution order. */
+	/** The names of the host's plugins in execution order; an internal plugin is not listed. */
 	readonly names: readonly string[];
 	/** Whether any plugin defines the stage (lets a transport skip it entirely). */
 	has(stage: HookStage): boolean;
@@ -45,6 +45,10 @@ export interface PluginEngine {
  *
  * `plugins` is `GraxiaPlugin<any, any>[]` on purpose: plugins of every
  * context shape share one list, so the typed context stops at this boundary.
+ *
+ * `internal` holds the plugins of a package built on graxia (the
+ * `internalPlugins` option): ordered among themselves, they run after every
+ * plugin of `plugins`, stay out of `names` and of the duplicate-name check.
  */
 export function createPluginEngine(
 	plugins: readonly GraxiaPlugin<any, any>[],
@@ -52,9 +56,11 @@ export function createPluginEngine(
 	transports: SetupApi['transports'] = { sse: true, ws: true },
 	/** What `setup` sees as `api.schema`. Default: an empty schema (engine specs). */
 	schema: GraphQLSchema = new GraphQLSchema({}),
+	internal: readonly GraxiaPlugin<any, any>[] = [],
 ): PluginEngine {
-	const ordered = orderPlugins(plugins);
-	const names = ordered.map((p) => p.name);
+	const hosts = orderPlugins(plugins);
+	const names = hosts.map((p) => p.name);
+	const ordered = [...hosts, ...sortByEnforce(internal)];
 	const hooksOf = (stage: HookStage) =>
 		ordered.flatMap((plugin) => {
 			const fn = plugin[stage] as ((p: never) => never) | undefined;

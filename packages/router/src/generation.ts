@@ -4,7 +4,7 @@ import {
 	type GraxiaOptions,
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
-import { routerPlugins } from './critical';
+import { ROUTER_PLUGINS } from './critical';
 import type { Signer } from './executor/call';
 import type { RouterOptions } from './options';
 import { type RouterSubgraph, stitchSupergraph } from './stitch';
@@ -31,7 +31,7 @@ export interface Generation<HostCtx extends object> {
 /**
  * Builds the generation of a supergraph (the one given, or the one composed
  * at start); the edge options go to `createGraxia` unchanged, the router's
- * own plugins after the host's.
+ * own plugins as its `internalPlugins`.
  */
 export function createGeneration<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx> & { supergraph: string },
@@ -50,7 +50,7 @@ export function createGeneration<HostCtx extends object>(
 	// The curried form keeps the host type; `createRouter` has checked the plugins' context.
 	const graxia = createGraxia<HostCtx>()({
 		...edge,
-		plugins: routerPlugins(edge.plugins),
+		internalPlugins: ROUTER_PLUGINS,
 		schema: stitched.schema,
 	});
 	return {

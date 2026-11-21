@@ -7,7 +7,13 @@ import {
 	type RequiresContext,
 } from './define';
 import { createStateKey, StateBag, type StateKey } from './state';
-import type { Empty, GraxiaPlugin, OnExecutePayload, SetupApi } from './types';
+import type {
+	Empty,
+	GraxiaPlugin,
+	OnExecuteDone,
+	OnExecutePayload,
+	SetupApi,
+} from './types';
 
 type Equal<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
@@ -139,6 +145,11 @@ assertType<Equal<PluginRequires<typeof curried>, { request: Request }>>();
 export const readOnlyExecuteFn = (p: OnExecutePayload) => {
 	// @ts-expect-error executeFn is read-only: use setExecuteFn
 	p.executeFn = async () => ({ data: null });
+};
+// The after-hook's `result` is read-only too.
+export const readOnlyResult = (done: OnExecuteDone) => {
+	// @ts-expect-error result is read-only: use setResult
+	done.result = { data: null };
 };
 assertType<Equal<SetupApi['schema'], GraphQLSchema>>();
 
