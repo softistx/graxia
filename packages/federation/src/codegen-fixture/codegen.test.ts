@@ -2,16 +2,12 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { createGraxia } from '@softistx/graxia';
 import { Source } from 'graphql';
 import { createSubgraphSchema } from '../create-subgraph-schema';
-import type { SubgraphResolvers } from '../types';
 import { context, type FixtureContext } from './context';
 import type { Resolvers } from './generated';
 import { calls, resolvers } from './resolvers';
 
 const file = new URL('./schema.graphql', import.meta.url);
-const schema = createSubgraphSchema<
-	FixtureContext,
-	SubgraphResolvers<FixtureContext, Resolvers>
->()({
+const schema = createSubgraphSchema<FixtureContext, Resolvers>()({
 	typeDefs: new Source(await Bun.file(file).text(), 'schema.graphql'),
 	resolvers,
 });

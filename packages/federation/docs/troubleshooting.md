@@ -238,13 +238,37 @@ __resolveReference: (reference, ctx) =>
 
 ## Object literal may only specify known properties, and '__resolveReferences' does not exist (TypeScript)
 
-Either the map is typed with codegen's `Resolvers`, which has `__resolveReference` only: type it with
-`SubgraphResolvers<Ctx, Resolvers>`, and give `createSubgraphSchema` that type as its second generic. Or
-the type is not an entity in the generated types: it has no `@key`, or all its keys are
-`resolvable: false`. See [Typed entities](./guide/typed-entities.md).
+Either a map declared apart from the call is typed with codegen's `Resolvers`, which has
+`__resolveReference` only: type it with `SubgraphResolvers<Ctx, Resolvers>`
+(`createSubgraphSchema<Ctx, Resolvers>()` does it for a map written in the call). Or the type is not an
+entity in the generated types: it has no `@key`, or all its keys are `resolvable: false`. See
+[Typed entities](./guide/typed-entities.md).
+
+## Type 'undefined' is not assignable to type 'ReferenceResult<…>' (TypeScript)
+
+A batch typed from graphql-codegen takes, per item, what codegen gives `__resolveReference`: the entity,
+`null`, an `Error`, or a promise of one. `undefined` is not one of them, and `Map.get` and `Array.find`
+return it. End with `?? null`:
+
+```ts
+__resolveReferences: async (references, ctx) => {
+	const byId = await ctx.products.mapByIds(references.map((r) => r.id));
+	return references.map((reference) => byId.get(reference.id) ?? null);
+},
+```
+
+The loose map and `entity` accept `undefined`.
+
+## Property ''createSchema<Ctx>: these resolvers expect another context (see expected)'' is missing (TypeScript)
+
+The typed map given to `createSubgraphSchema<Ctx, R>()` was written or generated for a context that
+`Ctx` does not satisfy. `expected` in the message is the context its resolvers ask for: the field
+resolvers, or `__resolveReference` and `__resolveReferences`. Point codegen's `contextType` at the
+context type you give `createSubgraphSchema`, and wrap with the same one
+(`SubgraphResolvers<AppContext, Resolvers>`, not another context).
 
 ## Type '"idd"' does not satisfy the constraint 'EntityKey<ProductRow>' (TypeScript)
 
 The second type argument of `entity<Ctx>()<Row, Key>` names the fields of the entity's `@key`s, and
 each must be a field of `Row`: `'id'`, `['sku', 'package']` for a key on two fields, a union for
-several keys.
+several keys. An empty tuple is refused too.

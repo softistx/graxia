@@ -79,6 +79,10 @@ At a package's first publish, drop its "not published yet" wording from README.m
   rather than throw on the first. A fourth manifest format in core is added there too
   (`operations-tools.test.ts` runs the three).
 
+- `packages/federation/src/types.ts` `ReferenceContextCheck` repeats the property name of core's
+  `ResolversContextMismatch` (`createSchema<Ctx>: these resolvers expect another context (see expected)`):
+  core does not export it, and one troubleshooting entry covers both refusals. Change core's wording, change the copy.
+
 ## Divergences from nxgt-data
 
 Skeleton copied from nxgt-data (`lay-out-a-library-monorepo`); declared differences:

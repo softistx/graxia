@@ -17,7 +17,8 @@ and resolve entities for `_entities`, one by one or in one batched call per type
 
 Exports: `createSubgraphSchema`, `entity`, `federationDirectives`, `FEDERATION_VERSIONS`, `LATEST_FEDERATION_VERSION` and the types
 `SubgraphSchemaOptions`, `SubgraphTypeDefs`, `FederationVersion`, `SubgraphResolvers`, `SubgraphTypeResolvers`,
-`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `EntityResolvers`, `EntityKey`, `EntityReference`.
+`ReferenceResolver`, `ReferencesResolver`, `ReferenceResult`, `ReferencesContext`, `ReferenceContextCheck`,
+`EntityResolvers`, `EntityKey`, `EntityReference`.
 
 ## A subgraph schema
 
@@ -92,8 +93,9 @@ reference resolver or a `@key` naming an unknown field is refused when the schem
 ## Typed references
 
 The `reference` can be typed from the `@key`, so a mistyped key field is a compile error. With
-graphql-codegen (`federation: true`), wrap the generated map: `SubgraphResolvers<Ctx, Resolvers>` adds the
-batched `__resolveReferences` to what codegen types.
+graphql-codegen (`federation: true`), give the generated `Resolvers` as the second generic:
+`createSubgraphSchema` wraps it in `SubgraphResolvers<Ctx, Resolvers>`, which adds the batched
+`__resolveReferences` to what codegen types, and refuses a map typed for another context.
 
 ```ts
 import {
@@ -110,10 +112,10 @@ const resolvers: SubgraphResolvers<AppContext, Resolvers> = {
 	},
 };
 
-const schema = createSubgraphSchema<
-	AppContext,
-	SubgraphResolvers<AppContext, Resolvers>
->()({ typeDefs, resolvers });
+const schema = createSubgraphSchema<AppContext, Resolvers>()({
+	typeDefs,
+	resolvers,
+});
 ```
 
 Without codegen, `entity` types one entity from a row type and the names of its key fields:

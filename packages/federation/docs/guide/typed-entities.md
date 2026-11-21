@@ -46,9 +46,10 @@ The schema file keeps its `extend schema @link(...)`; codegen knows the federati
 
 ### `SubgraphResolvers<Ctx, Resolvers>`
 
-Codegen types `__resolveReference` only. `SubgraphResolvers<Ctx, R>` wraps the generated map and adds
-the batched `__resolveReferences` to each entity, with the same reference and result types. Give it to
-`createSubgraphSchema` as its second generic:
+Codegen types `__resolveReference` only. Give the generated `Resolvers` to `createSubgraphSchema` as its
+second generic: it wraps it in `SubgraphResolvers<Ctx, R>`, which adds the batched `__resolveReferences`
+to each entity, with the same reference and result types. Use `SubgraphResolvers<AppContext, Resolvers>`
+yourself to type a map declared apart from the call:
 
 ```graphql
 type Product @key(fields: "id") @key(fields: "sku package") {
@@ -92,10 +93,10 @@ const resolvers: SubgraphResolvers<AppContext, Resolvers> = {
 	},
 };
 
-const schema = createSubgraphSchema<
-	AppContext,
-	SubgraphResolvers<AppContext, Resolvers>
->()({ typeDefs, resolvers });
+const schema = createSubgraphSchema<AppContext, Resolvers>()({
+	typeDefs,
+	resolvers,
+});
 ```
 
 What the types check:
@@ -109,10 +110,12 @@ What the types check:
 | an item of the array                                     | the mapper's type, `null`, an `Error`, or a promise of these |
 | `__resolveReferences` on a type without a resolvable key | compile error                                                |
 | `ctx`                                                    | `AppContext` in every resolver, reference resolvers included |
-| a `Resolvers` generated for another context than `Ctx`   | `createSubgraphSchema` refuses the `resolvers` option        |
+| a map typed for another context than `Ctx`               | `createSubgraphSchema` refuses the `resolvers` option        |
 
-- The generated `Resolvers` alone is accepted too (`createSubgraphSchema<AppContext, Resolvers>()`), when
-  no entity is batched.
+- **`undefined` is not an item** of a typed batch: end with `?? null` (`byId.get(reference.id) ?? null`).
+  The item type is the one codegen gives `__resolveReference`, which has `null` only.
+- A map that is already a `SubgraphResolvers<AppContext, Resolvers>` may be given as the second generic
+  too; wrapping twice changes nothing.
 - An entity with several keys gets a union, one member per `@key`. A type whose keys are all
   `resolvable: false` gets no reference resolver.
 - A reference resolver may return the reference itself, which is the usual way to write an entity
@@ -121,9 +124,16 @@ What the types check:
 - A field marked `@external` is in the reference only when a `@requires` asks for it; make it optional
   in the mapper.
 
-The context check is `createSchema`'s: the `resolvers` option fails with
-`Property ''createSchema<Ctx>: these resolvers expect another context (see expected)'' is missing` when
-the map was generated for a context that `Ctx` does not satisfy.
+The context is checked in two places, and both refuse the `resolvers` option with
+`Property ''createSchema<Ctx>: these resolvers expect another context (see expected)'' is missing`:
+
+- `createSchema`'s check reads the field resolvers of the map;
+- `createSubgraphSchema` adds its own for `__resolveReference` and `__resolveReferences`, which that
+  check skips. So a map with reference resolvers only, or a `SubgraphResolvers<Other, Resolvers>`
+  wrapped for another context, is refused as well.
+
+A map typed for a supertype of `Ctx`, or with `any`, is accepted. Nothing is checked when
+`createSubgraphSchema` is given no context (`createSubgraphSchema()`).
 
 ## Without codegen: `entity`
 
@@ -180,6 +190,7 @@ What it checks:
 
 - a key name `Row` does not have (`entity<AppContext>()<ProductRow, 'idd'>`) is a compile error;
 - an entity needs `__resolveReference` or `__resolveReferences`, and takes one of them, not both;
+- a key is a field or a tuple of at least one field;
 - `__resolveReference` returns a `Row`, `null` or `undefined` (or a promise); each item of
   `__resolveReferences` is one of these, an `Error`, or a promise of one;
 - `ctx` is `Ctx` in the reference resolver and in the field resolvers.
@@ -192,8 +203,6 @@ What it does not do:
 - **A nested key** (`@key(fields: "id organization { id }")`) is typed one level deep: `Key` is
   `['id', 'organization']`, and `reference.organization` has the type of `Row['organization']`, not
   only its key fields. Use codegen for an exact type.
-- **A field resolver whose name starts with `_` and then a capital or a digit** is not accepted in
-  `entity`; write that type in the loose map.
 
 `entity` returns the object it is given, typed as the loose map's entry, so typed and untyped entities
 sit in one `resolvers` map.
@@ -208,6 +217,9 @@ sit in one `resolvers` map.
 | `EntityKey<Row>`                 | a field of `Row`, or a tuple of fields                                                           |
 | `EntityReference<Row, Key>`      | `{ __typename: string }` and the key fields of `Row`                                             |
 | `ReferenceResult<Result>`        | one item of a batch: `Result`, an `Error`, or a promise of either                                |
+
+`ReferencesContext<R>` is the context the reference resolvers of a map expect, and
+`ReferenceContextCheck<Ctx, R>` the check `createSubgraphSchema` makes with it.
 
 `SubgraphResolvers<Ctx, R>` works on any typed map, not only codegen's: for each type of `R` with a
 `__resolveReference(reference, ctx, info)`, the batched resolver takes `readonly` references of the same

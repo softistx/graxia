@@ -213,3 +213,71 @@ const hand: SubgraphResolvers<Ctx, Hand> = {
 	Query: { __resolveReferences: () => [] },
 };
 void hand;
+
+// the context of reference resolvers is checked, also when the map has no field resolver
+type OnlyReference<C> = {
+	Product?: {
+		__resolveReference?: (reference: { id: string }, ctx: C) => unknown;
+	};
+};
+createSubgraphSchema<Ctx, OnlyReference<{ db: string }>>()({
+	typeDefs: entityDefs,
+	// @ts-expect-error __resolveReference expects { db: string }, not Ctx
+	resolvers: {},
+});
+type OnlyReferences = {
+	Product?: {
+		__resolveReferences?: (
+			references: readonly { id: string }[],
+			ctx: { db: string },
+		) => unknown[];
+	};
+};
+createSubgraphSchema<Ctx, OnlyReferences>()({
+	typeDefs: entityDefs,
+	// @ts-expect-error __resolveReferences expects { db: string }, not Ctx
+	resolvers: {},
+});
+// the same context, a supertype of it or `any` is accepted, and the batch is added
+createSubgraphSchema<Ctx, OnlyReference<Ctx>>()({
+	typeDefs: entityDefs,
+	resolvers: {
+		Product: {
+			__resolveReferences: (references, ctx) => {
+				assertType<Equal<typeof references, readonly { id: string }[]>>();
+				assertType<Equal<typeof ctx, Ctx>>();
+				return references;
+			},
+		},
+	},
+});
+createSubgraphSchema<Ctx, OnlyReference<{ user: object }>>()({
+	typeDefs: entityDefs,
+	resolvers: {},
+});
+createSubgraphSchema<Ctx, OnlyReference<any>>()({
+	typeDefs: entityDefs,
+	resolvers: {},
+});
+// no declared context: not checked
+createSubgraphSchema<unknown, OnlyReference<{ db: string }>>()({
+	typeDefs: entityDefs,
+	resolvers: {},
+});
+
+// entity: any field name but a reserved `__` one
+entity<Ctx>()<ProductRow, 'id'>({
+	__resolveReference: () => null,
+	_Foo: (parent) => parent.id,
+	_1: (parent) => parent.id,
+	_: (parent) => parent.id,
+	_private_name: (parent) => parent.id,
+	Name: (parent) => parent.name,
+});
+entity<Ctx>()<ProductRow, 'id'>({
+	__resolveReference: () => null,
+	// @ts-expect-error a `__` name is reserved
+	__other: () => null,
+});
+// @ts-expect-error a key has at least one field
+entity<Ctx>()<ProductRow, []>({ __resolveReference: () => null });

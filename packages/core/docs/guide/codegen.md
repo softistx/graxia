@@ -100,8 +100,9 @@ functions annotated with a different context are refused by the generated types 
 
 For a subgraph built with [`@softistx/graxia-federation`](https://github.com/softistx/graxia/tree/develop/packages/federation),
 add `federation: true` to the config above. The generated `Resolvers` then types the `reference` of each
-entity's `__resolveReference` from its `@key`, and `SubgraphResolvers<AppContext, Resolvers>` adds the
-batched `__resolveReferences` with the same types:
+entity's `__resolveReference` from its `@key`. Give it to `createSubgraphSchema` as its second generic,
+which adds the batched `__resolveReferences` with the same types (`SubgraphResolvers<AppContext, Resolvers>`
+is the type of that map):
 
 ```ts
 import {
@@ -119,13 +120,13 @@ const resolvers: SubgraphResolvers<AppContext, Resolvers> = {
 	},
 };
 
-const schema = createSubgraphSchema<
-	AppContext,
-	SubgraphResolvers<AppContext, Resolvers>
->()({ typeDefs, resolvers });
+const schema = createSubgraphSchema<AppContext, Resolvers>()({
+	typeDefs,
+	resolvers,
+});
 ```
 
-The context check is the same as `createSchema`'s. The federation package's "Typed entities" guide has
+A map generated for another context is refused as with `createSchema`, reference resolvers included. The federation package's "Typed entities" guide has
 the details, and an `entity` helper for typing a key without codegen. That package is not published yet.
 
 ## Coming from Yoga / Apollo

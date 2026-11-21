@@ -67,19 +67,25 @@ type BatchedResolver<Ctx, One> = One extends (
 		) => MaybePromise<readonly ReferenceResult<Awaited<Result>>[]>
 	: never;
 
-/** A generated type map, with `__resolveReferences` added when it has `__resolveReference`. */
+/**
+ * A generated type map, with `__resolveReferences` added when it has
+ * `__resolveReference`. A map that already has it is left as it is, so
+ * wrapping twice changes nothing.
+ */
 type WithBatchedResolver<Ctx, Type> = Type extends {
 	__resolveReference?: infer One;
 }
 	? '__resolveReference' extends keyof Type
-		? Type & {
-				/**
-				 * Resolves all the representations of the type in one call: one
-				 * result per reference, in the same order. Define this or
-				 * `__resolveReference`, not both.
-				 */
-				__resolveReferences?: BatchedResolver<Ctx, NonNullable<One>>;
-			}
+		? '__resolveReferences' extends keyof Type
+			? Type
+			: Type & {
+					/**
+					 * Resolves all the representations of the type in one call: one
+					 * result per reference, in the same order. Define this or
+					 * `__resolveReference`, not both.
+					 */
+					__resolveReferences?: BatchedResolver<Ctx, NonNullable<One>>;
+				}
 		: Type
 	: Type;
 
@@ -104,18 +110,75 @@ type WithBatchedResolver<Ctx, Type> = Type extends {
  *     __resolveReferences: (references, ctx) => ctx.products.byIds(references.map((r) => r.id)),
  *   },
  * };
- * createSubgraphSchema<AppContext, SubgraphResolvers<AppContext, Resolvers>>()({ typeDefs, resolvers });
+ * // createSubgraphSchema wraps its second generic itself
+ * createSubgraphSchema<AppContext, Resolvers>()({ typeDefs, resolvers });
  */
 export type SubgraphResolvers<Ctx, R = never> = [R] extends [never]
 	? LooseSubgraphResolvers<Ctx>
-	: { [Type in keyof R]: WithBatchedResolver<Ctx, R[Type]> };
+	: string extends keyof R
+		? R
+		: { [Type in keyof R]: WithBatchedResolver<Ctx, R[Type]> };
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type ReferenceContextOf<Resolve> = Resolve extends (
+	reference: any,
+	ctx: infer C,
+	...rest: any[]
+) => any
+	? IsAny<C> extends true
+		? never
+		: C
+	: never;
+type TypeReferenceContext<Type> = Type extends {
+	__resolveReference?: infer One;
+	__resolveReferences?: infer Many;
+}
+	? ReferenceContextOf<One> | ReferenceContextOf<Many>
+	: never;
+type Intersect<U> = (U extends unknown ? (u: U) => void : never) extends (
+	u: infer I,
+) => void
+	? I
+	: never;
+
+/**
+ * The context the reference resolvers of a map expect: the intersection of
+ * the second parameters of its `__resolveReference` and
+ * `__resolveReferences` (`unknown` when none declares one; `any` ones are
+ * ignored).
+ */
+export type ReferencesContext<R> = [
+	{ [Type in keyof R]-?: TypeReferenceContext<R[Type]> }[keyof R],
+] extends [never]
+	? unknown
+	: Intersect<{ [Type in keyof R]-?: TypeReferenceContext<R[Type]> }[keyof R]>;
+
+/**
+ * Intersected into the options of `createSubgraphSchema`: refuses a map whose
+ * reference resolvers were typed for a context `Ctx` does not satisfy.
+ * `createSchema`'s own check reads the field resolvers and skips `__` keys;
+ * this one reports the same missing property, so one troubleshooting entry
+ * covers both.
+ */
+export type ReferenceContextCheck<Ctx, R> = unknown extends Ctx
+	? unknown
+	: [Ctx] extends [ReferencesContext<R>]
+		? unknown
+		: {
+				resolvers: {
+					readonly 'createSchema<Ctx>: these resolvers expect another context (see expected)': {
+						expected: ReferencesContext<R>;
+						actual: Ctx;
+					};
+				};
+			};
 
 /**
  * The key of an entity for {@link entity}: a field of the row, or a tuple of
  * fields for a key on several (`@key(fields: "sku package")` is
  * `['sku', 'package']`). A union gives one member per `@key`.
  */
-export type EntityKey<Row> = keyof Row | readonly (keyof Row)[];
+export type EntityKey<Row> = keyof Row | readonly [keyof Row, ...(keyof Row)[]];
 
 /**
  * The representation a reference resolver gets, typed from the entity's row
@@ -157,14 +220,12 @@ type Letter =
 	| 'y'
 	| 'z';
 
-/**
- * The name of a field: a name that does not start with `__`, which graphql
- * reserves. (A name starting with one `_` then a capital or a digit is not
- * covered: write such a resolver in the loose map.)
- */
+type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9';
+
+/** The name of a field: any name but one starting with `__`, which graphql reserves. */
 type FieldName =
 	| `${Letter | Uppercase<Letter>}${string}`
-	| `_${Letter}${string}`;
+	| `_${Letter | Uppercase<Letter> | Digit}${string}`;
 
 /**
  * What {@link entity} takes: the field resolvers of an entity, whose parent
@@ -176,6 +237,8 @@ export type EntityResolvers<Ctx, Row, Key extends EntityKey<Row>> = {
 		| ((parent: Row, args: any, ctx: Ctx, info: GraphQLResolveInfo) => unknown)
 		| undefined;
 } & {
+	/** The field named `_` alone, which no pattern of an index signature can name. */
+	_?: (parent: Row, args: any, ctx: Ctx, info: GraphQLResolveInfo) => unknown;
 	__resolveType?: TypeResolver;
 	__isTypeOf?: IsTypeOf;
 } & (

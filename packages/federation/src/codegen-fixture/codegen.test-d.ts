@@ -19,10 +19,45 @@ type Typed<Ctx = FixtureContext> = SubgraphResolvers<
 
 // a complete map, with batched and per-item reference resolvers, is accepted
 createSubgraphSchema<FixtureContext, Typed>()({ typeDefs, resolvers });
-// the generated map alone is accepted too: it has __resolveReference only
+// the generated map alone is the usual second generic: createSubgraphSchema wraps it
+createSubgraphSchema<FixtureContext, Resolvers>()({ typeDefs, resolvers });
 createSubgraphSchema<FixtureContext, Resolvers>()({
 	typeDefs,
-	resolvers: { Review: { __resolveReference: ({ id }) => ({ id }) as never } },
+	resolvers: [
+		{
+			Product: {
+				__resolveReferences: (references, ctx) => {
+					assertType<
+						Equal<
+							typeof references,
+							readonly FederationReferenceTypes['Product'][]
+						>
+					>();
+					assertType<Equal<typeof ctx, FixtureContext>>();
+					return references.map(() => null);
+				},
+			},
+		},
+		{
+			Review: {
+				__resolveReference: (reference) => {
+					assertType<
+						Equal<typeof reference, FederationReferenceTypes['Review']>
+					>();
+					return null;
+				},
+			},
+		},
+	],
+});
+createSubgraphSchema<FixtureContext, Resolvers>()({
+	typeDefs,
+	resolvers: {
+		Warehouse: {
+			// @ts-expect-error Warehouse is not an entity here, wrapped or not
+			__resolveReferences: () => [],
+		},
+	},
 });
 
 // __resolveReference: the reference is typed from the @key (codegen's own type)
@@ -151,6 +186,15 @@ createSubgraphSchema<FixtureContext, Resolvers<{ other: string }>>()({
 	// @ts-expect-error built for { other: string }, not FixtureContext
 	resolvers: {},
 });
+// a map wrapped for another context is refused: its batched resolvers expect that context
+createSubgraphSchema<
+	FixtureContext,
+	SubgraphResolvers<{ other: string }, Resolvers>
+>()({
+	typeDefs,
+	// @ts-expect-error __resolveReferences is typed for { other: string }
+	resolvers: {},
+});
 // a map for a supertype of the context is accepted
 createSubgraphSchema<FixtureContext, Typed<{ user: { id: string } }>>()({
 	typeDefs,
@@ -162,3 +206,8 @@ createSubgraphSchema<FixtureContext, Typed<FixtureContext & { db: string }>>()({
 	// @ts-expect-error db is not in FixtureContext
 	resolvers: {},
 });
+// wrapped for a supertype of the context: accepted
+createSubgraphSchema<
+	FixtureContext,
+	SubgraphResolvers<{ user: { id: string } }, Resolvers>
+>()({ typeDefs, resolvers: {} });
