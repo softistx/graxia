@@ -22,9 +22,24 @@ const sdlOf = (schema: ReturnType<ReturnType<typeof createSubgraphSchema>>) => {
 	return (result.data as { _service: { sdl: string } })._service.sdl;
 };
 
+/** A reference resolver for each named entity, so a document with a resolvable `@key` builds. */
+const references = (entities: readonly string[]) =>
+	Object.fromEntries(
+		entities.map((name) => [
+			name,
+			{ __resolveReference: (reference: unknown) => reference },
+		]),
+	);
+
 const build = (
 	typeDefs: string | Source | DocumentNode | readonly (string | Source)[],
-) => createSubgraphSchema()({ typeDefs, incremental: false });
+	entities: readonly string[] = [],
+) =>
+	createSubgraphSchema()({
+		typeDefs,
+		resolvers: references(entities),
+		incremental: false,
+	});
 
 /** The message of the `GraxiaConfigError` a build throws. */
 const refusal = (
@@ -61,7 +76,7 @@ describe('SDL round trip per federation version', () => {
 					name: String @external
 				}
 			`;
-			const schema = build(written);
+			const schema = build(written, ['Product', 'User']);
 			expect(sdlOf(schema)).toBe(print(parse(written)));
 			// the applications survive on the built schema too
 			expect(
@@ -88,7 +103,7 @@ describe('SDL round trip per federation version', () => {
 				price(currency: String @fromContext(field: "$user { currency }")): Int
 			}
 		`;
-		const schema = build(written);
+		const schema = build(written, ['User']);
 		expect(sdlOf(schema)).toBe(print(parse(written)));
 		expect(schema.getType('federation__ContextFieldValue')).toBeDefined();
 	});
@@ -97,7 +112,10 @@ describe('SDL round trip per federation version', () => {
 		const typeDefs = `${link('v2.3', '"@key"')} type Query { ok: Boolean } type P @key(fields: "id") { id: ID! }`;
 		const schema = createSubgraphSchema<{ n: number }>()({
 			typeDefs,
-			resolvers: { Query: { ok: (_parent, _args, ctx) => ctx.n === 1 } },
+			resolvers: {
+				Query: { ok: (_parent, _args, ctx) => ctx.n === 1 },
+				P: { __resolveReference: (reference) => reference },
+			},
 		});
 		expect(schema.getDirective('defer')).toBeDefined();
 		const client = createTestClient(
@@ -112,11 +130,14 @@ describe('SDL round trip per federation version', () => {
 	});
 
 	test('several sources are one document; a mutation-only subgraph gets its Query', () => {
-		const schema = build([
-			link('v2.0', '"@key"'),
-			'type Mutation { rename(id: ID!): P }',
-			'type P @key(fields: "id") { id: ID! }',
-		]);
+		const schema = build(
+			[
+				link('v2.0', '"@key"'),
+				'type Mutation { rename(id: ID!): P }',
+				'type P @key(fields: "id") { id: ID! }',
+			],
+			['P'],
+		);
 		expect(schema.getQueryType()?.getFields()).toHaveProperty('_service');
 		expect(sdlOf(schema)).not.toContain('_service');
 		expect(sdlOf(schema)).toContain('type Mutation');
@@ -138,7 +159,8 @@ describe('SDL round trip per federation version', () => {
 	});
 
 	test('definitions the document declares itself are kept, not doubled', () => {
-		const schema = build(`
+		const schema = build(
+			`
 			${link('v2.0', '"@key"')}
 			directive @key(fields: FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
 			scalar FieldSet
@@ -146,18 +168,23 @@ describe('SDL round trip per federation version', () => {
 			type _Service { sdl: String! }
 			type Query { _service: _Service! }
 			type P @key(fields: "id") { id: ID! }
-		`);
+		`,
+			['P'],
+		);
 		expect(sdlOf(schema)).toContain('directive @key');
 	});
 });
 
 describe('names: imports, renames and prefixes', () => {
 	test('what is not imported carries the federation__ prefix', () => {
-		const schema = build(`
+		const schema = build(
+			`
 			${link('v2.5', '"@key"')}
 			type Query { ok: Boolean @federation__shareable }
 			type P @key(fields: "id") @federation__requiresScopes(scopes: [["a"]]) { id: ID! }
-		`);
+		`,
+			['P'],
+		);
 		expect(schema.getDirective('shareable')).toBeUndefined();
 		expect(schema.getDirective('federation__shareable')).toBeDefined();
 		expect(schema.getType('federation__Scope')).toBeDefined();
@@ -166,14 +193,17 @@ describe('names: imports, renames and prefixes', () => {
 	});
 
 	test('an import renamed with as:', () => {
-		const schema = build(`
+		const schema = build(
+			`
 			extend schema @link(
 				url: "https://specs.apollo.dev/federation/v2.3"
 				import: [{ name: "@key", as: "@primaryKey" }, { name: "FieldSet", as: "Fields" }, "@shareable"]
 			)
 			type Query { ok: Boolean @shareable }
 			type P @primaryKey(fields: "id") { id: ID! }
-		`);
+		`,
+			['P'],
+		);
 		expect(schema.getDirective('primaryKey')?.args[0]?.type.toString()).toBe(
 			'Fields!',
 		);
@@ -182,11 +212,14 @@ describe('names: imports, renames and prefixes', () => {
 	});
 
 	test('a link renamed with as: prefixes with that name', () => {
-		const schema = build(`
+		const schema = build(
+			`
 			extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", as: "fed", import: ["@key"])
 			type Query { ok: Boolean @fed__shareable }
 			type P @key(fields: "id") { id: ID! }
-		`);
+		`,
+			['P'],
+		);
 		expect(schema.getDirective('fed__shareable')).toBeDefined();
 		expect(schema.getType('fed__FieldSet')).toBeDefined();
 		expect(schema.getDirective('federation__shareable')).toBeUndefined();
@@ -211,7 +244,7 @@ describe('names: imports, renames and prefixes', () => {
 		const written = parse(
 			`${link('v2.3', '"@key"')} type Query { product: Product } type Product @key(fields: "id") { id: ID! }`,
 		);
-		const schema = build(written);
+		const schema = build(written, ['Product']);
 		expect(sdlOf(schema)).toBe(print(written));
 		expect(schema.getDirective('key')).toBeDefined();
 	});

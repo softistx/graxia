@@ -6,6 +6,7 @@
 ## Guides
 
 - [Subgraph schema](./guide/subgraph.md): the federation `@link`, versions, imports and renames, `_service { sdl }`, `@composeDirective`.
+- [Entities](./guide/entities.md): `__resolveReference`, the batched `__resolveReferences`, `_entities`, null and errors per item.
 
 ## Help
 

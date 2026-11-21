@@ -1,13 +1,12 @@
 # Subgraph schema
 
 `createSubgraphSchema` builds the `GraphQLSchema` of an Apollo Federation v2 subgraph. It is graxia's
-`createSchema` plus three things:
+`createSchema` plus four things:
 
 1. it reads the federation `@link` of your SDL;
 2. it adds the directive and type definitions of that version, under the names your link gives them;
-3. it serves `_service { sdl }`.
-
-Entities (`_entities`, `__resolveReference`) are not in this package yet; see the [roadmap](../roadmap.md).
+3. it serves `_service { sdl }`;
+4. it serves `_entities` from the reference resolvers of your entities; see [Entities](./entities.md).
 
 ## Build one
 
@@ -22,6 +21,10 @@ const schema = createSubgraphSchema<AppContext>()({
 	),
 	resolvers: {
 		Query: { product: (_parent, { id }, ctx) => ctx.products.byId(id) },
+		// Product has a @key, so it needs a reference resolver: see the entities guide
+		Product: {
+			__resolveReference: ({ id }, ctx) => ctx.products.byId(id),
+		},
 	},
 });
 ```
@@ -52,7 +55,7 @@ the resolvers as graphql-codegen's `Resolvers`. The result is a plain `GraphQLSc
 | option        | type                                                            | what it does                                                                              |
 | ------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `typeDefs`    | `string`, graphql `Source`, `DocumentNode`, or an array of them | The SDL. A `Source` names its file for error messages; a bare string is named `typeDefs`. |
-| `resolvers`   | one map or an array of maps                                     | As in `createSchema`: merged per type and field, checked against the context.             |
+| `resolvers`   | one map or an array of maps                                     | As in `createSchema`, plus `__resolveReference` or `__resolveReferences` on each entity.  |
 | `incremental` | `false`                                                         | Leaves `@defer` and `@stream` out, so graphql's plain `execute` runs the schema.          |
 
 Several entries are concatenated into one document, so `extend type` across files works:
@@ -165,7 +168,8 @@ root (`Query`, or the one your `schema { query: ... }` names). A document with n
 so a subgraph of mutations only still builds.
 
 `sdl` is the print of your document as written: the `@link`, your types and every directive application.
-It leaves out what was added (the federation definitions, `_service`), which a composer adds itself.
+It leaves out what was added (the federation definitions, `_service`, `_Entity`, `_entities`), which a
+composer adds itself.
 
 ```ts
 import { createTestClient } from '@softistx/graxia/testing';
@@ -239,8 +243,9 @@ a position. [Troubleshooting](../troubleshooting.md) lists each message.
 ## Traps
 
 - **No `@link`, no subgraph.** Federation v1 schemas (directives without a `@link`) are refused.
-- **`extend type` needs its type**, except for the query root: `extend type Query { ... }` alone works,
-  `extend type Product @key(...)` without a `type Product` in the document does not. Write `type Product @key(...) @extends`
-  or declare the type.
+- **A type with a resolvable `@key` needs a reference resolver.** A subgraph that only points at the
+  type writes `@key(fields: "id", resolvable: false)`. See [Entities](./entities.md).
+- **`extend scalar` needs its `scalar`.** An extension of any other kind may stand alone
+  (`extend type Product @key(...) { ... }`): its empty type is added to the built schema.
 - **Only the default name of `@link`** is supported: linking the link specification itself under another name is not.
 - **An explicit `schema { mutation: Mutation }` with no `query`** is refused by graphql; drop the `schema` block or name a query type.

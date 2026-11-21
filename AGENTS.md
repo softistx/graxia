@@ -12,17 +12,17 @@ graxia is a Bun-only GraphQL server engine on graphql 17: typed plugins,
 GraphQL over HTTP, SSE, graphql-transport-ws on Bun's WebSocket, `@defer`/`@stream`,
 trusted documents, telemetry on `@softistx/telemetry`, an MCP server. It is open source (MIT) and
 published to npm under `@softistx/graxia*`. The plan is `docs/plan.md`, the consumer
-roadmap `docs/roadmap.md`, the slices are the GitHub issues `S0`..`S29`
+roadmap `docs/roadmap.md`, the slices are the GitHub issues `S0`..`S51` (M7 is `S30`..`S51`)
 (tracking issue "graxia v0 roadmap").
 
-| package                       | what it is                                                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `@softistx/graxia`            | the engine (`createGraxia`, plugins, transports, limits, trusted documents, telemetry). Peer `graphql ^17`                  |
-| `@softistx/graxia-redis`      | `redisPubSub()`, `redisCache()`, `redisFieldLimit()` on `@softistx/redis`                                                   |
-| `@softistx/graxia-graphiql`   | GraphiQL 4 bundled, Apollo Sandbox option                                                                                   |
-| `@softistx/graxia-mcp`        | MCP over Streamable HTTP, OAuth resource server                                                                             |
-| `@softistx/graxia-envelop`    | `fromEnvelop(plugins)` adapter                                                                                              |
-| `@softistx/graxia-federation` | Federation v2 subgraph side: `createSubgraphSchema`, the directives per `@link` version, `_service` (M7, private until S51) |
+| package                       | what it is                                                                                                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@softistx/graxia`            | the engine (`createGraxia`, plugins, transports, limits, trusted documents, telemetry). Peer `graphql ^17`                                                            |
+| `@softistx/graxia-redis`      | `redisPubSub()`, `redisCache()`, `redisFieldLimit()` on `@softistx/redis`                                                                                             |
+| `@softistx/graxia-graphiql`   | GraphiQL 4 bundled, Apollo Sandbox option                                                                                                                             |
+| `@softistx/graxia-mcp`        | MCP over Streamable HTTP, OAuth resource server                                                                                                                       |
+| `@softistx/graxia-envelop`    | `fromEnvelop(plugins)` adapter                                                                                                                                        |
+| `@softistx/graxia-federation` | Federation v2 subgraph side: `createSubgraphSchema`, the directives per `@link` version, `_service`, `_entities` with `__resolveReference(s)` (M7, private until S51) |
 
 `@graxia/core` is public since S8 (first publish 0.1.0) and `@graxia/redis` since S13 (first
 publish 0.1.0, released with core 0.2.0), `@graxia/graphiql` is public from 0.4 (M4, first publish 0.1.0), `@graxia/mcp` is public since S23 (first publish 0.1.0, in 0.5), and `@graxia/envelop` is public since S27 (first publish 0.1.0, in 0.6); the other packages stay `"private": true` until their own slice, and removing it is

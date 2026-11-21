@@ -4,6 +4,9 @@ import {
 	createSubgraphSchema,
 	type FederationVersion,
 	federationDirectives,
+	type ReferenceResolver,
+	type ReferencesResolver,
+	type SubgraphResolvers,
 	type SubgraphSchemaOptions,
 } from './index';
 
@@ -36,6 +39,48 @@ createSubgraphSchema<Ctx>()({
 	typeDefs: [typeDefs, new Source('type A { id: ID }', 'a.graphql')],
 	resolvers: [{ Query: { me: () => 'x' } }, {}],
 	incremental: false,
+});
+
+// the reference resolvers of an entity get the context; a field resolver beside them is still typed
+const entityDefs = `${typeDefs} type Product @key(fields: "id") { id: ID! name: String }`;
+createSubgraphSchema<Ctx>()({
+	typeDefs: entityDefs,
+	resolvers: {
+		Product: {
+			__resolveReference: (reference, ctx) => {
+				assertType<Equal<typeof ctx, Ctx>>();
+				return { id: reference.id, owner: ctx.user.id };
+			},
+			name: (_parent, _args, ctx) => ctx.user.id,
+		},
+	},
+});
+createSubgraphSchema<Ctx>()({
+	typeDefs: entityDefs,
+	resolvers: {
+		Product: {
+			__resolveReferences: async (references, ctx) => {
+				assertType<Equal<typeof ctx, Ctx>>();
+				return references.map((reference) => ({ id: reference.id }));
+			},
+		},
+	},
+});
+const one: ReferenceResolver<Ctx> = (_reference, ctx) => ctx.user;
+const many: ReferencesResolver<Ctx> = (references) => references;
+const map: SubgraphResolvers<Ctx> = {
+	Product: { __resolveReference: one },
+	Review: { __resolveReferences: many },
+};
+void map;
+createSubgraphSchema<Ctx>()({
+	typeDefs: entityDefs,
+	// @ts-expect-error the batched resolver returns an array, one result per reference
+	resolvers: {
+		Product: {
+			__resolveReferences: () => 'none',
+		},
+	},
 });
 
 // a typed map built for another context is refused, as with createSchema
