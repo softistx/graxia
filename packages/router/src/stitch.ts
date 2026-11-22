@@ -139,7 +139,11 @@ export function stitchSupergraph(
 			};
 			executor = subgraph.app
 				? createInProcessExecutor({ ...shared, app: subgraph.app })
-				: createHttpExecutor({ ...shared, url: subgraph.url });
+				: createHttpExecutor({
+						...shared,
+						url: subgraph.url,
+						subscriptions: subgraph.subscriptions,
+					});
 			executors.set(subgraph.name, executor);
 		}
 		return executor;

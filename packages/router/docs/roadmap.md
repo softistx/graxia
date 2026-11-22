@@ -52,17 +52,23 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   and a client that leaves cancels the pending subgraph fetch. See
   [`@defer` and `@stream`](./guide/router.md#defer-and-stream).
 
+- **Federated subscriptions** — a subscription reaches the subgraph that owns it over server-sent events
+  (the default) or `graphql-transport-ws` (`subgraphs: { <name>: { subscriptions } }`), the fields of
+  other subgraphs are resolved for each event, and a client that leaves, or `dispose`, closes the
+  upstream. See [federated subscriptions](./guide/federated-subscriptions.md).
+
 Not published yet.
 
 ## Next
 
-- Subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.
 
 ## Later
 
 - `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
 - A query-plan view in GraphiQL.
+- Reconnecting a subscription when its upstream drops, with the events replayed from the last one seen: today the stream ends with `SUBGRAPH_UNAVAILABLE` and the client resubscribes.
+- One upstream socket shared by several subscriptions to the same subgraph.
 
 ## Not planned
 

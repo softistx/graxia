@@ -1,5 +1,4 @@
 import type { FederationSubschemaConfig } from '@graphql-tools/federation';
-import { exposedError } from '@softistx/graxia';
 import {
 	type FieldNode,
 	getOperationAST,
@@ -15,6 +14,7 @@ import { runCall } from '../plugins/run';
 import { requireState, stateOf } from '../plugins/state';
 import { callSubgraph, type SubgraphTarget } from './call';
 import type { SubgraphResult } from './response';
+import { type SubscribeVia, subscribeSubgraph } from './subscribe';
 
 /** What the stitched schema calls to reach one subgraph. */
 export type SubgraphExecutor = FederationSubschemaConfig['executor'];
@@ -27,6 +27,8 @@ export type ExecutorOptions = SubgraphTarget &
 	ForwardOptions & {
 		/** The router phases of the host's plugins; none by default. */
 		readonly phases?: RouterPluginEngine | undefined;
+		/** How a subscription reaches the subgraph; server-sent events over `transport` by default. */
+		readonly via?: SubscribeVia | undefined;
 	};
 
 const ROOT_TYPES = {
@@ -98,13 +100,9 @@ function clientSignal(request: SubgraphRequest): AbortSignal | undefined {
  */
 export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 	const phases = options.phases ?? NO_PHASES;
-	const call = async (request: SubgraphRequest): Promise<SubgraphResult> => {
-		if (request.operationType === 'subscription')
-			throw exposedError(
-				'SUBSCRIPTION_NOT_SUPPORTED',
-				'The router does not serve subscriptions yet.',
-				{ fix: 'Send the subscription to the subgraph that owns it.' },
-			);
+	const call = async (
+		request: SubgraphRequest,
+	): Promise<SubgraphResult | AsyncIterableIterator<SubgraphResult>> => {
 		const body = JSON.stringify({
 			query: print(request.document),
 			variables: request.variables,
@@ -117,6 +115,22 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 		if (phases.hooks.onPlan.length > 0)
 			reportRootStep(phases, request, operationType, options.subgraph);
 		const client = clientSignal(request);
+		if (operationType === 'subscription')
+			return subscribeSubgraph(
+				{
+					...options,
+					via: options.via ?? { kind: 'sse', transport: options.transport },
+					phases,
+				},
+				{
+					document: request.document,
+					variables: request.variables ?? {},
+					operationType,
+					body,
+					state: () => requireState(request.context),
+					client,
+				},
+			);
 		const pending = phases.perCall
 			? runCall(phases.hooks, {
 					target: options,

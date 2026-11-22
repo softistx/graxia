@@ -39,26 +39,42 @@ describe('the subgraphs of a supergraph', () => {
 				name,
 				url: fx.urls[name],
 				timeoutMs: DEFAULT_SUBGRAPH_TIMEOUT_MS,
+				subscriptions: 'sse',
 			})),
 		);
 	});
 
-	test('take the url and the timeout of the subgraphs option', () => {
+	test('take the url, the timeout and the subscription transport of the subgraphs option', () => {
 		const { subgraphs } = stitchSupergraph(
 			{
 				supergraph: fx.supergraphSdl,
 				subgraphTimeoutMs: 5_000,
 				subgraphs: {
 					users: { url: 'http://users.internal/graphql' },
-					reviews: { timeoutMs: 200 },
+					reviews: { timeoutMs: 200, subscriptions: 'ws' },
 				},
 			},
 			true,
 		);
 		expect(subgraphs).toEqual([
-			{ name: 'products', url: fx.urls.products, timeoutMs: 5_000 },
-			{ name: 'reviews', url: fx.urls.reviews, timeoutMs: 200 },
-			{ name: 'users', url: 'http://users.internal/graphql', timeoutMs: 5_000 },
+			{
+				name: 'products',
+				url: fx.urls.products,
+				timeoutMs: 5_000,
+				subscriptions: 'sse',
+			},
+			{
+				name: 'reviews',
+				url: fx.urls.reviews,
+				timeoutMs: 200,
+				subscriptions: 'ws',
+			},
+			{
+				name: 'users',
+				url: 'http://users.internal/graphql',
+				timeoutMs: 5_000,
+				subscriptions: 'sse',
+			},
 		]);
 	});
 });
@@ -197,27 +213,6 @@ describe('createRouter refuses what it cannot serve, with a GraxiaConfigError', 
 });
 
 describe('the HTTP executor', () => {
-	test('refuses a subscription for now, without calling the subgraph', async () => {
-		const executor = createHttpExecutor({
-			subgraph: 'users',
-			url: fx.urls.users,
-			timeoutMs: 1_000,
-			forward: 'verbatim',
-			exposeErrors: true,
-		});
-		const before = fx.calls.length;
-		const call = Promise.resolve().then(() =>
-			executor({
-				document: parse('subscription { tick }'),
-				operationType: 'subscription' as never,
-			}),
-		);
-		await expect(call).rejects.toMatchObject({
-			extensions: { code: 'SUBSCRIPTION_NOT_SUPPORTED' },
-		});
-		expect(fx.calls.length).toBe(before);
-	});
-
 	test('runs without an abort signal when stitching gives no info', async () => {
 		const executor = createHttpExecutor({
 			subgraph: 'users',

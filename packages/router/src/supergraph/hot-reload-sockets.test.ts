@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createRouter } from '../create-router';
+import { startStack } from '../subscriptions.test-util';
+import { subscribeWs } from '../subscriptions-client.test-util';
 import {
 	ME,
 	startVersion,
@@ -142,5 +144,32 @@ describe('sockets across a swap', () => {
 		await router.dispose();
 		expect(performance.now() - started).toBeLessThan(2_000);
 		await dir.remove();
+	});
+});
+
+describe('subscriptions across a swap', () => {
+	test('an open federated subscription on the old generation is closed at drainMs, upstream too', async () => {
+		const stack = await startStack();
+		const dir = await supergraphFile(stack.sdl);
+		await using router = createRouter({
+			supergraph: { file: dir.file, watch: false },
+			reload: { drainMs: 300 },
+			onUnexpected: false,
+		});
+		await router.ready;
+		const server = router.serve({ hostname: '127.0.0.1', port: 0 });
+		const seen = await subscribeWs(
+			`ws://127.0.0.1:${server.port}/graphql`,
+			'subscription { userJoined { id name } }',
+		);
+		await until(() => stack.feed.open() === 1);
+		await dir.replace(`${stack.sdl}\n# reloaded\n`);
+		await router.reload();
+		stack.feed.push('u1');
+		await seen.events(1);
+		await until(() => stack.feed.open() === 0, 3_000);
+		expect(stack.feed.log).toContain('closed');
+		await dir.remove();
+		await stack.stop();
 	});
 });

@@ -4,6 +4,7 @@ import type {
 	SubgraphKeySet,
 } from '@softistx/graxia-federation/token';
 import type { GraphQLSchema } from 'graphql';
+import type { SubscriptionTransport } from './executor/upstream';
 import type { PropagateOptions } from './security/propagate';
 import type { SigningOptions } from './security/sign';
 import type { SubgraphEntry } from './subgraphs';
@@ -36,6 +37,12 @@ export interface SubgraphOverride {
 	url?: string;
 	/** The timeout of one call to this subgraph, in milliseconds; `subgraphTimeoutMs` by default. */
 	timeoutMs?: number;
+	/**
+	 * How a subscription reaches this subgraph: `sse` (server-sent events, the
+	 * default) or `ws` (graphql-transport-ws, one socket per subscription).
+	 * `timeoutMs` covers opening it, not its life.
+	 */
+	subscriptions?: SubscriptionTransport;
 }
 
 /** Where the router's supergraph comes from: its SDL, or the subgraphs it composes at start. */

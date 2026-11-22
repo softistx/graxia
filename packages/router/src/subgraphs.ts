@@ -35,6 +35,8 @@ export type InProcessSubgraph<HostCtx extends object = Record<never, never>> = {
 	path?: string;
 	/** The timeout of one call to this subgraph, in milliseconds; `subgraphTimeoutMs` by default. */
 	timeoutMs?: number;
+	/** Its subscriptions go over server-sent events, through the app's `fetch`; a socket needs a url. */
+	subscriptions?: 'sse';
 } & WithServerContext<HostCtx>;
 
 /** A subgraph the router calls over HTTP. */
@@ -61,6 +63,7 @@ export type SubgraphEntry =
 			app: AnyApp;
 			path?: string;
 			timeoutMs?: number;
+			subscriptions?: 'sse';
 			serverContext?: object;
 	  }
 	| UrlSubgraph;
@@ -100,12 +103,14 @@ export type SubgraphSource =
 			readonly url?: undefined;
 			readonly sdl?: undefined;
 			readonly timeoutMs: number | undefined;
+			readonly subscriptions: unknown;
 	  }
 	| {
 			readonly app?: undefined;
 			readonly url: string | undefined;
 			readonly sdl: string | undefined;
 			readonly timeoutMs: number | undefined;
+			readonly subscriptions: unknown;
 	  };
 
 const hasFetch = (value: object): value is { fetch: AppFetch } =>
@@ -127,16 +132,19 @@ function targetOf(
 function readEntry(name: string, entry: unknown): SubgraphSource {
 	if (typeof entry === 'object' && entry !== null) {
 		if (hasFetch(entry))
-			return { app: targetOf(name, entry), timeoutMs: undefined };
-		const { app, path, serverContext, url, sdl, timeoutMs } = entry as Record<
-			string,
-			unknown
-		>;
+			return {
+				app: targetOf(name, entry),
+				timeoutMs: undefined,
+				subscriptions: undefined,
+			};
+		const { app, path, serverContext, url, sdl, timeoutMs, subscriptions } =
+			entry as Record<string, unknown>;
 		if (app === undefined)
 			return {
 				url: url as string | undefined,
 				sdl: sdl as string | undefined,
 				timeoutMs: timeoutMs as number | undefined,
+				subscriptions,
 			};
 		if (typeof app === 'object' && app !== null && hasFetch(app)) {
 			// An app is called in process: a url or an sdl beside it would be silently ignored.
@@ -148,6 +156,7 @@ function readEntry(name: string, entry: unknown): SubgraphSource {
 			return {
 				app: targetOf(name, app, path, serverContext as object | undefined),
 				timeoutMs: timeoutMs as number | undefined,
+				subscriptions,
 			};
 		}
 	}

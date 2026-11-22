@@ -26,7 +26,7 @@ function isErrorList(value: unknown): value is GraphQLFormattedError[] {
  * `data` is an object or `null`, `errors` a list of objects with a `message`,
  * and without `data` there is at least one error.
  */
-function asResult(body: unknown): SubgraphResult | undefined {
+export function asResult(body: unknown): SubgraphResult | undefined {
 	if (!isRecord(body)) return undefined;
 	const { data, errors } = body;
 	if (errors !== undefined && !isErrorList(errors)) return undefined;

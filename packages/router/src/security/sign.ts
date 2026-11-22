@@ -19,9 +19,15 @@ export interface SigningOptions {
 
 /**
  * Signs the body of a call to the named subgraph: the token of
- * `x-graxia-subgraph-token`. Each token has its own nonce.
+ * `x-graxia-subgraph-token`. Each token has its own nonce. For a socket
+ * (`ws`) the token covers the connection, not a body: it goes in the
+ * `connection_init` payload.
  */
-export type Signer = (subgraph: string, body: string) => Promise<string>;
+export type Signer = (
+	subgraph: string,
+	body: string,
+	ws?: boolean,
+) => Promise<string>;
 
 /**
  * The signer of the `keys` and `signing` options: a token signed with the
@@ -56,8 +62,14 @@ export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
 		);
 	const key = keys as SubgraphKey | SubgraphKeySet;
 	assertSigningKey(key);
-	return (name, body) =>
-		signSubgraphToken({ name, key, body, ttlSeconds, nonce: true });
+	return (name, body, ws) =>
+		signSubgraphToken({
+			name,
+			key,
+			...(ws ? { ws: true as const } : { body }),
+			ttlSeconds,
+			nonce: true,
+		});
 }
 
 /**
@@ -69,8 +81,11 @@ export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
 export function signing(sign: Signer): RouterPlugin {
 	return {
 		name: 'router:sign',
-		async onSubgraphRequest({ subgraph, body, headers }) {
-			headers.set(SUBGRAPH_TOKEN_HEADER, await sign(subgraph, body));
+		async onSubgraphRequest({ subgraph, body, headers, transport }) {
+			headers.set(
+				SUBGRAPH_TOKEN_HEADER,
+				await sign(subgraph, body, transport === 'ws'),
+			);
 		},
 	};
 }

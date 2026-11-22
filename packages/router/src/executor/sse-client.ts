@@ -1,0 +1,176 @@
+import { SubgraphError } from '../errors';
+import type { SubgraphTarget, Transport } from './call';
+import { asResult, readResult, type SubgraphResult } from './response';
+import { DONE, link, type Upstream } from './upstream';
+
+/** One server-sent event: its `event` name and its `data` lines joined. */
+interface SseEvent {
+	readonly event: string;
+	readonly data: string;
+}
+
+/**
+ * The events of a `text/event-stream` body, as the graphql-sse "distinct
+ * connections" mode frames them: `event: next` with a JSON `data` line,
+ * `event: complete` to end. Comments (keep-alives) are dropped. An event is
+ * ended by a blank line, with `\n`, `\r\n` or `\r` line ends.
+ */
+export async function* readEvents(
+	body: ReadableStream<Uint8Array>,
+	stopped: Promise<never>,
+): AsyncGenerator<SseEvent, void> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	let event = '';
+	let data: string[] = [];
+	try {
+		for (;;) {
+			const chunk = await Promise.race([reader.read(), stopped]);
+			// At the end of the stream a held `\r` is a line end.
+			if (chunk.done) {
+				if (!buffer.endsWith('\r')) return;
+				buffer += '\n';
+			} else buffer += decoder.decode(chunk.value, { stream: true });
+			// A trailing `\r` may be half a CRLF: it waits for the next chunk.
+			const lone = !chunk.done && buffer.endsWith('\r');
+			const lines = (lone ? buffer.slice(0, -1) : buffer).split(/\r\n|\n|\r/);
+			// The last piece may be half a line.
+			buffer = (lines.pop() ?? '') + (lone ? '\r' : '');
+			for (const line of lines) {
+				if (line === '') {
+					if (event !== '' || data.length > 0)
+						yield { event: event || 'message', data: data.join('\n') };
+					event = '';
+					data = [];
+				} else if (line.startsWith('event:')) event = line.slice(6).trim();
+				else if (line.startsWith('data:'))
+					data.push(line.slice(5).replace(/^ /, ''));
+			}
+			if (chunk.done) return;
+		}
+	} finally {
+		await reader.cancel().catch(() => {});
+	}
+}
+
+/** The result a `next` event carries, or the {@link SubgraphError} that says it is not one. */
+function resultOf(text: string, subgraph: string): SubgraphResult {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		parsed = undefined;
+	}
+	const result = asResult(parsed);
+	if (result) return result;
+	throw new SubgraphError(
+		'SUBGRAPH_BAD_RESPONSE',
+		subgraph,
+		`The ${subgraph} subgraph sent an event that is not a GraphQL response.`,
+	);
+}
+
+/** What {@link openSse} sends. */
+export interface SseRequest {
+	readonly body: string;
+	readonly headers: Headers;
+	/** What sends it: the target's transport, or the one a hook set. */
+	readonly transport: Transport;
+	/** Aborted when the client leaves. */
+	readonly client: AbortSignal | undefined;
+}
+
+/**
+ * Opens a subscription over server-sent events: one `POST` whose answer stays
+ * open. An answer that is not an event stream is the subgraph refusing the
+ * subscription (a GraphQL error body): it comes as the only result. The
+ * target's `timeoutMs` covers the answer's headers.
+ */
+export async function openSse(
+	target: SubgraphTarget,
+	{ body, headers, transport, client }: SseRequest,
+): Promise<Upstream> {
+	const { subgraph } = target;
+	const open = link(target, client);
+	const aborted = new Promise<never>((_, reject) =>
+		open.signal.addEventListener('abort', () => reject(open.signal.reason), {
+			once: true,
+		}),
+	);
+	aborted.catch(() => {});
+	let response: Response;
+	try {
+		response = await transport(target.url, {
+			method: 'POST',
+			headers: Object.fromEntries(headers),
+			body,
+			signal: open.signal,
+		});
+	} catch (error) {
+		open.abort();
+		throw open.explain(
+			error,
+			() =>
+				new SubgraphError(
+					'SUBGRAPH_UNAVAILABLE',
+					subgraph,
+					`The ${subgraph} subgraph could not be reached ${target.where}.`,
+					{ cause: error },
+				),
+		);
+	}
+	open.established();
+	const { status } = response;
+	const type = response.headers.get('content-type') ?? '';
+	if (!type.toLowerCase().startsWith('text/event-stream') || !response.body) {
+		// A refusal before the first event: a GraphQL body (or a failure to name).
+		try {
+			const refused = await readResult(response, subgraph);
+			const once = [refused][Symbol.iterator]();
+			return {
+				status,
+				headers: response.headers,
+				next: async () => once.next() as IteratorResult<SubgraphResult, void>,
+				close: async () => open.abort(),
+			};
+		} finally {
+			open.abort();
+		}
+	}
+	const events = readEvents(response.body, aborted);
+	let closed = false;
+	return {
+		status,
+		headers: response.headers,
+		async next() {
+			if (closed) return DONE;
+			try {
+				for (;;) {
+					const step = await events.next();
+					if (step.done) throw closedEarly(subgraph);
+					if (step.value.event === 'complete') return DONE;
+					if (step.value.event === 'next')
+						return { done: false, value: resultOf(step.value.data, subgraph) };
+				}
+			} catch (error) {
+				if (closed) return DONE;
+				throw open.explain(error, () => closedEarly(subgraph, error));
+			}
+		},
+		async close() {
+			closed = true;
+			open.abort();
+			await events.return().catch(() => {});
+		},
+	};
+}
+
+function closedEarly(subgraph: string, cause?: unknown): SubgraphError {
+	return new SubgraphError(
+		'SUBGRAPH_UNAVAILABLE',
+		subgraph,
+		`The ${subgraph} subgraph closed the subscription before completing it.`,
+		{ cause },
+	);
+}
