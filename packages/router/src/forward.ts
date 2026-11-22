@@ -17,7 +17,7 @@ export interface ForwardOptions {
 	/** The subgraph's name, as composed. */
 	readonly subgraph: string;
 	readonly forward: ForwardSubgraphErrors;
-	/** Whether `extensions.subgraph` is added to what is forwarded as is (off in production). */
+	/** Whether `extensions.subgraph` is added to what is forwarded as is (only on an unmasked router). */
 	readonly exposeErrors: boolean;
 }
 

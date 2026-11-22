@@ -15,6 +15,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The users subgraph answered 200 with a body that is not a GraphQL response](#the-users-subgraph-answered-200-with-a-body-that-is-not-a-graphql-response-subgraph_bad_response)
 - [The users subgraph answered 307, a redirect, which the router does not follow](#the-users-subgraph-answered-307-a-redirect-which-the-router-does-not-follow-subgraph_bad_response)
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
+- [A subgraph error is masked in development, or `queryPlan` is missing after an upgrade](#a-subgraph-error-is-masked-in-development-or-queryplan-is-missing-after-an-upgrade)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The \<name> subgraph could not be reached \<where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)](#the-name-subgraph-could-not-be-reached-where-subgraph_unavailable-on-a-subscription)
@@ -120,7 +121,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [router config: dev.events is \<path>, which is the router endpoint (path)](#router-config-devevents-is-path-which-is-the-router-endpoint-path)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
-With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
+By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
 `correlationId`) and the original reaches `onUnexpected` as a `SubgraphError` with `code`, `subgraph`,
 `status` and `cause`. Log it there:
@@ -167,7 +168,7 @@ const router = createRouter({
 The `fetch` of an [in-process subgraph](./guide/in-process-subgraphs.md) threw, or its promise rejected,
 instead of answering a `Response`. A graxia instance never does: the app is a handler of your own, or it
 was wrapped by one. The thrown value is the `cause` of the `SubgraphError` that `onUnexpected` receives
-in production; outside production, catch it in the handler to see it. A handler that fails should answer
+on a masked router; on an unmasked one (`maskErrors: false`), catch it in the handler to see it. A handler that fails should answer
 a `Response` with a GraphQL `errors` body.
 
 ### The users subgraph is unavailable: its endpoint answered 503 (`SUBGRAPH_UNAVAILABLE`)
@@ -217,7 +218,7 @@ with a trailing slash) at composition or in `subgraphs: { users: { url } }`.
 
 ### Unexpected error. for an error the subgraph returned (`INTERNAL_SERVER_ERROR`)
 
-With `NODE_ENV=production` the router forwards an error a subgraph returned only when the subgraph gave
+By default the router forwards an error a subgraph returned only when the subgraph gave
 it an `extensions.code` other than `INTERNAL_SERVER_ERROR`. An error without a code is masked, and
 `onUnexpected` receives a `SubgraphError` with the code `INTERNAL_SERVER_ERROR`, the subgraph's name and
 the original error in `cause`.
@@ -238,11 +239,35 @@ export function orderNotFound(id: string) {
 - To forward everything as the subgraphs wrote it, see
   [`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk.
 
+### A subgraph error is masked in development, or `queryPlan` is missing after an upgrade
+
+`createRouter` and `graxia-router start` now mask subgraph errors by default, following core's `maskErrors`:
+the client reads `Unexpected error.` for a `SUBGRAPH_*` failure and for an error with no code of its own, and
+`extensions.queryPlan` is never added. `NODE_ENV` is no longer read for this. `graxia-router dev` is unmasked.
+
+To read the details outside `dev`, unmask the router, and `explain` works again with it (it needs
+`maskErrors: false`):
+
+```ts
+createRouter({ supergraph, maskErrors: false, explain: true });
+```
+
+To forward every subgraph error as the subgraph wrote it, say so too (see
+[`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk):
+
+```ts
+createRouter({
+	supergraph,
+	maskErrors: false,
+	forwardSubgraphErrors: 'verbatim',
+});
+```
+
 ### An error of a subgraph has lost its extensions
 
-With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `extensions.code` and
+By default a forwarded error keeps its `message`, `path`, `extensions.code` and
 `extensions.fix` only: the router cannot know what a subgraph put in the others. Put what the client
-needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
+needs in the message or the `fix`. `extensions.subgraph` is added on an unmasked router only, so that the
 names of your services stay out of public responses.
 
 ### Was not able to find any options for \<field>: This shouldn't have happened.
@@ -270,7 +295,7 @@ await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
 The message is the planner's own and names the field. It reaches the client as it is, with
-`NODE_ENV=production` too; masking it is tracked in graxia#225.
+a masked router too; masking it is tracked in graxia#225.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
@@ -824,8 +849,8 @@ const router = createRouter({
 
 ### forwardSubgraphErrors must be 'coded' or 'verbatim'; got "all"
 
-The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
-`'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
+The option takes one of the two values, or is left out (`'coded'`, or `'verbatim'` when
+`maskErrors` is `false`). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
 
 ### graxia: plugin "auth" needs context.user, which nothing provides
 
@@ -1146,7 +1171,7 @@ The message ends `which is the router endpoint (path)`, `which is the liveness p
 
 ### No `extensions.queryPlan` in the response
 
-The extension is added only when the `explain` option is on, `NODE_ENV` is not `production`, and the request sends `x-graxia-explain: 1` (the value must be exactly `1`). `graxia-router dev` sets the option for you unless the config says `explain: false`. A streamed result (`@defer`, `@stream`) and a subscription never carry it. See [explain over HTTP](./guide/plan-cache.md#explain-over-http).
+The extension is added only when the `explain` option is on, core's `maskErrors` is `false`, and the request sends `x-graxia-explain: 1` (the value must be exactly `1`). `graxia-router dev` sets the option for you unless the config says `explain: false`. A streamed result (`@defer`, `@stream`) and a subscription never carry it. See [explain over HTTP](./guide/plan-cache.md#explain-over-http).
 
 ```sh
 curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-explain: 1' -d '{"query":"{ __typename }"}'

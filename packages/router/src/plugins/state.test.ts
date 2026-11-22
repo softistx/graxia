@@ -163,6 +163,7 @@ describe('a hook that throws', () => {
 			},
 		});
 		await using router = await routerWith([broken], {
+			maskErrors: true,
 			onUnexpected: (error: unknown) => {
 				unexpected.push(error);
 			},
@@ -184,6 +185,7 @@ describe('a hook that throws', () => {
 			},
 		});
 		await using router = await routerWith([broken], {
+			maskErrors: true,
 			onUnexpected: (error: unknown) => {
 				unexpected.push(error);
 			},

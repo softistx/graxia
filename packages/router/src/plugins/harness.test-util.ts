@@ -36,6 +36,8 @@ export function phaseHarness(): PhaseHarness {
 					reviews: fx.reviews,
 				},
 				onUnexpected: false,
+				// The specs read the details of subgraph errors.
+				maskErrors: false,
 				...options,
 				plugins: plugins as never,
 			} as never) as Router;

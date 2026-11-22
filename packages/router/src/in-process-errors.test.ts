@@ -75,7 +75,7 @@ describe('when an in-process subgraph fails', () => {
 
 	test('SUBGRAPH_TIMEOUT past its timeout, without waiting for the app', async () => {
 		fx.knobs.slowMs = 300;
-		await using at = await routerWith({}, 40);
+		await using at = await routerWith({ maskErrors: false }, 40);
 		const started = performance.now();
 		const result = await at.router.execute({ document: '{ slow }' });
 		expect(performance.now() - started).toBeLessThan(250);
@@ -96,6 +96,7 @@ describe('when an in-process subgraph fails', () => {
 		};
 		await using router = createRouter({
 			subgraphs: { users },
+			maskErrors: false,
 			onUnexpected: false,
 		});
 		await router.ready;

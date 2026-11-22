@@ -123,8 +123,8 @@ describe.each(CLIENTS)('a %s upstream', (upstream) => {
 		expect(seen.results.at(-1)?.errors?.length).toBeGreaterThan(0);
 	});
 
-	test('an upstream error shows outside production, so the masking above is real', async () => {
-		await using r = await routerOver(upstream);
+	test('an upstream error shows on an unmasked router, so the masking above is real', async () => {
+		await using r = await routerOver(upstream, { maskErrors: false });
 		const seen = await r.sse(JOINED);
 		await until(() => stack.feed.open() === 1);
 		stack.feed.fail('the feed database is down at db-7');

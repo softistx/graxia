@@ -78,8 +78,11 @@ describe('NODE_ENV=production', () => {
 		expect(prod.unexpected).toHaveLength(1);
 	});
 
-	test('the same failure outside production names the subgraph', async () => {
-		await using dev = await serveAs('development', await usersDown());
+	test('the same failure on an unmasked router (maskErrors: false) names the subgraph', async () => {
+		await using dev = await serveAs('development', {
+			...(await usersDown()),
+			maskErrors: false,
+		});
 		const body = (await (await dev.post('{ me { name } }')).json()) as {
 			errors: { extensions: Record<string, unknown> }[];
 		};
@@ -101,8 +104,8 @@ describe('NODE_ENV=production', () => {
 		expect(JSON.stringify(body)).not.toContain('queryPlan');
 	});
 
-	test('explain answers outside production, so the check above is not vacuous', async () => {
-		await using dev = await serveAs('development');
+	test('explain answers on an unmasked router, so the check above is not vacuous', async () => {
+		await using dev = await serveAs('development', { maskErrors: false });
 		const response = await dev.post('{ me { name } }', {
 			'x-graxia-explain': '1',
 		});

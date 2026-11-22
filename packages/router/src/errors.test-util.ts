@@ -13,6 +13,8 @@ export function errorHarness(fixture: () => Fixture) {
 		const router = createRouter({
 			supergraph: fixture().supergraphSdl,
 			onUnexpected: (error) => unexpected.push(error),
+			// The specs read the details of subgraph errors; masking is asked for.
+			maskErrors: false,
 			...options,
 		});
 		return {
@@ -27,7 +29,7 @@ export function errorHarness(fixture: () => Fixture) {
 		const before = process.env['NODE_ENV'];
 		process.env['NODE_ENV'] = 'production';
 		try {
-			return routerWith({ introspection: true, ...options });
+			return routerWith({ introspection: true, maskErrors: true, ...options });
 		} finally {
 			if (before === undefined) delete process.env['NODE_ENV'];
 			else process.env['NODE_ENV'] = before;

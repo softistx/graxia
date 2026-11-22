@@ -325,3 +325,44 @@ describe('start', () => {
 		expect(await child.exited).toBe(0);
 	});
 });
+
+describe('dev subgraph errors', () => {
+	/** The first error a failed call to the unreachable `users` subgraph answers under `dev`. */
+	async function failure(name: string, more: object) {
+		await dir.write(
+			name,
+			`export default ${JSON.stringify({
+				subgraphs: { users: { url: 'http://127.0.0.1:1/graphql' } },
+				server: { port: 0, hostname: '127.0.0.1' },
+				dev: { sdl: { users: join(dir.path, 'users.graphql') } },
+				...more,
+			})};\n`,
+		);
+		const { child, url } = await startDev(name);
+		try {
+			const response = await fetch(`${url}graphql`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ query: '{ me { name } }' }),
+			});
+			const body = (await response.json()) as {
+				errors: { message: string; extensions: Record<string, unknown> }[];
+			};
+			return body.errors[0];
+		} finally {
+			child.kill('SIGTERM');
+			await child.exited;
+		}
+	}
+
+	test('are unmasked by default', async () => {
+		const error = await failure('dev-down.mjs', {});
+		expect(error?.extensions['code']).toBe('SUBGRAPH_UNAVAILABLE');
+	}, 60_000);
+
+	test('are masked when the config says maskErrors: true', async () => {
+		const error = await failure('dev-down-masked.mjs', { maskErrors: true });
+		expect(error?.message).toBe('Unexpected error.');
+		expect(error?.extensions['subgraph']).toBeUndefined();
+	}, 60_000);
+});

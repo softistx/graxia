@@ -138,9 +138,9 @@ The field it owns is `null` with one error, and the rest of the response is stil
 | `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                      |
 | `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, or a redirect       |
 
-Outside production the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
+With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 
-With `NODE_ENV=production` the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the three codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the three codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';
@@ -158,7 +158,7 @@ const router = createRouter({
 });
 ```
 
-`forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, in production too; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
+`forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, whatever `maskErrors` says; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
 
 ## Headers and signed calls
 
@@ -214,7 +214,7 @@ The [guide](./docs/guide/router-plugins.md) has each phase, the order of the hoo
 
 ## Plan record, plan cache and spans
 
-`router.explain(text)` (or `router.explain({ document, variables?, operationName? })`) returns the plan of a query without calling a subgraph, a plugin reads the plan and the calls of a request with `planRecordOf(state)`, and `planCache` keeps plans per supergraph: in memory by default, or in any `KeyValueCache` such as `redisCache` from `@softistx/graxia-redis`; it feeds the record and `explain` and does not speed up execution. After a start and after a hot reload the router re-plans its hottest documents within a bound, and a swap changes the cache key, so a stale plan is never served. With `explain: true` (on under `graxia-router dev`) a request that sends `x-graxia-explain: 1` also gets `extensions.queryPlan` (the subgraph per field, the fetch order, the durations), never in production. With `@softistx/telemetry` installed it emits `graphql.router.plan` and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph.
+`router.explain(text)` (or `router.explain({ document, variables?, operationName? })`) returns the plan of a query without calling a subgraph, a plugin reads the plan and the calls of a request with `planRecordOf(state)`, and `planCache` keeps plans per supergraph: in memory by default, or in any `KeyValueCache` such as `redisCache` from `@softistx/graxia-redis`; it feeds the record and `explain` and does not speed up execution. After a start and after a hot reload the router re-plans its hottest documents within a bound, and a swap changes the cache key, so a stale plan is never served. With `explain: true` (on under `graxia-router dev`) a request that sends `x-graxia-explain: 1` also gets `extensions.queryPlan` (the subgraph per field, the fetch order, the durations), only with `maskErrors: false`. With `@softistx/telemetry` installed it emits `graphql.router.plan` and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph.
 
 ```ts
 const router = createRouter({ supergraph, planCache: { max: 1000 } });

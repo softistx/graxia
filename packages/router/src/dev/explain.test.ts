@@ -88,9 +88,9 @@ describe('extensions.queryPlan', () => {
 		expect((await ask(router, ASK)).extensions).toBeUndefined();
 	});
 
-	test('with NODE_ENV=production there is no extension, with the option and the header', async () => {
+	test('on a masked router there is no extension, with the option and the header', async () => {
 		await using router = await inProduction(() =>
-			routerWith([], { explain: true }),
+			routerWith([], { explain: true, maskErrors: true }),
 		);
 		const result = await ask(router, ASK);
 		expect(result.data).toBeTruthy();
