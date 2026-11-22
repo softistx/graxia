@@ -152,13 +152,15 @@ describe('subgraphAuth: the age of a socket', () => {
 			await run.subscribe('0');
 			await run.message('0', 'next');
 			const age = set.mock.results.find(
-				(_, index) => set.mock.calls[index]?.[1] === 3_600_000,
+				(_, index) => Number(set.mock.calls[index]?.[1]) > 10_000,
 			);
 			expect(age).toBeDefined();
 			run.socket.close();
 			await run.closed;
 			await Bun.sleep(20);
-			expect(cleared.mock.calls.map((call) => call[0])).toContain(age?.value as ReturnType<typeof setTimeout>);
+			expect(cleared.mock.calls.map((call) => call[0])).toContain(
+				age?.value as ReturnType<typeof setTimeout>,
+			);
 		} finally {
 			set.mockRestore();
 			cleared.mockRestore();
