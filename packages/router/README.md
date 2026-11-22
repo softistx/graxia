@@ -4,7 +4,7 @@ A federation router on [graxia](../core): `createRouter` serves a Federation 2 s
 
 > Status: not published yet. The package is private until the router effort is complete; follow the
 > [roadmap](./docs/roadmap.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process; subscriptions,
-> `@defer` and hot reload come next.
+> `@defer` comes next.
 
 ## Install
 
@@ -33,6 +33,26 @@ router.serve({ port: 4000 });
 ```
 
 `supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
+
+### Read it from a file or a url, and reload it
+
+```ts
+// Watched: a new supergraph.graphql is served without dropping a request.
+const fromFile = createRouter({ supergraph: { file: 'supergraph.graphql' } });
+
+// Polled with If-None-Match every 30 s (10 s by default).
+const fromRegistry = createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/supergraph.graphql',
+		pollMs: 30_000,
+	},
+	reload: { drainMs: 10_000 }, // how long the replaced supergraph finishes its requests (30 s by default)
+});
+
+await fromFile.reload(); // read it now: { id, changed }
+```
+
+A new supergraph is built and ready before it takes over, requests in flight finish on the schema they started on, and a bad one is kept out and reported to `onUnexpected`. See [the guide](./docs/guide/supergraph-and-hot-reload.md).
 
 ## Edge options
 
@@ -208,6 +228,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 
 - [Guide: the router](./docs/guide/router.md)
 - [Guide: in-process subgraphs and composition at start](./docs/guide/in-process-subgraphs.md)
+- [Guide: the supergraph from a file or a url, and hot reload](./docs/guide/supergraph-and-hot-reload.md)
 - [Guide: router security, headers and signed calls](./docs/guide/router-security.md)
 - [Guide: router plugins](./docs/guide/router-plugins.md)
 - [Guide: errors and masking](./docs/guide/errors.md)

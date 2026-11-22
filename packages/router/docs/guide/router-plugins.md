@@ -74,13 +74,13 @@ export const perTenant = defineRouterPlugin<{ tenant: string }>()({
 
 ## The phases
 
-| Phase                | Runs                                                               | Awaited | Reads                                                         | Can                                                              |
-| -------------------- | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `onSupergraph`       | once, when a supergraph is about to be served; outside any request | yes     | the supergraph: `id`, `sdl`, `schema`, `subgraphs`            | fail the start by throwing                                       |
-| `onPlan`             | per step of an operation's plan, before the step's fetches         | no      | the step: `kind`, `typeName`, `subgraph`, `fieldNodes`        | observe; fail the whole step by throwing                         |
-| `onSubgraphRequest`  | per call to a subgraph, before it is sent                          | yes     | the call: `subgraph`, `url`, `document`, `variables`, headers | change the headers, replace `fetch`, answer in place (`respond`) |
-| `onSubgraphResponse` | per call a subgraph answered with a GraphQL response               | yes     | `status`, `headers`, `result`, `durationMs`                   | replace the result (`setResult`)                                 |
-| `onSubgraphError`    | per call that failed                                               | yes     | the `SubgraphError`, `attempt`, `operationType`               | send it again (`retry`), answer in place (`setResult`)           |
+| Phase                | Runs                                                              | Awaited | Reads                                                          | Can                                                              |
+| -------------------- | ----------------------------------------------------------------- | ------- | -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `onSupergraph`       | at start and at each reload, before the swap; outside any request | yes     | the supergraph: `id`, `sdl`, `schema`, `subgraphs`, `previous` | refuse the supergraph (at start or at a reload) by throwing      |
+| `onPlan`             | per step of an operation's plan, before the step's fetches        | no      | the step: `kind`, `typeName`, `subgraph`, `fieldNodes`         | observe; fail the whole step by throwing                         |
+| `onSubgraphRequest`  | per call to a subgraph, before it is sent                         | yes     | the call: `subgraph`, `url`, `document`, `variables`, headers  | change the headers, replace `fetch`, answer in place (`respond`) |
+| `onSubgraphResponse` | per call a subgraph answered with a GraphQL response              | yes     | `status`, `headers`, `result`, `durationMs`                    | replace the result (`setResult`)                                 |
+| `onSubgraphError`    | per call that failed                                              | yes     | the `SubgraphError`, `attempt`, `operationType`                | send it again (`retry`), answer in place (`setResult`)           |
 
 `onPlan`, `onSubgraphRequest`, `onSubgraphResponse` and `onSubgraphError` belong to an operation: their
 payload has the operation's `state`. `onSupergraph` belongs to no request and has none.
@@ -189,14 +189,16 @@ export const announce = defineRouterPlugin({
 | `sdl`       | the supergraph SDL, as given or as composed at start                                                                                                       |
 | `schema`    | the public API schema, the one `router.schema` returns: no `join__` type, no `@inaccessible` field                                                         |
 | `subgraphs` | `{ name, url }` per subgraph; an in-process app has the url the router calls it on, `http://graxia.local<path>` (`http://graxia.local/graphql` by default) |
-| `previous`  | the supergraph this one replaces; absent at the first load, so always absent today (see below)                                                             |
+| `previous`  | the supergraph this one replaces: absent at the first load, set at each reload (see below)                                                                 |
 
-A router serves one supergraph in its life today, so the hook runs once and `previous` is always absent.
-Replacing the supergraph of a running router comes later (see the [roadmap](../roadmap.md), Next): the
-hook will then run again for the new supergraph, with the one it replaces as `previous`.
+The hook runs at the first load, with no `previous`, and again for each supergraph that replaces it
+([hot reload](./supergraph-and-hot-reload.md)), with the one it replaces as `previous`. It runs while the
+new supergraph is built, before it serves: a hook that throws refuses it and the old one keeps serving.
 
-A hook that throws fails the start: `router.ready` rejects with a `GraxiaPluginError` that names the
-plugin, and requests answer a 500, as for a `setup` that throws. See
+At start, a hook that throws fails the start: `router.ready` rejects with a `GraxiaPluginError` that names the
+plugin, and requests answer a 500, as for a `setup` that throws. At a reload the same error refuses the new
+supergraph: the old one keeps serving and the error reaches `onUnexpected`. The hook runs while the next
+generation is built, so it can see a supergraph that never serves, when `dispose()` abandons the reload. See
 [troubleshooting](../troubleshooting.md#plugin-registry-failed-during-setup-its-onsupergraph-hook-threw-).
 
 ## `onPlan`
@@ -394,7 +396,7 @@ A client that leaves is not a failure of the subgraph: `onSubgraphError` does no
   with the same error.
 - The after-hooks already returned by earlier plugins still run. Those of `onSubgraphRequest` receive the
   error (`done.error`); an `onPlan` after-hook receives `{ subgraphs }` as usual, and no error.
-- In `onSupergraph`, it fails the start (see [above](#onsupergraph)).
+- In `onSupergraph`, it fails the start, or refuses the new supergraph at a reload (see [above](#onsupergraph)).
 
 ```ts
 import { exposedError } from '@softistx/graxia';
@@ -417,7 +419,7 @@ export const quota = defineRouterPlugin({
 
 A plugin's `setup` runs once, when the router starts, and its `onDispose` once, when the router is
 disposed of (`router.dispose()`, or `await using`), after the requests in flight have drained. A router
-serves one supergraph in its life today; once it can replace it (roadmap, Next), this will still hold:
+may serve several supergraphs in its life ([hot reload](./supergraph-and-hot-reload.md)); this still holds:
 only `onSupergraph` runs again for a new one.
 `onDispose` runs in reverse plugin order, for the plugins whose `setup` completed.
 

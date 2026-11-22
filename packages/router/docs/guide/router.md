@@ -61,7 +61,8 @@ const router = createRouter({
 });
 ```
 
-`supergraph` is the SDL text, not a path. `createRouter` throws a `GraxiaConfigError` at once when the
+`supergraph` is the SDL text here; to read it from a file or a url and reload it, see
+[supergraph and hot reload](./supergraph-and-hot-reload.md). `createRouter` throws a `GraxiaConfigError` at once when the
 text is not a supergraph or an option cannot be used (see
 [Troubleshooting](../troubleshooting.md#createrouter)); it does not call the subgraphs to build its
 schema, so the router starts while they are still starting.
@@ -176,8 +177,8 @@ and are not reached through this seam: they run in the order of your `plugins`, 
 before all of them (`enforce: 'pre'` included) and `router:sign` after all of them (`enforce: 'post'`
 included): see [plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
-A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router serves one
-supergraph today (replacing it comes later, roadmap Next), and this will hold whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
+A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router may serve several
+supergraphs in its life ([hot reload](./supergraph-and-hot-reload.md)), and this holds whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
 
 ### The host context and the plugins' context
 

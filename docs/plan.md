@@ -205,7 +205,7 @@ Typing: codegen's `typescript-resolvers` with `federation: true` types the refer
 
 - Sources: `supergraph: string | { file, watch? } | { url, pollMs?, headers? }`.
 - File: `fs.watch` with debounce and a content hash. URL: poll with `If-None-Match`.
-- A new SDL builds generation N+1 fully and awaits `ready`. Then the current pointer is swapped atomically, `onSupergraph` fires, and the old generation gets `dispose({ timeout: reload.drainMs })` (30 s default), so in-flight requests finish on the schema they started on.
+- A new SDL builds generation N+1 fully and awaits `ready`. `onSupergraph` runs during the new generation's setup, before the swap, so a hook that throws keeps the old generation (and can see a supergraph that never serves when `dispose()` abandons the reload). Then the current pointer is swapped atomically, and the old generation gets `dispose({ timeout: reload.drainMs })` (30 s default), so in-flight requests finish on the schema they started on.
 - A failing build keeps the old generation and reports through `onUnexpected` (and the dev overlay).
 - The stable `websocket` handler dispatches each socket to the generation that upgraded it. Long subscriptions on the old generation end at `drainMs` with 1001 and clients reconnect.
 

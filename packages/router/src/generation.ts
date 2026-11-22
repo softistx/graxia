@@ -46,6 +46,11 @@ export interface GenerationParts {
 	readonly previous?: SupergraphInfo | undefined;
 }
 
+/** The id of a supergraph: the SHA-256 of its SDL in hexadecimal, as `composeSupergraph` returns it. */
+export function supergraphId(sdl: string): string {
+	return new Bun.CryptoHasher('sha256').update(sdl).digest('hex');
+}
+
 /**
  * Builds the generation of a supergraph (the one given, or the one composed
  * at start); the edge options go to `createGraxia` unchanged, the router's
@@ -66,6 +71,7 @@ export function createGeneration<HostCtx extends object>(
 		keys: _keys,
 		signing: _signing,
 		propagate: _propagate,
+		reload: _reload,
 		...edge
 	} = options;
 	const phases = parts.phases ?? NO_PHASES;
@@ -74,7 +80,7 @@ export function createGeneration<HostCtx extends object>(
 		exposeErrors,
 	);
 	const info: SupergraphInfo = {
-		id: new Bun.CryptoHasher('sha256').update(supergraph).digest('hex'),
+		id: supergraphId(supergraph),
 		sdl: supergraph,
 		schema: stitched.schema,
 		subgraphs: stitched.subgraphs.map(({ name, url }) => ({ name, url })),
