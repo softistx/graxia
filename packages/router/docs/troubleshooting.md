@@ -16,7 +16,12 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
-- [A subscription ends with SUBGRAPH_UNAVAILABLE](#a-subscription-ends-with-subgraph_unavailable)
+- [The <name> subgraph could not be reached <where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)](#the-name-subgraph-could-not-be-reached-where-subgraph_unavailable-on-a-subscription)
+- [The <name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-closed-the-subscription-before-completing-it-subgraph_unavailable)
+- [The <name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subscription-is-more-than-1000-results-ahead-of-its-client-subgraph_unavailable)
+- [The <name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-refused-the-connection-code-4401-subgraph_unavailable)
+- [subgraphs.<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)](#subgraphsnamesubscriptions-must-be-sse-or-ws-graxiaconfigerror)
+- [subgraphs.<name>.subscriptions is 'ws', but <name> is an app of this process (`GraxiaConfigError`)](#subgraphsnamesubscriptions-is-ws-but-name-is-an-app-of-this-process-graxiaconfigerror)
 - [Subscriptions are served over server-sent events … or WebSocket](#subscriptions-are-served-over-server-sent-events-send-accept-textevent-stream-or-websocket-graphql-transport-ws-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [A subgraph does not receive a header of the client](#a-subgraph-does-not-receive-a-header-of-the-client)
@@ -220,17 +225,31 @@ The message is the planner's own and names the field. It reaches the client as i
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
-### A subscription ends with `SUBGRAPH_UNAVAILABLE`
+### The <name> subgraph could not be reached <where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)
 
-The subgraph could not be reached when the subscription opened, or its stream ended without a `complete`
-(the connection dropped, the socket closed, the process stopped). The router does not reconnect: the
-client resubscribes. Check that the subgraph serves subscriptions over the transport the router uses
-(`subgraphs: { <name>: { subscriptions: 'sse' | 'ws' } }`, `'sse'` by default; a graxia subgraph serves
-both) and that its url is the one the router calls. A subgraph that takes longer than its `timeoutMs` to
-accept the subscription is `SUBGRAPH_TIMEOUT`. See [federated subscriptions](./guide/federated-subscriptions.md).
+The subgraph was not reachable when the subscription opened: nothing listens at its url, the url is wrong, or a `ws` subgraph does not upgrade the connection. The router does not reconnect or retry: the client resubscribes. Check that the subgraph serves subscriptions over the transport the router uses (`subgraphs: { <name>: { subscriptions: 'sse' | 'ws' } }`, `'sse'` by default; a graxia subgraph serves both) and that its url is the one the router calls. A subgraph that takes longer than its `timeoutMs` to accept the subscription is `SUBGRAPH_TIMEOUT` instead. See [federated subscriptions](./guide/federated-subscriptions.md).
 
-A `ws` subgraph that checks `subgraphAuth` reads the token in the `connection_init` payload: give the router
-`keys`, or the subscription is refused before it opens.
+### The <name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
+
+The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`).
+
+### The <name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
+
+A `ws` subgraph sent results faster than the client reads them, and 1000 are waiting. The router closes the upstream socket instead of holding more. Read the stream faster, or send fewer events (batch or sample them in the subgraph).
+
+### The <name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
+
+A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
+
+### subgraphs.<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)
+
+The `subscriptions` option of a subgraph entry holds another value (`'polling'`, `true`, …) and is refused when the router is created. Use `'sse'` (the default) or `'ws'`.
+
+### subgraphs.<name>.subscriptions is 'ws', but <name> is an app of this process (`GraxiaConfigError`)
+
+A subgraph served from an app of the router's process has no socket: it is reached through its `fetch`, over server-sent events. Remove `subscriptions: 'ws'`, or give the subgraph a `url` so that it is reached over the network.
+
+A `ws` subgraph that checks `subgraphAuth` reads the token in the `connection_init` payload: give the router `keys`, or the subscription is refused before it opens.
 
 ### Subscriptions are served over server-sent events (send "Accept: text/event-stream") or WebSocket (graphql-transport-ws). (`SUBSCRIPTION_NOT_SUPPORTED`)
 

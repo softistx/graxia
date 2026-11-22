@@ -67,6 +67,7 @@ Not published yet.
 
 - `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
 - A query-plan view in GraphiQL.
+- Reconnecting a subscription when its upstream drops, with the events replayed from the last one seen: today the stream ends with `SUBGRAPH_UNAVAILABLE` and the client resubscribes.
 - One upstream socket shared by several subscriptions to the same subgraph.
 
 ## Not planned

@@ -29,9 +29,11 @@ export async function* readEvents(
 			const chunk = await Promise.race([reader.read(), stopped]);
 			if (chunk.done) return;
 			buffer += decoder.decode(chunk.value, { stream: true });
-			const lines = buffer.split(/\r\n|\n|\r/);
-			// The last piece may be half a line, or half a CRLF.
-			buffer = lines.pop() ?? '';
+			// A trailing `\r` may be half a CRLF: it waits for the next chunk.
+			const lone = buffer.endsWith('\r');
+			const lines = (lone ? buffer.slice(0, -1) : buffer).split(/\r\n|\n|\r/);
+			// The last piece may be half a line.
+			buffer = (lines.pop() ?? '') + (lone ? '\r' : '');
 			for (const line of lines) {
 				if (line === '') {
 					if (event !== '' || data.length > 0)

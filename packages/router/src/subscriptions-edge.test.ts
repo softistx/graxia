@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { openWs } from './executor/ws-client';
 import { closedUrl, serveRaw } from './fixtures.test-util';
 import { createRouter } from './index';
-import { subscribeSse } from './subscriptions.client-util';
 import { startFeed, startStack } from './subscriptions.test-util';
+import { subscribeSse } from './subscriptions-client.test-util';
 import { until } from './supergraph/versions.test-util';
 
 type Stack = Awaited<ReturnType<typeof startStack>>;
@@ -180,5 +181,113 @@ describe('an upstream that misbehaves', () => {
 		await seen.done;
 		expect(JSON.stringify(seen.results)).toContain('refused by the subgraph');
 		await server.stop(true);
+	});
+});
+
+/** A graphql-transport-ws server whose `onMessage` answers each client message. */
+function serveWs(
+	onMessage: (socket: Bun.ServerWebSocket<unknown>, message: any) => void,
+	onClose: () => void = () => {},
+) {
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch(request, srv) {
+			if (
+				srv.upgrade(request, {
+					headers: { 'sec-websocket-protocol': 'graphql-transport-ws' },
+				})
+			)
+				return;
+			return new Response('no', { status: 400 });
+		},
+		websocket: {
+			message: (socket, raw) => onMessage(socket, JSON.parse(String(raw))),
+			close: onClose,
+		},
+	});
+	return {
+		url: `http://127.0.0.1:${server.port}/graphql`,
+		stop: () => server.stop(true),
+	};
+}
+
+const target = (url: string, timeoutMs = 2_000) => ({
+	subgraph: 'feed',
+	url,
+	where: `at ${url}`,
+	timeoutMs,
+	transport: fetch as never,
+});
+const request = {
+	body: JSON.stringify({ query: 'subscription { ticks }' }),
+	headers: new Headers(),
+	token: undefined,
+	client: undefined,
+};
+const next = () =>
+	JSON.stringify({ id: '1', type: 'next', payload: { data: { ticks: 1 } } });
+
+describe('the ws client', () => {
+	test('a subgraph that closes with 4401 before the ack refused the connection', async () => {
+		const server = serveWs((socket, message) => {
+			if (message.type === 'connection_init')
+				socket.close(4401, 'Unauthorized');
+		});
+		await expect(openWs(target(server.url), request)).rejects.toThrow(
+			/refused the connection \(code 4401\)/,
+		);
+		await server.stop();
+	});
+
+	test('a second connection_ack does not subscribe twice', async () => {
+		const subscribes: string[] = [];
+		const server = serveWs((socket, message) => {
+			if (message.type === 'connection_init') {
+				socket.send(JSON.stringify({ type: 'connection_ack' }));
+				socket.send(JSON.stringify({ type: 'connection_ack' }));
+			}
+			if (message.type === 'subscribe') subscribes.push(message.id);
+		});
+		const upstream = await openWs(target(server.url), request);
+		await Bun.sleep(150);
+		expect(subscribes).toEqual(['1']);
+		await upstream.close();
+		await server.stop();
+	});
+
+	test('a client too far behind fails the stream past the buffer', async () => {
+		let closed = false;
+		const server = serveWs(
+			(socket, message) => {
+				if (message.type === 'connection_init')
+					socket.send(JSON.stringify({ type: 'connection_ack' }));
+				if (message.type === 'subscribe')
+					for (let i = 0; i < 5; i++) socket.send(next());
+			},
+			() => {
+				closed = true;
+			},
+		);
+		const upstream = await openWs(target(server.url), {
+			...request,
+			maxBuffered: 2,
+		});
+		await until(() => closed);
+		await upstream.next();
+		await upstream.next();
+		await expect(upstream.next()).rejects.toThrow(/2 results ahead/);
+		await server.stop();
+	});
+});
+
+describe('an opening that is too slow', () => {
+	test('an event-stream subgraph that never answers is SUBGRAPH_TIMEOUT', async () => {
+		const raw = serveRaw(() => new Promise<Response>(() => {}));
+		await using router = over(raw.url, 'sse', 150);
+		const seen = await subscribeSse(router, JOINED);
+		await seen.done;
+		expect(codes(seen.results.at(-1)?.errors)).toContain('SUBGRAPH_TIMEOUT');
+		await raw.stop();
 	});
 });

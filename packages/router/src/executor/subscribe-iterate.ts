@@ -76,20 +76,29 @@ export function iterate(
 				status: upstream.status,
 				headers: upstream.headers,
 			};
-			const result = call
-				? await runResponse(
-						hooks.onSubgraphResponse,
-						call,
-						answer,
-						last - started,
-					)
-				: step.value;
-			return {
-				done: false,
-				value: result.errors
-					? { data: result.data, errors: forwardErrors(result.errors, options) }
-					: { data: result.data },
-			};
+			try {
+				const result = call
+					? await runResponse(
+							hooks.onSubgraphResponse,
+							call,
+							answer,
+							last - started,
+						)
+					: step.value;
+				return {
+					done: false,
+					value: result.errors
+						? {
+								data: result.data,
+								errors: forwardErrors(result.errors, options),
+							}
+						: { data: result.data },
+				};
+			} catch (thrown) {
+				// A rejected `next()` is not followed by `return()`: close here.
+				await finish(undefined, thrown).catch(() => {});
+				throw thrown;
+			}
 		},
 		async return() {
 			await finish();

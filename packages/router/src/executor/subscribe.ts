@@ -1,4 +1,5 @@
 import type { RequestState } from '@softistx/graxia';
+import { SUBGRAPH_TOKEN_HEADER } from '@softistx/graxia-federation/token';
 import type { DocumentNode, OperationTypeNode } from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
 import type { ForwardOptions } from '../forward';
@@ -41,13 +42,10 @@ export interface SubscribeRequest {
 	readonly client: AbortSignal | undefined;
 }
 
-/** The `x-graxia-subgraph-token` header a socket's token travels in until it is moved to the payload. */
-const TOKEN_HEADER = 'x-graxia-subgraph-token';
-
 /** The headers of a socket's upgrade: the call's own, without what only a JSON `POST` needs. */
 function upgradeHeaders(headers: Headers): Headers {
 	const upgrade = new Headers(headers);
-	for (const name of ['content-type', 'accept', TOKEN_HEADER])
+	for (const name of ['content-type', 'accept', SUBGRAPH_TOKEN_HEADER])
 		upgrade.delete(name);
 	return upgrade;
 }
@@ -117,7 +115,7 @@ function openUpstream(
 		: openWs(options, {
 				body: request.body,
 				headers: upgradeHeaders(headers),
-				token: headers.get(TOKEN_HEADER) ?? undefined,
+				token: headers.get(SUBGRAPH_TOKEN_HEADER) ?? undefined,
 				client: request.client,
 			});
 }

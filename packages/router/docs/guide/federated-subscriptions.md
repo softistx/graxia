@@ -8,6 +8,8 @@ server); the router chooses how it reaches each subgraph.
 ```ts
 import { createRouter } from '@softistx/graxia-router';
 
+declare const supergraph: string;
+
 const router = createRouter({
 	supergraph,
 	subgraphs: {
@@ -50,7 +52,8 @@ subscription {
 - **The token.** With `keys`, an `sse` subscription carries `x-graxia-subgraph-token` in its headers, as
   every call does. A `ws` subscription carries it in the `connection_init` payload
   (`graxiaSubgraphToken`, signed for the connection), which is where `subgraphAuth` reads it; the
-  header is not sent on the upgrade. See [signed calls](./router-security.md#signed-calls-keys-and-signing).
+  header is not sent on the upgrade. See [signed calls](./router-security.md#signed-calls-keys-and-signing). Because the token is in the `connection_init` payload, give a `ws`
+  subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
 - **The phases.** `onSubgraphRequest` runs once, when the subscription opens (its payload has

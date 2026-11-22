@@ -4,6 +4,7 @@ import {
 	subgraphAuth,
 } from '@softistx/graxia-federation';
 import { composeSupergraph } from '@softistx/graxia-federation/compose';
+import { GraphQLError } from 'graphql';
 import {
 	defaultKnobs,
 	initialState,
@@ -84,7 +85,7 @@ function channel(log: string[], onClose: () => void) {
 			waiter.resolve({ done: true, value: undefined });
 		} else if (item.kind === 'fail') {
 			finish();
-			waiter.reject(new Error(item.message));
+			waiter.reject(new GraphQLError(item.message));
 		} else
 			waiter.resolve({ done: false, value: { userJoined: { id: item.id } } });
 		return true;
@@ -117,16 +118,9 @@ function channel(log: string[], onClose: () => void) {
 	};
 }
 
-/** Starts a feed subgraph on a free port; `signed` makes it accept only the router's tokens. */
-export function startFeed(
-	signed = false,
-	listen = true,
-): Feed & { readonly app: ReturnType<typeof createGraxia> } {
-	const log: string[] = [];
-	const headers: Headers[] = [];
-	const params: unknown[] = [];
-	const channels = new Set<ReturnType<typeof channel>>();
-	const schema = createSubgraphSchema()({
+/** The feed's schema: `userJoined` over a channel, `ticks` counting 1 to 3. */
+function feedSchema(log: string[], channels: Set<ReturnType<typeof channel>>) {
+	return createSubgraphSchema()({
 		typeDefs: FEED,
 		resolvers: {
 			Query: { feedPing: () => 'pong' },
@@ -154,6 +148,18 @@ export function startFeed(
 			},
 		},
 	});
+}
+
+/** Starts a feed subgraph on a free port; `signed` makes it accept only the router's tokens. */
+export function startFeed(
+	signed = false,
+	listen = true,
+): Feed & { readonly app: ReturnType<typeof createGraxia> } {
+	const log: string[] = [];
+	const headers: Headers[] = [];
+	const params: unknown[] = [];
+	const channels = new Set<ReturnType<typeof channel>>();
+	const schema = feedSchema(log, channels);
 	const record = definePlugin<unknown>()({
 		name: 'record',
 		onRequest({ request }) {

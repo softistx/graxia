@@ -7,12 +7,12 @@ import {
 	test,
 } from 'bun:test';
 import { createRouter, defineRouterPlugin } from './index';
+import { KEY, startStack } from './subscriptions.test-util';
 import {
 	type Seen,
 	subscribeSse,
 	subscribeWs,
-} from './subscriptions.client-util';
-import { KEY, startStack } from './subscriptions.test-util';
+} from './subscriptions-client.test-util';
 import { until } from './supergraph/versions.test-util';
 
 type Stack = Awaited<ReturnType<typeof startStack>>;
@@ -121,6 +121,36 @@ describe.each(CLIENTS)('a %s upstream', (upstream) => {
 		await seen.done;
 		expect(JSON.stringify(seen.results)).not.toContain('db-7');
 		expect(seen.results.at(-1)?.errors?.length).toBeGreaterThan(0);
+	});
+
+	test('an upstream error shows outside production, so the masking above is real', async () => {
+		await using r = await routerOver(upstream);
+		const seen = await r.sse(JOINED);
+		await until(() => stack.feed.open() === 1);
+		stack.feed.fail('the feed database is down at db-7');
+		await seen.done;
+		expect(JSON.stringify(seen.results)).toContain('db-7');
+	});
+
+	test('a hook that throws on an event closes the upstream and runs the afters', async () => {
+		const seen: string[] = [];
+		const plugin = defineRouterPlugin({
+			name: 'throws',
+			onSubgraphRequest: () => () => {
+				seen.push('after');
+			},
+			onSubgraphResponse: () => {
+				throw new Error('hook failed');
+			},
+		});
+		await using r = await routerOver(upstream, { plugins: [plugin] });
+		const sub = await r.sse(JOINED);
+		await until(() => stack.feed.open() === 1);
+		stack.feed.push('u1');
+		await sub.done;
+		await until(() => stack.feed.log.includes('closed'));
+		await until(() => seen.includes('after'));
+		expect(stack.feed.open()).toBe(0);
 	});
 
 	test('a subscription that ends by itself completes', async () => {
