@@ -8,15 +8,15 @@ and the cache for Redis and adds a shared field rate limit. Trusted documents (m
 
 > Status: `@softistx/graxia`, `@softistx/graxia-redis`, `@softistx/graxia-graphiql`, `@softistx/graxia-mcp` and `@softistx/graxia-envelop` are published on npm (restricted access, for the org's members). The packages moved from the `@graxia` scope: see the [migration guide](packages/core/docs/guide/migrating-from-graxia-scope.md). See the [roadmap](docs/roadmap.md) and the [plan](docs/plan.md).
 
-| package                                              | what it is                                                                          |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [`@softistx/graxia`](packages/core)                  | the engine                                                                          |
-| [`@softistx/graxia-redis`](packages/redis)           | Redis PubSub, cache and field rate limit, on `@softistx/redis`                      |
-| [`@softistx/graxia-graphiql`](packages/graphiql)     | GraphiQL and Apollo Sandbox                                                         |
-| [`@softistx/graxia-mcp`](packages/mcp)               | MCP server (Streamable HTTP, schema, query and mutate tools)                        |
-| [`@softistx/graxia-envelop`](packages/envelop)       | Envelop plugin adapter (`fromEnvelop`)                                              |
-| [`@softistx/graxia-federation`](packages/federation) | Federation 2 subgraphs: entities, composition, signed calls (first release pending) |
-| [`@softistx/graxia-router`](packages/router)         | Federation 2 router over a supergraph (first release pending)                       |
+| package                                              | what it is                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------- |
+| [`@softistx/graxia`](packages/core)                  | the engine                                                     |
+| [`@softistx/graxia-redis`](packages/redis)           | Redis PubSub, cache and field rate limit, on `@softistx/redis` |
+| [`@softistx/graxia-graphiql`](packages/graphiql)     | GraphiQL and Apollo Sandbox                                    |
+| [`@softistx/graxia-mcp`](packages/mcp)               | MCP server (Streamable HTTP, schema, query and mutate tools)   |
+| [`@softistx/graxia-envelop`](packages/envelop)       | Envelop plugin adapter (`fromEnvelop`)                         |
+| [`@softistx/graxia-federation`](packages/federation) | Federation 2 subgraphs: entities, composition, signed calls    |
+| [`@softistx/graxia-router`](packages/router)         | Federation 2 router over a supergraph                          |
 
 Examples: [`examples/host-embedding`](examples/host-embedding) is an app that owns `Bun.serve` and embeds graxia (prefix, typed host context, cookies, CORS, WebSocket and SSE on one path, graceful shutdown). [`examples/federation`](examples/federation) is a federated shop: three subgraphs behind a router, with signed calls, a federated subscription and MCP.
 

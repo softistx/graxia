@@ -2,6 +2,27 @@
 
 > Released as `@graxia/graphiql` up to the last version below; the package moved to `@softistx/graxia-graphiql` in the next minor.
 
+## 0.4.0
+
+### Minor Changes
+
+- 5c87c6a: `graphiql()` gains `explain` and `devEvents`, both off by default. `explain: true` adds an Explain tab that sends `x-graxia-explain: 1` and shows the router's `extensions.queryPlan` (the subgraph per field, the fetch order and the durations). `devEvents: '/__graxia/dev/events'` shows composition errors from the dev event stream as a dismissable overlay that clears on recomposition. `graxia-router dev` turns both on. The content security policy is unchanged.
+
+### Patch Changes
+
+- 5c87c6a: The shipped docs no longer link to the repository, which is private: a link across packages is the path `node_modules/@softistx/<pkg>/docs/...`, an issue is plain text such as "graxia#225", and the host example is inlined in core's HTTP guide. `CHANGELOG.md` now ships in each tarball, so the plugin reads it from `node_modules`.
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+  - @softistx/graxia@0.16.0
+
 ## 0.3.0
 
 ### Minor Changes

@@ -1,1 +1,109 @@
 # @softistx/graxia-router
+
+## 0.1.0
+
+### Minor Changes
+
+- 5c87c6a: Adds `defineRouterConfig`, `loadRouterConfig` and `parseRouterConfig` (a zod-checked `graxia-router.config.ts`, errors naming the key path and a fix), the `graxia-router` bin (`start`, `compose [--out] [--check <previous>]`, `check`, exit codes 0, 1 and 2), and the `health` option that answers `/healthz` and `/readyz` in `router.serve` (on dispose the listener stays up for `health.drainDelayMs`, 1 s by default, while `/readyz` answers 503 `disposing`).
+- 5c87c6a: `createRouter({ supergraph })` serves a Federation 2 supergraph as one API: the first working router. It takes the supergraph SDL (what `composeSupergraph` returns), builds the public API schema with `@graphql-tools/federation`, and returns a `Router`: a graxia instance (`fetch`, `execute`, `serve`, `upgrade`, `websocket`, `dispose`, `schema`, `limits`, `trustedDocuments`), so `createTestClient(router)` works too.
+  
+  - **Edge options.** `RouterOptions` is every option of `createGraxia` except `schema` and `internalPlugins`, passed to core unchanged: limits, cost, CSRF, trusted documents, the introspection policy, masking, plugins and telemetry apply once, at the router, before any subgraph is called. The options go through the check `createGraxia` runs: a plugin that needs a context key nobody provides is a type error, in the direct form and in the curried one, `createRouter<Host>()({ … })`.
+  - **Subgraph calls.** Subgraphs are called over Bun's `fetch` with a JSON `POST`; the entities of one type go to their subgraph in one `_entities` call per step, mutation root fields run in order, no client header is forwarded, no redirect is followed, and a client that leaves aborts the calls in flight. `subgraphs: { <name>: { url, timeoutMs } }` overrides a subgraph's url or timeout and `subgraphTimeoutMs` sets the timeout of all (30 seconds by default, `DEFAULT_SUBGRAPH_TIMEOUT_MS`); a timeout is a whole number of milliseconds from 1 to 2147483647 (`MAX_SUBGRAPH_TIMEOUT_MS`).
+  - **Failed calls.** A call that fails gives a `null` field and one error with a new code: `SUBGRAPH_UNAVAILABLE` (connection failed, or 502/503/504 without a GraphQL body), `SUBGRAPH_TIMEOUT`, `SUBGRAPH_BAD_RESPONSE` (a redirect, a body that is not JSON, a `data` that is neither an object nor `null`, or no `data` and no usable `errors`), each with `extensions.subgraph` and a `fix`.
+  - **Masking in production.** With `NODE_ENV=production` the router masks by default (`forwardSubgraphErrors: 'coded'`). The three codes above are masked like any unexpected error. An error a subgraph returned reaches the client only when it carries an `extensions.code` other than `INTERNAL_SERVER_ERROR`, reduced to `message`, `path`, `extensions.code` and `extensions.fix`; every other returned error, and every other extension, is dropped and masked. Each masked error goes to `onUnexpected` as a `SubgraphError` (`code`, `subgraph`, `status`, `cause`). `forwardSubgraphErrors: 'verbatim'` forwards what the subgraphs return unchanged: only for subgraphs that all mask their own errors, since a message or an extension of an unmasked subgraph (a connection string, a stack) then reaches the client. Outside production the default is `'verbatim'`, with `extensions.subgraph` added.
+  - **Refusals.** A supergraph or an option the router cannot use is a `GraxiaConfigError` at `createRouter`: a subgraph without a name or a url, two subgraphs with one name, a url that is not http(s) or carries a user name or a password, a timeout out of range, an unknown `forwardSubgraphErrors`.
+- 5c87c6a: The router serves `@defer` and `@stream`: core's incremental executor runs over the stitched schema, in `multipart/mixed` and server-sent events. The initial payload leaves before a deferred entity fetch ends, and a client that leaves, or a `dispose()` past its drain, cancels the pending subgraph fetch. Fields of one subgraph fetch still arrive together, so the gain is across entity boundaries. A `@defer` on a type the router cannot refetch (a value type without `@key`) is delivered in the initial payload with its real values. `@stream` on a root field is refused with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED` before any subgraph call. An operation with `@defer` is no longer refused as an unknown directive.
+- 5c87c6a: `graxia-router dev` runs the config's subgraph commands (their output prefixed with the subgraph's name, killed on exit), composes, serves the router and composes again, debounced, when an SDL file changes. A composition error prints with its file, line and fix and goes out on a server-sent event stream (`/__graxia/dev/events`) that only `dev` serves; the last good supergraph keeps serving and a fix is announced as `recovered`. The config gains a `dev` block (`sdl`, `watch`, `debounceMs`, `events`, `commands`) and the `DevConfig` and `DevCommand` types.
+- 5c87c6a: New `explain` option (and config key), off by default and on under `graxia-router dev`: a request with the header `x-graxia-explain: 1` gets `extensions.queryPlan` (the subgraph per field, the fetch order and the durations, from the plan record). It is never added with `NODE_ENV=production`, never without the header, and never to a streamed result. A failed call's `error` follows `forwardSubgraphErrors` (only its code when `coded`); the plan record's fetches gain an optional `errorCode`. Exports the `QueryPlan`, `PlanField` and `PlanCall` types and `EXPLAIN_HEADER`. `dev` also tells `graphiql()` to enable its Explain tab and error overlay.
+- 5c87c6a: Subscriptions go through the router. A subscription whose root field belongs to a subgraph is forwarded to it, over server-sent events (the default) or `graphql-transport-ws`, and the fields of other subgraphs are resolved for each event through the router's query executor. The client picks its transport as with any graxia server; the router picks the upstream per subgraph with `subgraphs: { <name>: { subscriptions: 'sse' | 'ws' } }`. A subgraph run in process is reached through its `fetch`, with no socket (`'ws'` there is a `GraxiaConfigError`).
+  
+  - **No third-party client.** The SSE reader and the `graphql-transport-ws` client are in the package, the latter on Bun's `WebSocket`, one upstream per subscription.
+  - **Same auth as queries.** With `keys`, an SSE subscription carries `x-graxia-subgraph-token`; a WebSocket one carries the token in the `connection_init` payload, which is where `subgraphAuth` reads it.
+  - **Closing.** A client that leaves, `dispose`, or a hot reload at `drainMs` closes the upstream. A subgraph that ends without completing is `SUBGRAPH_UNAVAILABLE`; `timeoutMs` bounds the opening, not the life of the subscription.
+  - **Plugin phases.** `onSubgraphRequest` runs once when a subscription opens, `onSubgraphResponse` for each event, `onSubgraphError` on failure (a `retry()` is ignored). The `onSubgraphRequest` payload has a new `transport: 'http' | 'sse' | 'ws'`.
+  - `SUBSCRIPTION_NOT_SUPPORTED` is no longer the router's answer to a subscription.
+- 5c87c6a: The supergraph can be read from a file or a url and reloaded without dropping a request. `supergraph` takes the SDL, `{ file, watch? }` (watched with a debounce) or `{ url, pollMs?, headers? }` (polled with `If-None-Match`, 10 s by default). A new supergraph is built and made ready as a whole generation before it takes over; requests in flight finish on the schema they started on, a bad supergraph is kept out and reported to `onUnexpected`, and a WebSocket stays on the generation that upgraded it until the drain ends, then closes with `1001`. New: `router.reload()` (returns `{ id, changed }`), `router.supergraph`, the `reload: { drainMs }` option (30 s by default) and the types `SupergraphSource`, `FileSupergraph`, `UrlSupergraph`, `ReloadOptions` and `ReloadResult`. `serve()` of the router follows the swaps.
+- 5c87c6a: In-process subgraphs and composition at start. The `subgraphs` option of `createRouter` now takes the
+  subgraphs themselves: apps of the router's process (a graxia instance, or `{ app, path, serverContext,
+  timeoutMs }`), urls (`{ url, sdl? }`), or a mix. Without `supergraph`, the router reads each SDL with
+  `{ _service { sdl } }`, composes the supergraph when it starts and calls an app through its `fetch`,
+  without a socket. `router.ready` resolves once the supergraph is served and rejects with the composition
+  errors in a readable format. `serverContext` is required, and typed, when the app's host context has
+  required keys (`InProcessSubgraph`, `SubgraphApp`). The new `keys` option signs every call to a subgraph
+  for `subgraphAuth`; a key that cannot sign (a secret under 32 bytes) is a `GraxiaConfigError` thrown by
+  `createRouter`. A router created with `supergraph` behaves as before; an app in `subgraphs` then takes the
+  place of that subgraph's url. `@softistx/graxia-federation` is now a dependency.
+  
+  Composition at start needs `@theguild/federation-composition`, now an optional peer of the router:
+  `bun add @theguild/federation-composition`. A router that is given its `supergraph` does not need it.
+  
+  Changed message: `createRouter({})`, with neither option, now throws `createRouter needs the supergraph
+  option (the supergraph SDL, as a string) or the subgraphs option (the subgraphs to compose at start, by
+  name).` instead of `createRouter needs the supergraph option: the supergraph SDL, as a string.`, which is
+  still the message for a `supergraph` that is empty or not a string.
+- 5c87c6a: Add `routerMcp(router, options)` in the new `@softistx/graxia-router/mcp` subpath: an MCP server over the supergraph whose tool calls run through the router, rebuilt when the supergraph changes (each tool runs on the generation it was built for; a supergraph the persisted operations do not fit stops the previous tools, answers 503 with `MCP_SWAP_FAILED` and is reported), with `@inaccessible` never visible and `@tag` usable in `can` through `tags`. `@softistx/graxia-mcp` is an optional peer.
+- 5c87c6a: Add the plan record, the plan cache and spans. `planRecordOf(state)` gives a router plugin the plan of an operation and the calls it made, `router.explain({ document, variables?, operationName? })` (or `router.explain(text)`) returns the plan without calling a subgraph, and `planCache: { store?, max?, ttlMs?, keyPrefix?, warmup? }` caches plans per supergraph (in memory by default, or in any `KeyValueCache` such as `redisCache`), re-plans the hottest documents after a start and a swap within a bound, and never serves a plan of a previous supergraph. With `@softistx/telemetry` installed the router emits `graphql.router.plan` and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph.
+- 5c87c6a: Router plugins. `defineRouterPlugin` builds a graxia plugin with the five phases of a router, and `createRouter` takes it in `plugins`, beside graxia plugins and Envelop plugins (`fromEnvelop`):
+  
+  - `onSupergraph`: the supergraph about to be served (`id`, `sdl`, `schema`, `subgraphs`, `previous`), awaited before any request. A hook that throws fails the start with a `GraxiaPluginError`.
+  - `onPlan`: each step of an operation's plan, before its fetches: a root step per subgraph, an entity step per type other subgraphs complete. Synchronous; its after-hook receives the subgraphs fetched.
+  - `onSubgraphRequest`: each call before it is sent. Change its `headers`, replace what sends it (`fetch`, `setFetch`), or answer in its place (`respond`). Its after-hook receives `{ result, error, retried }`.
+  - `onSubgraphResponse`: the GraphQL response a subgraph gave, with its `status`, `headers` and `durationMs`; `setResult` replaces it.
+  - `onSubgraphError`: a call that failed; `retry()` sends it again (a call is sent `MAX_SUBGRAPH_ATTEMPTS`, 5, times in all: four retries at most) and `setResult` answers in its place.
+  
+  The phases read and write the per-request state of the core hooks, and run in core's plugin order (`enforce`), after-hooks reversed. New exports: `defineRouterPlugin`, `MAX_SUBGRAPH_ATTEMPTS`, and the types `RouterPlugin`, `RouterPhase`, `SupergraphInfo`, `OnSupergraphPayload`, `OnPlanPayload`, `OnPlanDone`, `OnSubgraphRequestPayload`, `OnSubgraphRequestDone`, `OnSubgraphResponsePayload`, `OnSubgraphErrorPayload`, `SubgraphFetch`, `SubgraphFetchInit` and `SubgraphResult`.
+  
+  Changed: a plugin's `onDispose` now runs when the router is disposed of, after the requests in flight have drained and the router's own plugins were disposed of, and `setup` and `onDispose` run once in the life of the router. The timeout of a subgraph call starts when the call is sent. A router without a plugin that hooks a phase calls its subgraphs as before.
+- 5c87c6a: Headers by allow-list and signed calls a subgraph accepts once.
+  
+  - `propagate: { headers, responseHeaders, perSubgraph }` names the client's request headers forwarded to subgraphs and the subgraphs' response headers sent back to the client, for every subgraph or one. Nothing crosses by default, `set-cookie` included; names are exact, without wildcards. Naming a hop-by-hop header, a header the router sets itself, `x-request-id` or `x-graxia-subgraph-token` is a `GraxiaConfigError` when the router is created, and so is a `perSubgraph` name the supergraph lacks.
+  - Each call of an operation carries `x-request-id`, the router's id for the client's request. A client's own `x-request-id` is never forwarded.
+  - With `keys`, each token has its own nonce, so a subgraph whose `subgraphAuth` has `nonces` accepts the router's calls, each once; a retried call is signed again. `signing: { ttlSeconds }` sets the life of a token (30 seconds by default).
+  - The payload of `onSubgraphRequest` has `body`, the JSON text the call sends.
+  
+  New types: `PropagateOptions`, `PropagateSubgraph`, `SigningOptions`.
+  
+  Changed: a call to a subgraph now carries `x-request-id`. The token is set by a built-in that runs after the `onSubgraphRequest` hook of every plugin, so a hook still cannot read or replace it. Every router now reads the operation's state for each call: a plugin that runs an operation with a context of its own gets `A subgraph call was made without the context of its operation`, also on a router without router plugins.
+
+### Patch Changes
+
+- 5c87c6a: The shipped docs no longer link to the repository, which is private: a link across packages is the path `node_modules/@softistx/<pkg>/docs/...`, an issue is plain text such as "graxia#225", and the host example is inlined in core's HTTP guide. `CHANGELOG.md` now ships in each tarball, so the plugin reads it from `node_modules`.
+- 5c87c6a: When an error of a response carries `extensions.CRITICAL_ERROR === true`, the router answers `data: null` for the whole response and keeps every error. The planner marks this way an operation it cannot answer at all: a field the supergraph gives no subgraph for, or a subgraph call left with nothing to select. The rule is part of the execution, so plugins' after-hooks read the nulled result, and it runs before masking: the planner's errors are `GraphQLError`s, which reach the client as they are, mark included, in production too; a marked error that is masked still gives `data: null`. With `forwardSubgraphErrors: 'coded'` (the production default) a subgraph's own mark is not forwarded, so a subgraph cannot null the router's response; with `'verbatim'` it is. The rule is a plugin of the router's own (`router:critical-error`), given to core as `internalPlugins`: it runs after every plugin of the host, is not listed in `setup({ plugins })` and reserves no name.
+- 5c87c6a: The router is checked on every change against Hive's federation gateway audit (`@graphql-hive/federation-gateway-audit` 0.0.3, The Guild's open suite, not an official Apollo one): a router is built over each suite's supergraph and its answers are compared as the audit's own runner compares them. It passes 197 of the 199 cases of the 46 suites. The two it does not pass are listed with their reason: `partial-union-complex` (2 cases), where the field of a union member is returned below a shareable path and the audit expects `null` (graxia#222). The README has the compatibility table.
+- 5c87c6a: Deep-review follow-ups for the first release.
+  
+  - `graxia-router --version` no longer drags the whole manifest into `dist/cli/bin.js`: the bin read `package.json` through a default JSON import, so the bundle held its dependency ranges and the repository url. It now imports only `version`.
+  - The router warns once per supergraph (through `onUnexpected`, else `console.warn` outside production) when `@graphql-tools/stitch`'s `extensions.stitchingInfo` is missing or has another shape, since entity steps are then not reported to `onPlan`.
+  - Docs: the troubleshooting page lists the `supergraph.url` scheme refusal and the `routerMcp` refusal of a router not made by `createRouter`; `cli.md` says `dev` listens on `127.0.0.1` unless `server.hostname` is set.
+- 5c87c6a: Router review follow-ups.
+  
+  - `router.dispose()` called while the router is still composing its subgraphs gives up the pending SDL reads at once instead of waiting for them; `router.ready` rejects with `The router was disposed before it composed its subgraphs: create it again.`, nothing is reported to `onUnexpected`, requests answer `503` `SHUTTING_DOWN`, and `router.execute` rejects with a `GraxiaExecuteError`, `Server is shutting down.`
+  - `onUnexpected` (when it is a function) is called once per failed subgraph call, not once per field the failure reached, and once for each hidden error of a subgraph response that joined several when the first of them is hidden; the rest is #230.
+  - An unknown `forwardSubgraphErrors` value throws from `createRouter` with `subgraphs` too, instead of rejecting `router.ready`.
+  - The body of a redirect answer from a subgraph is cancelled before the call is refused, so its connection is released.
+  - The `timeout` refusal quotes a string value (`got "30"`), so it does not read as the number.
+  - Docs: the troubleshooting pages list the plain-POST subscription refusal and the missing headings, and the errors guide says what `'coded'` shows outside production.
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+  - @softistx/graxia@0.16.0
+  - @softistx/graxia-federation@0.1.0
+  - @softistx/graxia-mcp@0.2.1

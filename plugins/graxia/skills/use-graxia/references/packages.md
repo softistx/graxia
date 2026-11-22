@@ -6,7 +6,7 @@ One entry per published package: what it is, how to install it, its peers, the p
 
 ## @softistx/graxia
 
-The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HTTP, error masking, subscriptions over SSE and WebSocket, @defer and @stream, a typed PubSub, in-process execute and a test client (0.15.0)
+The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HTTP, error masking, subscriptions over SSE and WebSocket, @defer and @stream, a typed PubSub, in-process execute and a test client (0.16.0)
 
 - Install: `bun add @softistx/graxia graphql`
 - Peers: `@softistx/telemetry` `^0.5.0` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
@@ -49,10 +49,10 @@ The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HT
 
 ## @softistx/graxia-envelop
 
-Run Envelop plugins inside graxia with one adapter (0.2.0)
+Run Envelop plugins inside graxia with one adapter (0.2.1)
 
 - Install: `bun add @softistx/graxia-envelop @envelop/core @softistx/graxia graphql`
-- Peers: `@envelop/core` `^5.6.1 || ^6.0.1`, `@softistx/graxia` `^0.15.0`, `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Peers: `@envelop/core` `^5.6.1 || ^6.0.1`, `@softistx/graxia` `^0.16.0`, `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-envelop`: `EnvelopPlugin`, `FromEnvelopOptions`, `fromEnvelop`
 - Docs, in the installed package:
@@ -62,10 +62,10 @@ Run Envelop plugins inside graxia with one adapter (0.2.0)
 
 ## @softistx/graxia-federation
 
-Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph (not published yet)
+Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph (0.1.0)
 
-- Not on npm yet.
-- Peers: `@softistx/graxia` `^0.15.0`, `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Install: `bun add @softistx/graxia-federation @softistx/graxia graphql`
+- Peers: `@softistx/graxia` `^0.16.0`, `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-federation`: `EntityKey`, `EntityReference`, `EntityResolvers`, `FEDERATION_ERROR_CODES`, `FEDERATION_VERSIONS`, `FederationErrorCode`, `FederationVersion`, `LATEST_FEDERATION_VERSION`, `ReferenceResolver`, `ReferenceResult`, `ReferencesResolver`, `SubgraphAuthOptions`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`, `SubgraphResolvers`, `SubgraphSchemaOptions`, `SubgraphTypeDefs`, `SubgraphTypeResolvers`, `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`
   - `@softistx/graxia-federation/compose`: `ApiSchemaError`, `ApiSchemaResult`, `CompositionError`, `CompositionErrorLocation`, `SupergraphChange`, `SupergraphChangeSeverity`, `SupergraphCheckError`, `SupergraphCheckFailure`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphFailure`, `SupergraphResult`, `SupergraphSubgraph`, `SupergraphSuccess`, `apiSchemaFromSupergraph`, `checkSupergraph`, `composeSupergraph`, `formatCompositionErrors`
@@ -81,10 +81,10 @@ Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation d
 
 ## @softistx/graxia-graphiql
 
-GraphiQL 4 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.3.0)
+GraphiQL 4 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.4.0)
 
 - Install: `bun add @softistx/graxia-graphiql @softistx/graxia`
-- Peers: `@softistx/graxia` `^0.15.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Peers: `@softistx/graxia` `^0.16.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-graphiql`: `ApolloSandboxOptions`, `GraphiQLOptions`, `SandboxInitialState`, `apolloSandbox`, `graphiql`, `sandboxContentSecurityPolicy`
 - Docs, in the installed package:
@@ -95,10 +95,10 @@ GraphiQL 4 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.3.0
 
 ## @softistx/graxia-mcp
 
-Model Context Protocol server over graxia: stateless Streamable HTTP with graphql_schema, graphql_query and graphql_mutate tools, and persisted operations as typed tools (0.2.0)
+Model Context Protocol server over graxia: stateless Streamable HTTP with graphql_schema, graphql_query and graphql_mutate tools, and persisted operations as typed tools (0.2.1)
 
 - Install: `bun add @softistx/graxia-mcp @softistx/graxia graphql`
-- Peers: `@softistx/graxia` `^0.15.0`, `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Peers: `@softistx/graxia` `^0.16.0`, `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-mcp`: `Can`, `Mcp`, `McpAuthInfo`, `McpAuthOptions`, `McpErrorCode`, `McpHost`, `McpOperationInfo`, `McpOperationsOptions`, `McpOptions`, `McpScopes`, `createMcp`, `mcpAuth`
 - Docs, in the installed package:
@@ -113,10 +113,10 @@ Model Context Protocol server over graxia: stateless Streamable HTTP with graphq
 
 ## @softistx/graxia-redis
 
-Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis (0.3.0)
+Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis (0.3.1)
 
 - Install: `bun add @softistx/graxia-redis @softistx/graxia @softistx/redis`
-- Peers: `@softistx/graxia` `^0.15.0`, `@softistx/redis` `^0.24.1`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Peers: `@softistx/graxia` `^0.16.0`, `@softistx/redis` `^0.24.1`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-redis`: `RedisCacheOptions`, `RedisConnection`, `RedisFieldLimit`, `RedisFieldLimitOptions`, `RedisPubSub`, `RedisPubSubOptions`, `redisCache`, `redisFieldLimit`, `redisPubSub`
 - Docs, in the installed package:
@@ -126,10 +126,10 @@ Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis
 
 ## @softistx/graxia-router
 
-Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (not published yet)
+Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (0.1.0)
 
-- Not on npm yet.
-- Peers: `@softistx/graxia` `^0.15.0`, `@softistx/graxia-mcp` `^0.2.0` (optional), `@softistx/telemetry` `^0.5.0` (optional), `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Install: `bun add @softistx/graxia-router @softistx/graxia graphql`
+- Peers: `@softistx/graxia` `^0.16.0`, `@softistx/graxia-mcp` `^0.2.1` (optional), `@softistx/telemetry` `^0.5.0` (optional), `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
 - Entry points and their public names:
   - `@softistx/graxia-router`: `CheckSubgraphs`, `CheckedRouterOptions`, `DEFAULT_SUBGRAPH_TIMEOUT_MS`, `DevCommand`, `DevConfig`, `EXPLAIN_HEADER`, `ExplainInput`, `FileSupergraph`, `ForwardSubgraphErrors`, `HealthOptions`, `InProcessSubgraph`, `MAX_SUBGRAPH_ATTEMPTS`, `MAX_SUBGRAPH_TIMEOUT_MS`, `OnPlanDone`, `OnPlanPayload`, `OnSubgraphErrorPayload`, `OnSubgraphRequestDone`, `OnSubgraphRequestPayload`, `OnSubgraphResponsePayload`, `OnSupergraphPayload`, `PlanCacheOptions`, `PlanCall`, `PlanFetch`, `PlanField`, `PlanRecord`, `PlanStep`, `PropagateOptions`, `PropagateSubgraph`, `QueryPlan`, `ROUTER_ERROR_CODES`, `ReloadOptions`, `ReloadResult`, `Router`, `RouterConfig`, `RouterErrorCode`, `RouterOptions`, `RouterOwnOptions`, `RouterPhase`, `RouterPlugin`, `RouterSharedOptions`, `RouterSource`, `ServerConfig`, `SigningOptions`, `SubgraphApp`, `SubgraphEntry`, `SubgraphError`, `SubgraphFetch`, `SubgraphFetchInit`, `SubgraphOverride`, `SubgraphResult`, `SubscriptionTransport`, `SupergraphInfo`, `SupergraphSource`, `UrlSubgraph`, `UrlSupergraph`, `WarmupOptions`, `createRouter`, `defineRouterConfig`, `defineRouterPlugin`, `loadRouterConfig`, `parseRouterConfig`, `planRecordOf`
   - `@softistx/graxia-router/mcp`: `DEFAULT_MCP_DRAIN_MS`, `ROUTER_MCP_ERROR_CODES`, `RouterMcp`, `RouterMcpError`, `RouterMcpErrorCode`, `RouterMcpOptions`, `RouterMcpRefresh`, `TagPermission`, `routerMcp`
