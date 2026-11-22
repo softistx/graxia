@@ -13,8 +13,9 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 - **Subgraph errors masked in production** — with `NODE_ENV=production` a client reads only the errors a
   subgraph gave a code of its own, reduced to their message, path, code and fix. The three `SUBGRAPH_*`
   failures, and any error a subgraph returned without a code or with `INTERNAL_SERVER_ERROR`, are masked
-  like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so a subgraph that masks
-  nothing leaks nothing through the router. `forwardSubgraphErrors: 'verbatim'` opts out. See
+  like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so an uncoded error of a
+  subgraph that masks nothing does not cross the router (a coded error forwards its `message` and `fix` as
+  the subgraph wrote them). `forwardSubgraphErrors: 'verbatim'` opts out. See
   [errors and masking](./guide/errors.md).
 - **Subgraphs in process, composed at start** — `subgraphs` takes apps of the router's process, urls or a
   mix. The router reads each SDL, composes the supergraph when it starts (`router.ready` rejects with the

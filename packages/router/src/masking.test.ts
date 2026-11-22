@@ -125,10 +125,56 @@ describe('in production, a subgraph that did not mask', () => {
 		);
 		const result = await at.router.execute({ document: ME });
 		expect(result.data).toEqual({ me: null });
+		expect(result.errors).toHaveLength(1);
 		expect(result.errors?.[0]?.message).toBe('Unexpected error.');
 		expectNoLeak(result);
-		expect(at.unexpected).toHaveLength(1);
-		expect(at.unexpected[0]).toBeInstanceOf(SubgraphError);
+		// The field throws the first; the report carries every one of them.
+		const reported = at.unexpected as SubgraphError[];
+		expect(reported).toHaveLength(2);
+		expect(reported.every((error) => error instanceof SubgraphError)).toBe(
+			true,
+		);
+		expect(reported.map((error) => error.cause)).toEqual([
+			leak,
+			{ message: DB_URL },
+		]);
+	});
+
+	test('a reporter that throws on the first still receives the ones joined with it', async () => {
+		const seen: unknown[] = [];
+		await using at = inProduction({
+			...brokenUsers(() =>
+				Response.json({ data: null, errors: [leak, { message: DB_URL }] }),
+			),
+			onUnexpected: (error) => {
+				seen.push((error as SubgraphError).cause);
+				if (seen.length === 1) throw new Error('the log is down');
+			},
+		});
+		const result = await at.router.execute({ document: ME });
+		expect(result.errors?.[0]?.message).toBe('Unexpected error.');
+		expect(seen).toEqual([leak, { message: DB_URL }]);
+	});
+
+	test('a coded error joined with hidden ones is not reported, the hidden ones are', async () => {
+		const coded = {
+			message: 'Sign in.',
+			extensions: { code: 'UNAUTHENTICATED' },
+		};
+		await using at = inProduction(
+			brokenUsers(() =>
+				Response.json({
+					data: null,
+					errors: [leak, coded, { message: DB_URL }],
+				}),
+			),
+		);
+		const result = await at.router.execute({ document: ME });
+		expect(result.errors?.[0]?.message).toBe('Unexpected error.');
+		expect((at.unexpected as SubgraphError[]).map((e) => e.cause)).toEqual([
+			leak,
+			{ message: DB_URL },
+		]);
 	});
 
 	test('an error on an entity fetched for another subgraph is masked at its field', async () => {

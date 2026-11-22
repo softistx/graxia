@@ -168,6 +168,29 @@ describe('a start that fails', () => {
 	});
 });
 
+describe('an option createGraxia refuses', () => {
+	const PATH = 'path must start with "/" (or be false)';
+
+	test('over a supergraph, createRouter throws it', () => {
+		expect(() =>
+			createRouter({ supergraph: fx.supergraphSdl, path: 'graphql' }),
+		).toThrow(PATH);
+	});
+
+	test('composing at start, ready rejects with it: core checks it when it is given the schema', async () => {
+		const reported: unknown[] = [];
+		const router = createRouter({
+			subgraphs: { users: { url: 'http://users.local/graphql', sdl: USERS } },
+			path: 'graphql',
+			onUnexpected: (error, info) => reported.push([error, info.phase]),
+		});
+		const error = await router.ready.catch((reason: unknown) => reason);
+		expect(error).toBeInstanceOf(GraxiaConfigError);
+		expect((error as Error).message).toBe(PATH);
+		expect(reported).toEqual([[error, 'setup']]);
+	});
+});
+
 describe('options that are refused at once', () => {
 	test.each([
 		[
@@ -195,6 +218,18 @@ describe('options that are refused at once', () => {
 		[
 			{ subgraphs: { users: { app: { fetch() {} }, sdl: 'type Query' } } },
 			/^subgraphs\.users has both app and sdl: /,
+		],
+		[
+			{ subgraphs: { users: { fetch() {} } }, forwardSubgraphErrors: 'all' },
+			"forwardSubgraphErrors must be 'coded' or 'verbatim'; got \"all\".",
+		],
+		[
+			{ subgraphs: { users: { fetch() {} } }, subgraphTimeoutMs: 0 },
+			/^subgraphTimeoutMs must be a whole number of milliseconds from 1 to \d+; got 0\.$/,
+		],
+		[
+			{ subgraphs: { users: { app: { fetch() {} }, timeoutMs: 1.5 } } },
+			/^subgraphs\.users\.timeoutMs must be a whole number of milliseconds from 1 to \d+; got 1\.5\.$/,
 		],
 		[
 			{ subgraphs: { users: { fetch() {} } }, keys: 'secret' },

@@ -296,7 +296,7 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
-const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
 const body = JSON.stringify({ query: '{ _service { sdl } }' });
 const token = await signSubgraphToken({ name: 'products', key, body });
 await fetch('https://products.internal/graphql', {
@@ -336,7 +336,7 @@ To read the reason on the subgraph's side:
 import { verifySubgraphToken } from '@softistx/graxia-federation/token';
 
 const keys = {
-	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+	current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 };
 
 /** `token` is the header's value, `body` the request body as text. */
@@ -381,6 +381,11 @@ A `GraxiaConfigError`: `keys` is an object without `current`, such as `{ previou
 key passed where a key set is expected. Pass `keys: { current: { kid, secret } }`, with `previous`
 beside it during a rotation, or a list: `keys: [{ kid, secret }]`.
 
+## A signing key must be a subgraph key, { kid, secret }, or a key set, { current, previous? }
+
+A `GraxiaConfigError` from `assertSigningKey`: the value is not an object, such as the secret passed alone.
+Pass the key itself, `{ kid: '2026-11', secret }`, or the key set whose `current` signs.
+
 ## A subgraph key needs a "kid": one line of 1 to 128 characters, such as "2026-11".
 
 A `GraxiaConfigError`: a key has no `kid`, an empty one, one over 128 characters or one with a line
@@ -408,7 +413,7 @@ or has a character outside `A-Z`, `a-z`, `0-9`, `-` and `_` (a `.` would split t
 
 A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
 `verifySubgraphToken`: `skewSeconds` is negative, `NaN` or infinite. An environment variable read with
-`Number()` gives `NaN` when it is not set: `skewSeconds: Number(process.env.SKEW ?? 5)`.
+`Number()` gives `NaN` when it is not set: `skewSeconds: Number(process.env['SKEW'] ?? 5)`.
 
 ## "maxTtlSeconds" must be a positive number of seconds
 
@@ -431,7 +436,9 @@ import { subgraphAuth } from '@softistx/graxia-federation';
 
 subgraphAuth({
 	name: 'products',
-	keys: { current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! } },
+	keys: {
+		current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
+	},
 });
 ```
 
@@ -704,8 +711,3 @@ if (check.ok && check.breaking.length > 0) process.exit(1);
 
 Expected: the check compares what a client can query, and the move changes only which subgraph answers.
 A change in the `join__` directives, a subgraph url or a `@key` is never listed.
-
-## A signing key must be a subgraph key, { kid, secret }, or a key set, { current, previous? }
-
-A `GraxiaConfigError` from `assertSigningKey`: the value is not an object, such as the secret passed alone.
-Pass the key itself, `{ kid: '2026-11', secret }`, or the key set whose `current` signs.

@@ -109,7 +109,10 @@ server in another framework, a graxia subgraph whose `maskError` was replaced) s
 credentials they may hold, to every client of the router. One such subgraph is enough. Keep `'coded'` on
 a public router.
 
-`'coded'` can also be set outside production, to see locally what production clients will read.
+`'coded'` can also be set outside production, to see locally what production clients will read of the
+errors a subgraph returned. It does not hide a call that failed: outside production such a call still
+shows its `SUBGRAPH_*` code, with `extensions.subgraph` (the subgraph's name), `extensions.status` (the
+status it answered, when it answered) and a `fix`. Only `NODE_ENV=production` masks those.
 `extensions.subgraph` is added in `'verbatim'` outside production only, so the names of your services
 stay out of public responses.
 
@@ -190,7 +193,12 @@ says, and the response names no subgraph.
 ## Logging what was masked
 
 Everything the router masks goes to `onUnexpected` as a `SubgraphError`, with the correlation id the
-client received:
+client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
+call that failed behind several fields (one `_entities` call for twenty entities) masks an error at each
+of them and is reported once. A subgraph response that held several errors the router does not forward
+reports each of them, though the field shows one, when the first of them is one the router does not
+forward; behind a first error that is forwarded, the others are not reported yet
+([#230](https://github.com/softistx/graxia/issues/230)).
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

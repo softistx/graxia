@@ -71,6 +71,30 @@ describe('in production', () => {
 	);
 });
 
+describe('in production, one failed call behind several fields', () => {
+	test('is masked at each field and reported once', async () => {
+		await using at = inProduction(brokenUsers(() => new Response('nope')));
+		const result = await at.router.execute({
+			document: '{ products { reviews { author { name } } } }',
+		});
+		// One `_entities` call for every author, which failed: an error per field, one failure.
+		expect(result.errors?.length).toBeGreaterThan(1);
+		for (const error of result.errors ?? [])
+			expect(error.message).toBe('Unexpected error.');
+		expect(at.unexpected).toHaveLength(1);
+		const [reported] = at.unexpected as SubgraphError[];
+		expect(reported).toBeInstanceOf(SubgraphError);
+		expect(reported?.code).toBe('SUBGRAPH_BAD_RESPONSE');
+	});
+
+	test('two requests that fail are two reports', async () => {
+		await using at = inProduction(brokenUsers(() => new Response('nope')));
+		await at.router.execute({ document: ME });
+		await at.router.execute({ document: ME });
+		expect(at.unexpected).toHaveLength(2);
+	});
+});
+
 describe('the client leaves', () => {
 	test('the subgraph call is aborted and no subgraph failure is named', async () => {
 		let aborted = false;

@@ -188,7 +188,7 @@ const graxia = createGraxia({
 		subgraphAuth({
 			name: 'products',
 			keys: {
-				current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+				current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 			},
 			// protect: 'federation' keeps the public fields open
 		}),
@@ -204,7 +204,7 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
-const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
 const body = JSON.stringify({ query: '{ _service { sdl } }' });
 const token = await signSubgraphToken({ name: 'products', key, body });
 await fetch('https://products.internal/graphql', {

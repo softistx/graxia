@@ -2,6 +2,7 @@ import {
 	type CoreContext,
 	type Graxia,
 	GraxiaConfigError,
+	GraxiaExecuteError,
 	type GraxiaOptions,
 	type NeededContext,
 	type NoPlugins,
@@ -130,6 +131,33 @@ function notStarted(): Response {
 	);
 }
 
+/**
+ * What a request gets from a router disposed while it was composing: what a
+ * disposed instance answers (core's `shuttingDown`, internal to core).
+ */
+function shuttingDown(): Response {
+	const body = JSON.stringify({
+		errors: [
+			{
+				message: 'Server is shutting down.',
+				extensions: {
+					code: 'SHUTTING_DOWN',
+					fix: 'Retry the request in a few seconds, once the server is back.',
+				},
+			},
+		],
+	});
+	// No `x-request-id`: there is no instance to give the request one.
+	return new Response(body, {
+		status: 503,
+		headers: {
+			connection: 'close',
+			'content-length': String(Buffer.byteLength(body)),
+			'content-type': 'application/json; charset=utf-8',
+		},
+	});
+}
+
 /** The instance behind a started router, for a member that cannot wait for it. */
 function instanceOf<HostCtx extends object>(
 	start: Start<HostCtx>,
@@ -167,19 +195,35 @@ function build<HostCtx extends object>(
 		// Requests wait for the composition, as core's wait for `ready`.
 		fetch: (...args) =>
 			start.graxia?.fetch(...args) ??
-			start.loaded.then((graxia) => graxia.fetch(...args), notStarted),
+			start.loaded.then(
+				(graxia) => graxia.fetch(...args),
+				() => (start.cancelled ? shuttingDown() : notStarted()),
+			),
 		execute: (args) =>
 			start.graxia?.execute(args) ??
-			start.loaded.then((graxia) => graxia.execute(args)),
+			start.loaded.then(
+				(graxia) => graxia.execute(args),
+				(failure: unknown) => {
+					if (!start.cancelled) throw failure;
+					throw new GraxiaExecuteError(
+						'Server is shutting down.',
+						shuttingDown(),
+						{ cause: failure },
+					);
+				},
+			),
 		serve: (...args) => instanceOf(start, 'serve').serve(...args),
 		upgrade: (...args) => instanceOf(start, 'upgrade').upgrade(...args),
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
-		dispose: (disposeOptions) =>
-			start.graxia?.dispose(disposeOptions) ??
-			start.loaded.then(
+		dispose: (disposeOptions) => {
+			if (start.graxia) return start.graxia.dispose(disposeOptions);
+			// Still composing: the SDL reads are given up, not waited for.
+			start.cancel();
+			return start.loaded.then(
 				(graxia) => graxia.dispose(disposeOptions),
 				() => {},
-			),
+			);
+		},
 		[Symbol.asyncDispose]: () => router.dispose(),
 	};
 	// `createTestClient(router)` reads it as it would on the instance itself.

@@ -94,6 +94,12 @@ At a package's first publish, drop its "not published yet" wording from README.m
   rather than throw on the first. A fourth manifest format in core is added there too
   (`operations-tools.test.ts` runs the three).
 
+- `packages/router/src/create-router.ts` copies two things core keeps internal. `CSRF_HEADER` is
+  `Symbol.for('graxia.csrfHeader')`, core's `csrfHeaderKey` (`packages/core/src/security/header-key.ts`): the
+  router mirrors it so `createTestClient(router)` reads it. `shuttingDown` repeats the `503` `SHUTTING_DOWN`
+  body of core's `shuttingDown` (`packages/core/src/server/request.ts`), for a router disposed while it was
+  still composing, which has no instance to answer (so no `x-request-id`). Change core's key or wording, change the copies
+  (`create-router.test.ts`, `start-lifecycle.test.ts`).
 - `packages/federation/src/types.ts` `ReferenceContextCheck` repeats the property name of core's
   `ResolversContextMismatch` (`createSchema<Ctx>: these resolvers expect another context (see expected)`):
   core does not export it, and one troubleshooting entry covers both refusals. Change core's wording, change the copy.
