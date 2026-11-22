@@ -16,7 +16,7 @@ import type { SubgraphResult } from './response';
 import { openSse } from './sse-client';
 import { type Fail, iterate, single } from './subscribe-iterate';
 import type { Upstream } from './upstream';
-import { openWs } from './ws-client';
+import { openWs } from './ws';
 
 /** How the router reaches a subgraph for a subscription. */
 export type SubscribeVia =

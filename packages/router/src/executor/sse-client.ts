@@ -27,10 +27,13 @@ export async function* readEvents(
 	try {
 		for (;;) {
 			const chunk = await Promise.race([reader.read(), stopped]);
-			if (chunk.done) return;
-			buffer += decoder.decode(chunk.value, { stream: true });
+			// At the end of the stream a held `\r` is a line end.
+			if (chunk.done) {
+				if (!buffer.endsWith('\r')) return;
+				buffer += '\n';
+			} else buffer += decoder.decode(chunk.value, { stream: true });
 			// A trailing `\r` may be half a CRLF: it waits for the next chunk.
-			const lone = buffer.endsWith('\r');
+			const lone = !chunk.done && buffer.endsWith('\r');
 			const lines = (lone ? buffer.slice(0, -1) : buffer).split(/\r\n|\n|\r/);
 			// The last piece may be half a line.
 			buffer = (lines.pop() ?? '') + (lone ? '\r' : '');
@@ -44,6 +47,7 @@ export async function* readEvents(
 				else if (line.startsWith('data:'))
 					data.push(line.slice(5).replace(/^ /, ''));
 			}
+			if (chunk.done) return;
 		}
 	} finally {
 		await reader.cancel().catch(() => {});

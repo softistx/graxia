@@ -65,6 +65,12 @@ describe('readEvents', () => {
 		]);
 	});
 
+	test('a held CR at the end of the stream ends the line', async () => {
+		expect(await eventsOf(['event: complete\ndata:\r\n\r'])).toEqual([
+			{ event: 'complete', data: '' },
+		]);
+	});
+
 	test('reads complete with no data', async () => {
 		expect(await eventsOf(['event: complete\ndata:\n\n'])).toEqual([
 			{ event: 'complete', data: '' },

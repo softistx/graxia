@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { openWs } from './executor/ws-client';
+import { openWs } from './executor/ws';
 import { closedUrl, serveRaw } from './fixtures.test-util';
 import { createRouter } from './index';
 import { startFeed, startStack } from './subscriptions.test-util';
