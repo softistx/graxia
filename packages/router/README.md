@@ -52,6 +52,8 @@ const fromRegistry = createRouter({
 await fromFile.reload(); // read it now: { id, changed }
 ```
 
+A `url` is read over https: a plain `http:` url is refused unless its host is `localhost`, `127.0.0.1` or `::1`, or `allowInsecure: true` is set, and a redirect to plain http is refused the same way (at most 5 redirects, `headers` go only to the origin you gave). The body is read as a stream and capped by `maxBytes` (10 MiB by default); a larger one is refused and the router keeps serving the supergraph it has.
+
 A new supergraph is built and ready before it takes over, requests in flight finish on the schema they started on, and a bad one is kept out and reported to `onUnexpected`. See [the guide](./docs/guide/supergraph-and-hot-reload.md).
 
 ## Edge options
@@ -266,7 +268,7 @@ Bun.serve({
 });
 ```
 
-`{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address.
+`{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address. `router.dispose()` also disposes the MCP tools (the ones still draining included) before the router closes; `mcp.dispose()` by hand stays safe, before or after, and runs once.
 
 An AI agent reads the supergraph's public schema (never an `@inaccessible` field) and calls its tools through the router. The tools are rebuilt when the supergraph changes; a supergraph they cannot be built for stops the previous tools (the endpoint answers 503 with the error) and is reported. `@tag` can drive `can`. Optional peer `@softistx/graxia-mcp`. See [MCP over the supergraph](./docs/guide/mcp.md).
 

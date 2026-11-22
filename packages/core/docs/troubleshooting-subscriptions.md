@@ -57,6 +57,11 @@ event (`graphql-ws` does). See the [close codes](./guide/websocket.md#close-code
 Close code **4403**. `onConnect` returned `false` or threw an `exposedError`. Check the
 `connectionParams` the client sent.
 
+A socket that was acknowledged and later closed with 4403 reached its age limit: a plugin closed it
+(`state.get(webSocketKey)?.close(4403, …)`), as `subgraphAuth`'s `maxConnectionAgeSeconds` does for the
+sockets of a federation router. Reconnect with a new token and resubscribe; `@softistx/graxia-router` does it
+for its own upstream sockets. Events published while a client is disconnected are not replayed.
+
 ## Connection initialisation timeout
 
 Close code **4408**. No `connection_init` within `connectionInitWaitTimeout` (3 s). A hand-made client

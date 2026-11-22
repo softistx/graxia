@@ -237,17 +237,21 @@ The worked example, `node_modules/@softistx/graxia-router/docs/guide/federation-
 
 ### What production changes in the router
 
-With `NODE_ENV=production`, read once when `createRouter` runs:
+Production is the router's default, whatever `NODE_ENV` says: what a client reads of an error follows core's
+`maskErrors`, read once when `createRouter` runs, and `maskErrors` masks unless it is `false`
+(`graxia-router start` masks unless its config says `maskErrors: false`; `graxia-router dev` unmasks).
 
-- **Errors are masked.** A subgraph that is down, slow or answers garbage gives `Unexpected error.` with a
-  correlation id (the codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` and `SUBGRAPH_BAD_RESPONSE` are
-  masked like any unexpected error and reported to `onUnexpected`). An error a subgraph returned reaches
-  the client only when it carries an `extensions.code` of its own, reduced to `message`, `path`, `code` and
-  `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'` opts out: use it only when
-  every subgraph masks its own errors. The planner's own errors (a field no subgraph can resolve) are not
-  masked yet: their wording, with the field's name, reaches the client (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
-- **Explain is off.** `explain: true` and `x-graxia-explain: 1` add no `extensions.queryPlan`. Monitor
-  with the spans (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
+- **Errors are masked** (while `maskErrors` is not `false`). A subgraph that is down, slow or answers garbage
+  gives `Unexpected error.` with a correlation id (the codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` and
+  `SUBGRAPH_BAD_RESPONSE` are masked like any unexpected error and reported to `onUnexpected`). An error a
+  subgraph returned reaches the client only when it carries an `extensions.code` of its own, reduced to
+  `message`, `path`, `code` and `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'`
+  opts out: use it only when every subgraph masks its own errors. The planner's own errors (a field no
+  subgraph can resolve) are not masked yet: their wording, with the field's name, reaches the client
+  (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
+- **Explain is off** unless `maskErrors` is `false`. `explain: true` and `x-graxia-explain: 1` add no
+  `extensions.queryPlan` on a masked router. Monitor with the spans
+  (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
 - **Introspection and suggestions are off**, and trusted documents are `strict`, as for any instance.
 - **`graxia-router dev` is not production.** Its event stream, its explain and the GraphiQL overlay exist
   only there; run `graxia-router start` (`node_modules/@softistx/graxia-router/docs/guide/cli.md`) or your own `Bun.serve`.
@@ -267,6 +271,9 @@ the subgraphs: its limits, CSRF, `allowedOrigins` and rate limit apply once, the
   timeout, or the client sees a gateway timeout in place of `SUBGRAPH_TIMEOUT`. A federated subscription
   holds one upstream connection per client: raise the proxy's idle timeout as for any SSE or WebSocket
   endpoint, and give a `ws` subgraph an `https:` url outside a trusted network.
+  A subgraph that bounds its sockets (`subgraphAuth`'s `maxConnectionAgeSeconds`, 300 s by default) closes a
+  `ws` upstream with `4403` at that age; the router reopens it with a freshly signed token and the client's
+  stream goes on, but events published during the reopening are missed.
 
 ### Signing keys and rotation
 
@@ -347,8 +354,8 @@ generation: requests finish on the schema they started on and sockets close with
 
 ### Before you ship a router
 
-- [ ] `NODE_ENV=production`: a failed subgraph call answers `Unexpected error.` and `onUnexpected` gets it.
-- [ ] `x-graxia-explain: 1` returns no `queryPlan`; introspection is refused.
+- [ ] `maskErrors` is not `false`: a failed subgraph call answers `Unexpected error.` and `onUnexpected` gets it.
+- [ ] `x-graxia-explain: 1` returns no `queryPlan` (explain needs `maskErrors: false`); introspection is refused.
 - [ ] A direct, unsigned call to each subgraph is refused, and the router is answered.
 - [ ] `SUBGRAPH_SECRET` comes from the secret store, with a rotation plan.
 - [ ] `/readyz` is `503` until the supergraph is served, and after `SIGTERM`.

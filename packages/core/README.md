@@ -467,7 +467,7 @@ for await (const result of client.iterate({
 ### Over WebSocket
 
 `graphql-transport-ws` on Bun's WebSocket is on by default, on the same path, for the `graphql-ws`
-client. `connectionParams` reach `onConnect`, the context (`init.connectionParams` in the `context` factory) and `onParams` (its `connectionParams`); `dispose()` closes sockets with 1001.
+client. `connectionParams` reach `onConnect`, the context (`init.connectionParams` in the `context` factory) and `onParams` (its `connectionParams`); `dispose()` closes sockets with 1001. A plugin closes the socket of its operation through `state.get(webSocketKey)`, a `WebSocketHandle` with `close(code, reason)` and a `signal` that aborts when the socket closes (see the [WebSocket guide](./docs/guide/websocket.md#closing-a-socket-from-a-plugin)).
 
 ```ts
 const live = createGraxia({

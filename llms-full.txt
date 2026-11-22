@@ -473,7 +473,7 @@ for await (const result of client.iterate({
 ### Over WebSocket
 
 `graphql-transport-ws` on Bun's WebSocket is on by default, on the same path, for the `graphql-ws`
-client. `connectionParams` reach `onConnect`, the context (`init.connectionParams` in the `context` factory) and `onParams` (its `connectionParams`); `dispose()` closes sockets with 1001.
+client. `connectionParams` reach `onConnect`, the context (`init.connectionParams` in the `context` factory) and `onParams` (its `connectionParams`); `dispose()` closes sockets with 1001. A plugin closes the socket of its operation through `state.get(webSocketKey)`, a `WebSocketHandle` with `close(code, reason)` and a `signal` that aborts when the socket closes (see the [WebSocket guide](./docs/guide/websocket.md#closing-a-socket-from-a-plugin)).
 
 ```ts
 const live = createGraxia({
@@ -3140,17 +3140,21 @@ The worked example, `node_modules/@softistx/graxia-router/docs/guide/federation-
 
 ### What production changes in the router
 
-With `NODE_ENV=production`, read once when `createRouter` runs:
+Production is the router's default, whatever `NODE_ENV` says: what a client reads of an error follows core's
+`maskErrors`, read once when `createRouter` runs, and `maskErrors` masks unless it is `false`
+(`graxia-router start` masks unless its config says `maskErrors: false`; `graxia-router dev` unmasks).
 
-- **Errors are masked.** A subgraph that is down, slow or answers garbage gives `Unexpected error.` with a
-  correlation id (the codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` and `SUBGRAPH_BAD_RESPONSE` are
-  masked like any unexpected error and reported to `onUnexpected`). An error a subgraph returned reaches
-  the client only when it carries an `extensions.code` of its own, reduced to `message`, `path`, `code` and
-  `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'` opts out: use it only when
-  every subgraph masks its own errors. The planner's own errors (a field no subgraph can resolve) are not
-  masked yet: their wording, with the field's name, reaches the client (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
-- **Explain is off.** `explain: true` and `x-graxia-explain: 1` add no `extensions.queryPlan`. Monitor
-  with the spans (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
+- **Errors are masked** (while `maskErrors` is not `false`). A subgraph that is down, slow or answers garbage
+  gives `Unexpected error.` with a correlation id (the codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` and
+  `SUBGRAPH_BAD_RESPONSE` are masked like any unexpected error and reported to `onUnexpected`). An error a
+  subgraph returned reaches the client only when it carries an `extensions.code` of its own, reduced to
+  `message`, `path`, `code` and `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'`
+  opts out: use it only when every subgraph masks its own errors. The planner's own errors (a field no
+  subgraph can resolve) are not masked yet: their wording, with the field's name, reaches the client
+  (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
+- **Explain is off** unless `maskErrors` is `false`. `explain: true` and `x-graxia-explain: 1` add no
+  `extensions.queryPlan` on a masked router. Monitor with the spans
+  (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
 - **Introspection and suggestions are off**, and trusted documents are `strict`, as for any instance.
 - **`graxia-router dev` is not production.** Its event stream, its explain and the GraphiQL overlay exist
   only there; run `graxia-router start` (`node_modules/@softistx/graxia-router/docs/guide/cli.md`) or your own `Bun.serve`.
@@ -3170,6 +3174,9 @@ the subgraphs: its limits, CSRF, `allowedOrigins` and rate limit apply once, the
   timeout, or the client sees a gateway timeout in place of `SUBGRAPH_TIMEOUT`. A federated subscription
   holds one upstream connection per client: raise the proxy's idle timeout as for any SSE or WebSocket
   endpoint, and give a `ws` subgraph an `https:` url outside a trusted network.
+  A subgraph that bounds its sockets (`subgraphAuth`'s `maxConnectionAgeSeconds`, 300 s by default) closes a
+  `ws` upstream with `4403` at that age; the router reopens it with a freshly signed token and the client's
+  stream goes on, but events published during the reopening are missed.
 
 ### Signing keys and rotation
 
@@ -3250,8 +3257,8 @@ generation: requests finish on the schema they started on and sockets close with
 
 ### Before you ship a router
 
-- [ ] `NODE_ENV=production`: a failed subgraph call answers `Unexpected error.` and `onUnexpected` gets it.
-- [ ] `x-graxia-explain: 1` returns no `queryPlan`; introspection is refused.
+- [ ] `maskErrors` is not `false`: a failed subgraph call answers `Unexpected error.` and `onUnexpected` gets it.
+- [ ] `x-graxia-explain: 1` returns no `queryPlan` (explain needs `maskErrors: false`); introspection is refused.
 - [ ] A direct, unsigned call to each subgraph is refused, and the router is answered.
 - [ ] `SUBGRAPH_SECRET` comes from the secret store, with a rotation plan.
 - [ ] `/readyz` is `503` until the supergraph is served, and after `SIGTERM`.
@@ -4977,11 +4984,16 @@ timer you started for the socket can be cleared. It is `undefined` over HTTP and
 ```ts
 import { definePlugin, webSocketKey } from '@softistx/graxia';
 
+const seen = new WeakSet<object>();
+
 export const maxAge = definePlugin()({
 	name: 'max-age',
 	onParams: ({ state, connectionParams }) => {
 		const socket = state.get(webSocketKey);
 		if (!connectionParams || !socket) return;
+		// Once per socket: connectionParams is the same object for each of its operations.
+		if (seen.has(connectionParams)) return;
+		seen.add(connectionParams);
 		const timer = setTimeout(() => socket.close(4403, 'Too old'), 60_000);
 		socket.signal.addEventListener('abort', () => clearTimeout(timer), {
 			once: true,
@@ -4990,8 +5002,8 @@ export const maxAge = definePlugin()({
 });
 ```
 
-Run the setup once per socket (key it on the `connectionParams` object, which is the same for every operation
-of one socket), not once per operation.
+The setup runs once per socket, not once per operation: the `WeakSet` is keyed on the `connectionParams`
+object, which is the same for every operation of one socket (and is collected with it).
 
 Don't skip on the request's `Upgrade: websocket` header: any HTTP client can send it, so the check would be forgeable.
 A socket opened with no payload gets no skip either; refuse such a socket in `onConnect` (`return connectionParams !== undefined`).
@@ -6145,6 +6157,11 @@ event (`graphql-ws` does). See the [close codes](./guide/websocket.md#close-code
 Close code **4403**. `onConnect` returned `false` or threw an `exposedError`. Check the
 `connectionParams` the client sent.
 
+A socket that was acknowledged and later closed with 4403 reached its age limit: a plugin closed it
+(`state.get(webSocketKey)?.close(4403, …)`), as `subgraphAuth`'s `maxConnectionAgeSeconds` does for the
+sockets of a federation router. Reconnect with a new token and resubscribe; `@softistx/graxia-router` does it
+for its own upstream sockets. Events published while a client is disconnected are not replayed.
+
 ## Connection initialisation timeout
 
 Close code **4408**. No `connection_init` within `connectionInitWaitTimeout` (3 s). A hand-made client
@@ -6863,7 +6880,7 @@ await fetch('https://products.internal/graphql', {
 ```
 
 The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
-life a token may claim, a nonce cache against replay and the WebSocket form are in the
+life a token may claim, a nonce cache against replay and the WebSocket form (a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; the router reopens its subscriptions with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
 ## Compose a supergraph
@@ -7853,14 +7870,17 @@ socket.send(
 
 - The token is checked when the socket sends its first operation, and holds for the connection, within
   the age limit below.
-- **A socket does not outlive its token for ever.** From that first operation, the socket lives until
-  the sooner of `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) and the token's expiry
-  plus `skewSeconds`. Then subgraphAuth closes it with `4403` and the reason "The connection outlived its
-  subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
-  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. The router (or any client) reconnects
-  with a new token. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`, and sign tokens with a longer
-  `ttlSeconds`) for sockets that must live longer; a token's own expiry still caps the socket, so a token
-  signed for 30 seconds closes its socket after 35. The timer is cleared when the socket closes.
+- **A socket does not live for ever.** From that first operation, the socket lives for
+  `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default), whatever its token's expiry: the token's
+  expiry gates the acceptance of the connection, not its life, so a router that signs 30-second tokens keeps
+  its subscriptions open. Then subgraphAuth closes it with `4403` and the reason "The connection outlived
+  its subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
+  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. `@softistx/graxia-router` reopens a
+  subscription it holds on that close: it signs a new token, opens a new socket and subscribes the same
+  operation, so its client sees no end (events published between the close and the new acknowledgement are
+  missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
+  itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
+  timer is cleared when the socket closes.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`
@@ -8765,10 +8785,11 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
-lives until the sooner of `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by
-default) and the token's expiry plus the skew, so a leaked token cannot keep a socket for ever. Reconnect
-with a new token: a client that reconnects on close resubscribes, but events published while it is disconnected are not replayed. To keep sockets longer, raise
-`maxConnectionAgeSeconds` and sign the tokens with a longer `ttlSeconds` (up to `maxTtlSeconds`).
+lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
+its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
+subscriptions on this close with a new token (events published meanwhile are missed). Any other client
+reconnects with a new token: one that reconnects on close resubscribes, but events published while it is
+disconnected are not replayed. To keep sockets longer, raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
 
 ```ts
 subgraphAuth({
@@ -11474,6 +11495,8 @@ const fromRegistry = createRouter({
 await fromFile.reload(); // read it now: { id, changed }
 ```
 
+A `url` is read over https: a plain `http:` url is refused unless its host is `localhost`, `127.0.0.1` or `::1`, or `allowInsecure: true` is set, and a redirect to plain http is refused the same way (at most 5 redirects, `headers` go only to the origin you gave). The body is read as a stream and capped by `maxBytes` (10 MiB by default); a larger one is refused and the router keeps serving the supergraph it has.
+
 A new supergraph is built and ready before it takes over, requests in flight finish on the schema they started on, and a bad one is kept out and reported to `onUnexpected`. See [the guide](./docs/guide/supergraph-and-hot-reload.md).
 
 ## Edge options
@@ -11688,7 +11711,7 @@ Bun.serve({
 });
 ```
 
-`{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address.
+`{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address. `router.dispose()` also disposes the MCP tools (the ones still draining included) before the router closes; `mcp.dispose()` by hand stays safe, before or after, and runs once.
 
 An AI agent reads the supergraph's public schema (never an `@inaccessible` field) and calls its tools through the router. The tools are rebuilt when the supergraph changes; a supergraph they cannot be built for stops the previous tools (the endpoint answers 503 with the error) and is reported. `@tag` can drive `can`. Optional peer `@softistx/graxia-mcp`. See [MCP over the supergraph](./docs/guide/mcp.md).
 
@@ -12362,11 +12385,11 @@ subscription {
   subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
-- **The phases.** `onSubgraphRequest` runs once, when the subscription opens (its payload has
-  `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation); `onSubgraphResponse` runs for each
+- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket is reopened at its age limit (see below); its payload has
+  `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation. `onSubgraphResponse` runs for each
   event; `onSubgraphError` runs when the subscription fails. A `retry()` from `onSubgraphError` is
   ignored: a stream that began cannot be replayed, the error stands. A result a hook sets there is the
-  last one the client gets. After-hooks of `onSubgraphRequest` run once, when the subscription ends.
+  last one the client gets. The after-hooks of every `onSubgraphRequest` run, once each, when the subscription ends.
   See [router plugins](./router-plugins.md).
 
 ## Opening, ending and leaving
@@ -12377,7 +12400,17 @@ subscription {
   as for a query, and the client gets one result with the error instead of a stream.
 - **The subgraph completes.** The client's subscription completes too.
 - **The subgraph ends without completing** (connection dropped, socket closed): the client gets
-  `SUBGRAPH_UNAVAILABLE` and the stream ends.
+  `SUBGRAPH_UNAVAILABLE` and the stream ends. One close is not an end: see the next point.
+- **The socket reaches its age limit** (a `ws` subgraph). A subgraph that bounds its sockets with
+  `subgraphAuth`'s `maxConnectionAgeSeconds` closes a socket with `4403` once it is that old. The router
+  reopens the upstream with a freshly signed token (the `onSubgraphRequest` hooks run again, so the router
+  signs a new one), subscribes the same operation, and the client's stream goes on without a visible
+  break. **Events the subgraph publishes between the close and the new acknowledgement are missed**: a
+  subscription that cannot lose events resumes from its own cursor. It is bounded: a reopening refused
+  before its acknowledgement (a `4401` or `4403` at the handshake, a timeout), or a reopened socket
+  closed again within 500 ms of its opening, ends the stream with `SUBGRAPH_UNAVAILABLE`, so a subgraph
+  that always refuses is never retried in a loop. A `4403` before the acknowledgement is a refusal, not
+  an age limit.
 - **The subgraph fails mid-stream.** The error reaches the client as the last result. In production it
   is masked as any subgraph error is (see [errors and masking](./errors.md)).
 - **The client leaves, or the router is disposed.** The upstream is closed: the `sse` request is
@@ -12391,7 +12424,7 @@ subscription {
 - No keep-alive pings are sent upstream; the router answers a subgraph's `ping` with `pong`.
 - Events of a `ws` subgraph are buffered, up to 1000 not yet read by the client; past that the
   subscription fails with `SUBGRAPH_UNAVAILABLE` rather than growing without bound.
-- No automatic reconnection: a dropped subscription ends, the client resubscribes.
+- No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a `ws` socket closed with `4403` at its age limit, which is reopened (see above).
 
 ## Limits
 
@@ -15035,7 +15068,7 @@ A failure before the acknowledgement reads `could not be reached` instead. See [
 
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
-The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`).
+The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
 
 ### The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 
