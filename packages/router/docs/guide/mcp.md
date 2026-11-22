@@ -88,7 +88,7 @@ When there are no tools to serve (before the first build, after a failed build, 
 }
 ```
 
-`data.code` is `MCP_SWAP_FAILED` or `MCP_START_FAILED`; `data.fix` is the `fix` of the `RouterMcpError`. When `router.ready` itself rejects (the supergraph cannot be read or composed), `mcp.ready` rejects with the router's own error, not a `RouterMcpError`, and `fetch` answers a generic `503` with no `data.code`: fix the router first.
+`data.code` is `MCP_SWAP_FAILED` or `MCP_START_FAILED`; `data.fix` is the `fix` of the `RouterMcpError`. The `message` follows `maskErrors`: on a masked router (the default) it is a generic line (`The MCP server cannot serve the current supergraph. The details are in the router logs.`), because the full message embeds the cause (an operation name, a field, a `tags` error) that an MCP client has no business reading; the detail is in the `RouterMcpError` reported to `onError`. On an unmasked router (`maskErrors: false`, `graxia-router dev`) the `message` is the full one shown above. When `router.ready` itself rejects (the supergraph cannot be read or composed), `mcp.ready` rejects with the router's own error, not a `RouterMcpError`, and `fetch` answers a generic `503` with no `data.code`: fix the router first.
 
 ## What an agent never sees
 

@@ -113,6 +113,43 @@ describe('a supergraph swap', () => {
 		await dir.remove();
 	});
 
+	test('the 503 body keeps the cause out under maskErrors and reports it; unmasked keeps it', async () => {
+		for (const masked of [true, false]) {
+			const dir = await supergraphFile(supergraph);
+			await using router = createRouter({
+				supergraph: { file: dir.file, watch: false },
+				...(masked ? {} : { maskErrors: false }),
+			});
+			const reported: Error[] = [];
+			const mcp = routerMcp(router, {
+				name: 'shop',
+				onError: (error) => void reported.push(error as Error),
+				operations: failsOnV2,
+			});
+			await mcp.ready;
+			await dir.replace(v2);
+			await router.reload();
+			const response = await mcp.fetch(rpc('tools/list'));
+			expect(response.status).toBe(503);
+			const { error } = await bodyOf(response);
+			expect(error.data.code).toBe('MCP_SWAP_FAILED');
+			expect(error.data.fix).toContain('mcp.refresh()');
+			expect(reported).toHaveLength(1);
+			const [detail] = reported as [Error];
+			const cause = String((detail.cause as Error).message);
+			expect(cause.length).toBeGreaterThan(0);
+			expect(detail.message).toContain(cause);
+			if (masked) {
+				expect(error.message).not.toContain(cause);
+				expect(error.message).not.toContain('are stopped');
+			} else {
+				expect(error.message).toBe(detail.message);
+			}
+			await mcp.dispose();
+			await dir.remove();
+		}
+	});
+
 	test('a tag added by the new supergraph never passes the gate of the old tools', async () => {
 		const tagged = await subgraphs.compose('ratio: Int @tag(name: "staff")');
 		const dir = await supergraphFile(supergraph);
