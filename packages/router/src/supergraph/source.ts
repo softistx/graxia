@@ -1,6 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
+import { checkUrlOptions, fetchFollowing, readCapped } from './url-read';
 
 /** How long a read of the url may take: 30 seconds. */
 const URL_TIMEOUT_MS = 30_000;
@@ -40,6 +41,19 @@ export interface UrlSupergraph {
 	pollMs?: number;
 	/** Headers sent with every read (an `authorization` for a registry). */
 	headers?: Readonly<Record<string, string>>;
+	/**
+	 * Whether a plain `http:` url is accepted outside localhost: `false` by
+	 * default, so the supergraph (where signed calls and propagated headers
+	 * go) is read over https. `localhost`, `127.0.0.1` and `::1` are always
+	 * accepted.
+	 */
+	allowInsecure?: boolean;
+	/**
+	 * The largest body read, in bytes: 10 485 760 (10 MiB) by default. A
+	 * longer body (or a `Content-Length` over it) is refused and the router
+	 * keeps serving the supergraph it has.
+	 */
+	maxBytes?: number;
 }
 
 /** Where the supergraph SDL comes from: the SDL itself, a file or a url. */
@@ -139,26 +153,7 @@ function urlSource(
 	timeoutMs: number = URL_TIMEOUT_MS,
 ): Source {
 	const { url, pollMs, headers } = source;
-	if (typeof url !== 'string' || !URL.canParse(url))
-		throw new GraxiaConfigError(
-			`supergraph.url must be an absolute http or https url; got ${shown(url)}.`,
-		);
-	const parsed = new URL(url);
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-		throw new GraxiaConfigError(
-			`supergraph.url must be an http or https url; got ${shown(parsed.protocol)}.`,
-		);
-	if (headers !== undefined) {
-		try {
-			if (typeof headers !== 'object' || headers === null)
-				throw new TypeError();
-			new Headers(headers);
-		} catch {
-			throw new GraxiaConfigError(
-				'supergraph.headers must be an object of header names and string values the url is sent with.',
-			);
-		}
-	}
+	const { parsed, cap, insecureOk } = checkUrlOptions(source);
 	// Never quoted with its credentials: they are not for a log.
 	parsed.username = '';
 	parsed.password = '';
@@ -182,14 +177,18 @@ function urlSource(
 			let response: Response;
 			let sdl: string;
 			try {
-				response = await fetch(url, {
+				response = await fetchFollowing(url, {
 					headers: sent,
 					signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
+					allowInsecure: insecureOk,
+					label,
 				});
 				// The timeout and the abort cover the body too.
-				sdl = response.status === 304 ? '' : await response.text();
+				sdl =
+					response.status === 304 ? '' : await readCapped(response, cap, label);
 			} catch (cause) {
 				if (cancelled.aborted) throw cancelled.reason;
+				if (cause instanceof GraxiaConfigError) throw cause;
 				throw unreadable(cause);
 			}
 			if (response.status === 304) return undefined;

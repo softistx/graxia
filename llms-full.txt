@@ -11851,20 +11851,20 @@ Everything `createRouter` takes as data is accepted; the options below are the r
 core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`, `shutdownTimeout`,
 `plugins`, …) keep the meaning they have in `createGraxia` (`node_modules/@softistx/graxia/docs/README.md`).
 
-| Key                                          | Notes                                                                                                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers? }`. Needed unless `subgraphs` is what the router composes.                                                                                                 |
-| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                |
-| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                 |
-| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                                                                                                       |
-| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                     |
-| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                                                                                                      |
-| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                                                                                                |
-| `explain`                                    | `true` or `false`: `extensions.queryPlan` for a request with `x-graxia-explain: 1`, outside production. **On in `dev`** unless the config says `false`. See [explain over HTTP](./plan-cache.md#explain-over-http). |
-| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                                                                                                                     |
-| `health`                                     | `true`, `false` or `{ livePath?, readyPath?, drainDelayMs? }`. **On in the CLI** unless the config says `false`; off in `createRouter`.                                                                             |
-| `dev`                                        | `{ sdl?, watch?, debounceMs?, events?, commands? }` of `graxia-router dev`; ignored by the other commands. See [dev](./dev.md#the-dev-block).                                                                       |
-| `server`                                     | `{ port?, hostname? }` of `start` and `dev` (`dev` listens on `127.0.0.1` when `hostname` is unset). `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.                                       |
+| Key                                          | Notes                                                                                                                                                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers?, allowInsecure?, maxBytes? }` (https outside localhost unless `allowInsecure`; body capped at `maxBytes`, 10 MiB). Needed unless `subgraphs` is what the router composes. |
+| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                               |
+| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                                |
+| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                                                                                                                      |
+| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                                    |
+| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                                                                                                                     |
+| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                                                                                                               |
+| `explain`                                    | `true` or `false`: `extensions.queryPlan` for a request with `x-graxia-explain: 1`, outside production. **On in `dev`** unless the config says `false`. See [explain over HTTP](./plan-cache.md#explain-over-http).                |
+| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                                                                                                                                    |
+| `health`                                     | `true`, `false` or `{ livePath?, readyPath?, drainDelayMs? }`. **On in the CLI** unless the config says `false`; off in `createRouter`.                                                                                            |
+| `dev`                                        | `{ sdl?, watch?, debounceMs?, events?, commands? }` of `graxia-router dev`; ignored by the other commands. See [dev](./dev.md#the-dev-block).                                                                                      |
+| `server`                                     | `{ port?, hostname? }` of `start` and `dev` (`dev` listens on `127.0.0.1` when `hostname` is unset). `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.                                                      |
 
 ## How a config is checked
 
@@ -14094,6 +14094,21 @@ export const readOnlyCredential = defineRouterPlugin({
 
 The payload of `onSubgraphRequest` has `body`, the JSON text the call sends and the token covers.
 
+## The supergraph is a trust root
+
+The supergraph decides which URL each subgraph is called at, so whoever can change it decides where the
+signed calls, the `keys`-signed tokens and the propagated headers go. Treat its source like a deploy key:
+
+- Read it over https. A `supergraph: { url }` on plain http outside localhost is refused unless
+  `allowInsecure: true`, and even then anyone on the path can rewrite it.
+- Give a registry its own credentials (`headers: { authorization }`) and keep the url private to the
+  deploy; a `{ file }` should be writable only by the deploy.
+- `maxBytes` (10 MiB by default) bounds what a url can make the router hold in memory.
+- Keep `subgraphs` addresses on a network the router alone reaches, and give the subgraphs
+  [`nonces`](#refuse-direct-calls-to-a-subgraph).
+
+See [supergraph and hot reload](./supergraph-and-hot-reload.md).
+
 ## Limits
 
 - **The token covers the body, not the headers.** A forwarded `authorization` is not signed. Whoever can
@@ -14601,6 +14616,24 @@ only once the new supergraph is serving: a build that failed is tried again at t
 takes 30 seconds at most, polls never overlap, and the timer does not keep the process alive. The url is
 never quoted with its credentials in a message.
 
+The url is read over https. A plain `http:` url is refused at `createRouter` unless its host is `localhost`,
+`127.0.0.1` or `::1`, or `allowInsecure: true` is set (for a network you trust, such as a private mesh):
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'http://registry.internal/supergraph.graphql',
+		allowInsecure: true,
+	},
+});
+```
+
+The router follows redirects itself, up to 5: a hop to plain http outside localhost is refused the same way before it is requested (so https to http to https is refused too), and the `headers` option is sent only to the origin you gave, never to another one a redirect leads to. The body is read as a stream
+and capped at `maxBytes` (10 MiB by default): a `Content-Length` over it fails before the body is read, and a
+body that grows past it is cancelled. Either way the read fails like any other, so the router keeps serving
+the supergraph it has and reports the failure once to `onUnexpected`. The supergraph is a
+[trust root](./router-security.md#the-supergraph-is-a-trust-root).
+
 ## What happens at a swap
 
 1. The new SDL is built as a whole new generation (its schema, its plugins' `onSupergraph` with the one it
@@ -14617,7 +14650,7 @@ generation. A request that is still running at `drainMs` is aborted after a 1 se
 ## A supergraph that does not build
 
 The old generation keeps serving. The failure goes to `onUnexpected` (once for the same message, until it
-changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, an SDL that
+changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, a body over `maxBytes`, an SDL that
 is not a supergraph, an `onSupergraph` hook that throws. A hook that throws refuses the new supergraph
 before it serves anything. The hook runs while the next generation is built, before the swap, so it can see a
 supergraph that never serves when `dispose()` abandons the reload.
@@ -14662,6 +14695,8 @@ before `router.ready`.
 | ---------------------------------------- | ------- | ----------------------------------------------------------- |
 | `supergraph: { file, watch? }`           | watched | `watch: false`, or `{ debounceMs }` (whole ms, default 100) |
 | `supergraph: { url, pollMs?, headers? }` | 10 000  | `pollMs: 0` stops polling                                   |
+| `supergraph: { url, allowInsecure? }`    | `false` | plain http outside localhost is refused unless `true`       |
+| `supergraph: { url, maxBytes? }`         | 10 MiB  | whole bytes from 1; a longer body is refused                |
 | `reload: { drainMs }`                    | 30 000  | longest wait before an old generation is disposed of        |
 
 A value that is not a whole number of milliseconds from its minimum to 2147483647 is a
@@ -15374,6 +15409,36 @@ A `GraxiaConfigError` at `createRouter` (or in the config check): the url parses
 createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
 createRouter({ supergraph: { file: 'supergraph.graphql' } });
 ```
+
+### supergraph.url is plain http on "registry.example.com": the supergraph decides where signed calls go, so it is read over https.
+
+A `GraxiaConfigError` at `createRouter`, or the same text naming `the supergraph url "…"` when a redirect leads to plain http. The hop is refused before it is requested, so no header is sent to it. A `supergraph.url` on `http:` is accepted only for `localhost`, `127.0.0.1` and `::1`. Use https, or opt in for a network you trust:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({
+	supergraph: { url: 'http://registry.internal/sdl', allowInsecure: true },
+});
+```
+
+### The router could not read the supergraph url "…": the body is over supergraph.maxBytes (10485760 bytes)
+
+The url answered a `Content-Length`, or a stream, longer than `maxBytes` (10 MiB by default). The read is cancelled; at start `router.ready` rejects with it, later the router keeps serving its current supergraph and reports it once to `onUnexpected`. Check that the url answers the SDL (and not a page or a download), or raise the cap:
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/sdl',
+		maxBytes: 50 * 1024 * 1024,
+	},
+});
+```
+
+Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`.
+
+### The router could not read the supergraph url "…": it redirected more than 5 times
+
+The url answered a chain of more than five redirects (or a loop). The router follows redirects by hand, checking each hop against the https rule before requesting it, and sends the `headers` option only to the origin it was given. Put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
 
 ### The router could not read the supergraph file or url
 
