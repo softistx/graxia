@@ -1,8 +1,13 @@
+export type { RouterConfig, ServerConfig } from './config/define';
+export { defineRouterConfig } from './config/define';
+export { loadRouterConfig } from './config/load';
+export { parseRouterConfig } from './config/schema';
 export { createRouter } from './create-router';
 export type { RouterErrorCode } from './errors';
 export { ROUTER_ERROR_CODES, SubgraphError } from './errors';
 export type { SubgraphResult } from './executor/response';
 export type { SubscriptionTransport } from './executor/upstream';
+export type { HealthOptions } from './health';
 export type {
 	ForwardSubgraphErrors,
 	RouterOptions,

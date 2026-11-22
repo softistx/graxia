@@ -1,4 +1,5 @@
 import type { GraxiaServeOptions, GraxiaSocketData } from '@softistx/graxia';
+import { probeAnswer } from '../../health';
 import { stableWebsocket, upgradedBy } from '../dispatch';
 import { type Swap, type SwapState, servingOf } from './state';
 
@@ -40,6 +41,20 @@ export function upgradeOf<HostCtx extends object>(
 	};
 }
 
+/**
+ * Gives the servers that listened before the first generation the router's
+ * sockets: Bun reloads a running server's handlers, the port stays open.
+ */
+export function attachSockets<HostCtx extends object>(
+	state: SwapState<HostCtx>,
+): void {
+	if (state.waiting.size === 0) return;
+	const websocket = websocketOf(state);
+	for (const server of state.waiting)
+		(server as { reload(options: object): void }).reload({ websocket });
+	state.waiting.clear();
+}
+
 /** The router's own `serve`: one `Bun.serve` whose fetch and sockets follow the swaps. */
 export function serveOf<HostCtx extends object>(
 	state: SwapState<HostCtx>,
@@ -48,11 +63,15 @@ export function serveOf<HostCtx extends object>(
 	return (...[serveOptions]) => {
 		const { serverContext, ...bunOptions } = (serveOptions ??
 			{}) as GraxiaServeOptions & { serverContext?: Record<string, unknown> };
-		const websocket = websocketOf(state);
+		// Without probes a server needs a generation, as it always did; with them it listens at once.
+		const sockets =
+			state.parts.health && !state.active ? undefined : websocketOf(state);
 		const server = Bun.serve<GraxiaSocketData>({
 			...(bunOptions as GraxiaServeOptions),
-			websocket,
+			...(sockets ? { websocket: sockets } : {}),
 			fetch: (request, bun) => {
+				const probe = probeAnswer(state.parts.health, state, request);
+				if (probe) return probe;
 				const current = state.active;
 				if (!current) return new Response(null, { status: 503 });
 				const context = { ...serverContext, server: bun };
@@ -60,8 +79,9 @@ export function serveOf<HostCtx extends object>(
 					? upgrade(request, bun, context as never)
 					: current.fetch(request, context as never);
 			},
-		});
+		} as Bun.Serve.Options<GraxiaSocketData>);
 		state.servers.add(server);
+		if (!sockets) state.waiting.add(server);
 		return server;
 	};
 }

@@ -76,6 +76,7 @@ export function createGeneration<HostCtx extends object>(
 		signing: _signing,
 		propagate: _propagate,
 		planCache: _planCache,
+		health: _health,
 		reload: _reload,
 		...edge
 	} = options;

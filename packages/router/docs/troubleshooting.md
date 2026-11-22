@@ -3,7 +3,8 @@
 The errors a consumer can hit, headed by the message as it appears. The first part lists the errors a
 client reads in a response, by `extensions.code`; the second the `GraxiaConfigError`s `createRouter` throws
 when it is called, and the ones `router.ready` rejects with when the router composes its subgraphs at
-start; the third the errors of [router plugins](./guide/router-plugins.md).
+start; the third the errors of [router plugins](./guide/router-plugins.md); the fourth the errors of
+[the config file and the CLI](#the-router-config-and-the-cli).
 
 **Responses**
 
@@ -876,3 +877,89 @@ export const timed = definePlugin({
 	},
 });
 ```
+
+## The router config and the CLI
+
+The messages of [`graxia-router`](./guide/cli.md) and its [config file](./guide/config.md). Each config
+error starts with `router config:` and exits 2.
+
+### router config: subgraphs.products.url must be an absolute http(s) URL with no credentials, such as https://products.internal/graphql (`GraxiaConfigError`)
+
+A subgraph's `url` is not an absolute `http:` or `https:` URL, or carries a user name or password. The path
+before the message is where the value is in the file. Write the full URL; send credentials in `keys`
+or `propagate`, not in the URL:
+
+```ts
+import { defineRouterConfig } from '@softistx/graxia-router';
+
+export default defineRouterConfig({
+	subgraphs: { products: { url: 'https://products.internal/graphql' } },
+});
+```
+
+The same shape of message, `<path> must be <what>, such as <example>; got <value>.`, names a number
+that is out of range (`server.port`, `planCache.max`), a string that is too short (`keys.secret` is 32
+bytes or more) or a wrong type, for any key.
+
+### router config: \<key> has no key "\<name>". Did you mean "\<other>"? (`GraxiaConfigError`)
+
+The config holds a key the router does not know: a typo, an option of another package, or `schema` or
+`internalPlugins`, which a file cannot hold. The message lists the keys that exist at that level and the
+closest one. Rename the key, or move the option where it belongs.
+
+### router config: needs a supergraph (the SDL, { file } or { url }) or subgraphs (`GraxiaConfigError`)
+
+The config has neither `supergraph` nor `subgraphs`. Give one:
+
+```ts
+import { defineRouterConfig } from '@softistx/graxia-router';
+
+export default defineRouterConfig({
+	supergraph: { file: 'supergraph.graphql' },
+});
+```
+
+### router config: signing needs keys (`GraxiaConfigError`)
+
+`signing` sets the life of the router's tokens, and there are none without a key. Add
+`keys: { kid, secret }`, or remove `signing`.
+
+### router config: no graxia-router.config.ts, graxia-router.config.js, graxia-router.config.mjs in \<dir>
+
+`graxia-router` found no config in the working directory. Create `graxia-router.config.ts` with
+`export default defineRouterConfig({ ... })`, run the command from the directory that holds it, or pass
+`--config <path>`. A path that does not exist gives `router config: the file <path> does not exist`.
+
+### router config: \<file> has no default export / could not be imported
+
+The file loads, but exports nothing as `default`, or throws while it is imported (the message gives
+the reason). Write `export default defineRouterConfig({ ... })`, and keep top-level code that can
+throw (a missing environment variable) out of the file or guard it.
+
+### graxia-router: unknown command "\<name>" / \<command> does not take "\<flag>" / \<flag> needs a value
+
+A usage error, exit 2. The commands are `start`, `compose` and `check`; each takes the flags
+`graxia-router --help` lists, and a flag with a value takes it after a space or an `=`:
+`--out supergraph.graphql`.
+
+### router config: compose needs the subgraphs option: the supergraph option is already composed
+
+`compose` composes the config's `subgraphs`. Add `subgraphs` to the config you give it, or use the
+supergraph you already have.
+
+### compose --check: cannot read \<file>. Pass the path of the previous supergraph SDL.
+
+The file after `--check` does not exist or cannot be read (exit 2). On the first run of a pipeline
+write the supergraph with `--out` and commit it; later runs compare against it.
+
+### compose --check: the supergraph has breaking changes
+
+Exit 1. Each change printed above it is `BREAKING <TYPE>: <what changed>` with a `Fix:` line: a field or
+type removed, an argument made required, a type changed. Restore it, deprecate it first, or accept the
+change by committing the new supergraph as the one to compare against.
+
+### /readyz answers 503 
+
+`"reason":"starting"`: no supergraph is served yet: the router is reading the subgraphs' SDL or the
+supergraph file or url, or it failed to (see the logs: the process then exits 1). `"reason":"disposing"`: a
+stop began; the orchestrator should route new traffic elsewhere. `/healthz` stays `200` in both.

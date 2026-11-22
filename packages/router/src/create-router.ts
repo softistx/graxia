@@ -127,7 +127,8 @@ function build<HostCtx extends object>(
 		},
 		...whileLoading(start),
 		serve: (...args) => {
-			instanceOf(start, 'serve');
+			// With `health` on, a server may listen before the supergraph is served.
+			if (!options.health) instanceOf(start, 'serve');
 			return start.swap.serve(...args);
 		},
 		upgrade: (...args) => {

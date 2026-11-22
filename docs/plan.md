@@ -393,6 +393,7 @@ Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so chang
   - Tests: config type tests, CLI specs through `Bun.spawn`, `--check` exits 1 on a breaking change.
   - Docs: `docs/guide/cli.md`, `config.md`.
   - Size M. Depends on S37, S43.
+  - As built: the config module is `src/config/{define,schema,load}.ts` plus `kit.ts`, `schema-sources.ts`, `schema-security.ts`, `schema-core.ts` and `issues.ts` (zod 4, a strict object per level with custom messages: `router config: <path> <problem>`, one line per issue, thrown as a `GraxiaConfigError`). The CLI is `src/cli/{bin,run,args,commands,compose,start,help,io,version}.ts`, built to `dist/cli/bin.js`. Core has no health routes, so the router gains a `health` option (`/healthz`, `/readyz`; off in `createRouter`, on in the CLI) handled in the swap's `serve`, which with `health` may listen before the first generation. `compose --check` reuses federation's `checkSupergraph`; federation and core are unchanged. `verify:artifacts` runs each bin with `--help` and `--version` (compared with the package version), checks the installed bin's `#!` line and that the tarball holds each `bin` target. `compose` needs `subgraphs`.
 
 - **S48** `feat(router): dev command for subgraphs and router in watch`
   - Scope: `graxia-router dev` runs the config's subgraphs (in-process modules or commands) and the router. An SDL change recomposes and hot reloads; composition errors print in the terminal (file, line, fix) and go out on a dev event stream; the last good supergraph keeps serving.

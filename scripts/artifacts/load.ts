@@ -34,34 +34,64 @@ export async function subpathsLoad(
 	return true;
 }
 
+/** Every bin with the package that declares it, so `--version` can be compared with that package's version. */
+function binsOf(packages: readonly Pkg[]): { bin: string; version: string }[] {
+	return packages.flatMap((p) =>
+		p.bins.map((bin) => ({ bin, version: p.version })),
+	);
+}
+
+/** The first line of the installed bin: the file `node_modules/.bin` links to. */
+async function shebangOf(workdir: string, bin: string): Promise<string> {
+	const text = await Bun.file(join(workdir, 'node_modules/.bin', bin)).text();
+	return text.split('\n', 1)[0] ?? '';
+}
+
 /**
- * Runs every declared bin from `node_modules/.bin` with `--help`, which proves
- * the link, the `#!` line and the mode together; false if one fails.
+ * Runs every declared bin from `node_modules/.bin` with `--help` and
+ * `--version`, which proves the link, the `#!` line and the mode together,
+ * and that the version it prints is the package's; false if one fails.
  */
 export async function binsRun(
 	workdir: string,
 	packages: readonly Pkg[],
 ): Promise<boolean> {
-	const bins = packages.flatMap((p) => p.bins);
+	const bins = binsOf(packages);
 	if (bins.length === 0) return true;
-	console.log(`\nRunning ${bins.length} declared bin(s) with --help…\n`);
+	console.log(
+		`\nRunning ${bins.length} declared bin(s) with --help and --version…\n`,
+	);
 	let broken = 0;
-	for (const bin of bins) {
-		const ran = await $`./node_modules/.bin/${bin} --help`
+	for (const { bin, version } of bins) {
+		const help = await $`./node_modules/.bin/${bin} --help`
 			.cwd(workdir)
 			.quiet()
 			.nothrow();
-		const ok = ran.exitCode === 0;
-		if (!ok) broken++;
+		const ran = await $`./node_modules/.bin/${bin} --version`
+			.cwd(workdir)
+			.quiet()
+			.nothrow();
+		const printed = ran.stdout.toString().trim();
+		const shebang = await shebangOf(workdir, bin).catch(() => '');
+		const problem =
+			help.exitCode !== 0
+				? help.stderr.toString().split('\n')[0]
+				: ran.exitCode !== 0
+					? ran.stderr.toString().split('\n')[0]
+					: printed !== version
+						? `--version printed "${printed}", the package is ${version}`
+						: shebang.startsWith('#!')
+							? ''
+							: 'the installed bin has no #! line';
+		if (problem) broken++;
 		console.log(
-			`  ${ok ? 'ok  ' : 'FAIL'}    ${bin.padEnd(40)}` +
-				(ok ? '' : ran.stderr.toString().split('\n')[0]),
+			`  ${problem ? 'FAIL' : 'ok  '}    ${bin.padEnd(40)}${problem}`,
 		);
 	}
 	if (broken > 0) {
 		console.error(
 			`\n${broken} bin(s) failed to run from node_modules/.bin. A missing #!\n` +
-				'line or a non-executable file is the usual cause; build.ts checks both.',
+				"line, a non-executable file or a --version that is not the package's is the usual cause; build.ts checks the first two.",
 		);
 		return false;
 	}

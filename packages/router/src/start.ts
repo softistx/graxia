@@ -1,6 +1,7 @@
 import { GraxiaConfigError, type GraxiaPlugin } from '@softistx/graxia';
 import { composeAtStart } from './compose';
 import { type AnyRouterOptions, createGeneration } from './generation';
+import { resolveHealth } from './health';
 import { calls } from './plan/calls';
 import { createPlanRuntime, type PlanRuntime } from './plan/planner';
 import { swapWarm, warmOnStart } from './plan/wire';
@@ -193,6 +194,7 @@ export function startRouter<HostCtx extends object>(
 		build: generate,
 		source,
 		drainMs: drainOf(options.reload),
+		health: resolveHealth(options.health),
 		...swapWarm(plan),
 		report: (error) =>
 			report(options.onUnexpected, error, 'could not reload its supergraph'),

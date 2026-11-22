@@ -5,6 +5,7 @@ import type {
 } from '@softistx/graxia-federation/token';
 import type { GraphQLSchema } from 'graphql';
 import type { SubscriptionTransport } from './executor/upstream';
+import type { HealthOptions } from './health';
 import type { PlanCacheOptions } from './plan/options';
 import type { PropagateOptions } from './security/propagate';
 import type { SigningOptions } from './security/sign';
@@ -113,6 +114,16 @@ export interface RouterSharedOptions {
 	 * On by default, in memory; `false` turns it off. See the plan cache guide.
 	 */
 	planCache?: false | PlanCacheOptions;
+	/**
+	 * The liveness and readiness probes of `router.serve`: `/healthz` answers
+	 * `200` while the process is up, `/readyz` answers `200` while a supergraph
+	 * is loaded and serving and `503` before the first one and while the router
+	 * is disposed of. Off by default; `true` or an object turns them on. With
+	 * them on, `serve` may be called before `ready`: the server listens at
+	 * once, answers `503` to every request but the probes until the supergraph
+	 * is served, then serves it. `router.fetch` does not answer them.
+	 */
+	health?: boolean | HealthOptions;
 	/**
 	 * How long one call to a subgraph may take, body included, before it fails
 	 * with `SUBGRAPH_TIMEOUT`: a whole number of milliseconds from 1 to

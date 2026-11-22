@@ -4,6 +4,7 @@ import {
 	type GraxiaSocketData,
 } from '@softistx/graxia';
 import type { Generation } from '../../generation';
+import type { Health } from '../../health';
 import type { SupergraphInfo } from '../../plugins/types';
 import type { Active } from '../active';
 import type { Source } from '../source';
@@ -28,6 +29,8 @@ export interface SwapParts<HostCtx extends object> {
 	warm?: ((generation: Generation<HostCtx>) => Promise<unknown>) | undefined;
 	/** The longest a swap waits for `warm`, in milliseconds. */
 	warmBudgetMs?: number | undefined;
+	/** The probes `serve` answers, when the `health` option turned them on. */
+	health?: Health | undefined;
 	/** Hears a reload that failed when no caller waits for it (a watcher, a poller, a drain). */
 	report(error: unknown): void;
 	/** What a member that needs a generation throws before there is one: the start's failure, or "not started yet" naming `member`. */
@@ -75,6 +78,8 @@ export interface SwapState<HostCtx extends object> {
 	/** The generations being disposed of. */
 	readonly retiring: Set<Promise<void>>;
 	readonly servers: Set<Bun.Server<GraxiaSocketData>>;
+	/** Servers started before the first generation: each gets its sockets when it is adopted. */
+	readonly waiting: Set<Bun.Server<GraxiaSocketData>>;
 }
 
 export const NO_SOURCE =
@@ -100,6 +105,7 @@ export function createState<HostCtx extends object>(
 		forces: new Set(),
 		retiring: new Set(),
 		servers: new Set(),
+		waiting: new Set(),
 	};
 }
 
