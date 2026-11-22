@@ -8,7 +8,7 @@ replaces for breaking changes.
 
 > Status: 0.x, the API may change in a minor; follow the
 > [roadmap](./docs/roadmap.md). A worked example is in the
-> router's federation example guide (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`). It builds the subgraph schema, serves `_service` and
+> router's federation example guide (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`). The package builds the subgraph schema, serves `_service` and
 > `_entities` with references typed from the keys, refuses the calls its router did not sign,
 > composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
 > one.

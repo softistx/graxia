@@ -45,8 +45,8 @@ Bun.serve({
 });
 ```
 
-`path` is the whole path the host routes (no prefix is added); `path: false` serves any path. The
-example adds a typed host context, headers and cookies, CORS and a graceful shutdown.
+`path` is the whole path the host routes (no prefix is added); `path: false` serves any path. A host that owns
+`Bun.serve` is shown in the [HTTP guide](./http.md), with a typed host context, headers and cookies, and a graceful shutdown.
 
 ## Options
 
@@ -121,8 +121,8 @@ for (const [name, value] of set) response.headers.append(name, value);
 ```
 
 Only a single result is still in the host's hands; a streamed response (SSE, multipart) has left, and
-a socket has none, so `set` is ignored there. The example does it with a header bag and
-`Bun.CookieMap`.
+a socket has none, so `set` is ignored there. The host snippet of the [HTTP guide](./http.md) keeps a
+response set on the host context (a header bag and a `Bun.CookieMap`) and applies it to the response.
 
 ## Reporting operations
 
@@ -174,7 +174,7 @@ follows its own dev flag moves over with a function, decided per request:
 
 graxia has no `cors` option: it never sets an `access-control-*` header and answers `OPTIONS` with
 405. CORS belongs to the host, which knows its origins, in front of `fetch` (a preflight answered,
-the headers added to the response). The example's `cors.ts` is a working one.
+the headers added to the response). The HTTP guide's host snippet shows where it goes.
 
 ## Peers
 
@@ -212,7 +212,7 @@ process.on('SIGTERM', () => graxia.dispose({ timeout: 10_000 }));
 ```
 
 `dispose()` stops only the servers `graxia.serve()` started; a host that owns `Bun.serve` stops it
-itself afterwards (`await server.stop()`). The example's `stop()` also turns its readiness route to
+itself afterwards (`await server.stop()`). The host snippet of the [HTTP guide](./http.md) turns its readiness route to
 503 first.
 
 ## Aborting an in-process execute

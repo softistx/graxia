@@ -1,7 +1,7 @@
 # A worked example: three subgraphs and a router
 
-The repository's `examples/federation` is a small shop run as one federated API. It is private and
-never published; this page says what it holds, so you can rebuild each part in your own project.
+The repository's `examples/federation` is a small shop run as one federated API. It lives in the repository, not in the installed
+package, and is private: only org members with a checkout can run it. This page says what it holds, so you can rebuild each part in your own project.
 
 ## Layout
 
@@ -33,7 +33,7 @@ port. See [in-process subgraphs](./in-process-subgraphs.md).
 
 ## Run it
 
-From a checkout of the repository, build once, then:
+From a checkout of the repository (the example is not in the installed package), build once, then:
 
 ```sh
 bun install && bun run build

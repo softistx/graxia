@@ -32,7 +32,7 @@ Where `@softistx/graxia` is going, as what you get. A direction, not a commitmen
 - **Ready for agents, the schema side** — `@graxia/core/agent`: `@needs`, `@constraint` and
   `@errors`, `printSchemaFor` for what a caller may see, `lintDescriptions`, and a `fix` on every
   error graxia emits (graxia#23). The MCP server is
-  `@graxia/mcp`, with its own roadmap (`node_modules/@softistx/graxia-mcp/docs/roadmap.md`).
+  `@softistx/graxia-mcp`, with its own roadmap (`node_modules/@softistx/graxia-mcp/docs/roadmap.md`).
 - **What a host needs to serve agents** — `graxia.schema`, `graxia.limits` and
   `graxia.trustedDocuments` read the resolved configuration, and the shared `Can` type names the
   permission check.

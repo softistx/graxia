@@ -23,9 +23,8 @@ Upgrade an application's `@softistx/graxia*` packages from one version to anothe
    the `## Migrating from …` sections of their guides (for example
    `node_modules/@softistx/graxia/docs/guide/pubsub.md#migrating-from-03` and
    `node_modules/@softistx/graxia-redis/docs/guide/redis.md#migrating-from-01`), and
-   the troubleshooting pages. The changelog is not in the tarball: read
-   `packages/<dir>/CHANGELOG.md` in the repository
-   (`<dir>` is `core`, `redis`, `graphiql`, `mcp`, `envelop`, `federation` or `router`).
+   the troubleshooting pages. Read the changelog of each package between the two versions:
+   `node_modules/@softistx/<pkg>/CHANGELOG.md`.
    Every entry marked `BREAKING` names its migration. The index of the
    installed docs is the plugin's `skills/use-graxia/references/packages.md`.
 3. List the migrations that concern this application (grep its code for the

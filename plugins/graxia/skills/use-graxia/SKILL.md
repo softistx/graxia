@@ -51,8 +51,8 @@ Breaking defaults to know when adopting 0.3.0 (the changesets say how to turn ea
 - under `NODE_ENV=production` introspection and "Did you mean" hints are off,
   and trusted documents (when configured) are `strict`; `graxia.trustedDocuments` gives the mode in force.
 
-Breaking in 0.4.0 (pre-1.0; the changesets and the repository's
-`packages/core/CHANGELOG.md` say how to migrate):
+Breaking in 0.4.0 (pre-1.0; the changelog,
+`node_modules/@softistx/graxia/CHANGELOG.md`, says how to migrate):
 
 - `createMemoryPubSub` became `createPubSub` with tuple topics
   (`node_modules/@softistx/graxia/docs/guide/pubsub.md#migrating-from-03`);
