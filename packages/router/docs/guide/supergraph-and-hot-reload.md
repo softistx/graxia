@@ -60,7 +60,7 @@ createRouter({
 });
 ```
 
-A redirect from https to plain http outside localhost is refused the same way. The body is read as a stream
+The router follows redirects itself, up to 5: a hop to plain http outside localhost is refused the same way before it is requested (so https to http to https is refused too), and the `headers` option is sent only to the origin you gave, never to another one a redirect leads to. The body is read as a stream
 and capped at `maxBytes` (10 MiB by default): a `Content-Length` over it fails before the body is read, and a
 body that grows past it is cancelled. Either way the read fails like any other, so the router keeps serving
 the supergraph it has and reports the failure once to `onUnexpected`. The supergraph is a

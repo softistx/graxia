@@ -1,4 +1,6 @@
 import { GraxiaConfigError } from '@softistx/graxia';
+import { shown } from '../resolve';
+import type { UrlSupergraph } from './source';
 
 /** The largest supergraph body the router reads from a url: 10 MiB. */
 export const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
@@ -55,4 +57,99 @@ export async function readCapped(
 		chunks.push(value);
 	}
 	return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** The most redirects a read of the url follows before it gives up. */
+export const MAX_REDIRECTS = 5;
+
+/** The checked options of a `{ url }` source: its parsed url, byte cap and plain-http opt-in. */
+export function checkUrlOptions(source: UrlSupergraph): {
+	parsed: URL;
+	cap: number;
+	insecureOk: boolean;
+} {
+	const { url, headers, allowInsecure, maxBytes } = source;
+	if (typeof url !== 'string' || !URL.canParse(url))
+		throw new GraxiaConfigError(
+			`supergraph.url must be an absolute http or https url; got ${shown(url)}.`,
+		);
+	const parsed = new URL(url);
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+		throw new GraxiaConfigError(
+			`supergraph.url must be an http or https url; got ${shown(parsed.protocol)}.`,
+		);
+	if (allowInsecure !== undefined && typeof allowInsecure !== 'boolean')
+		throw new GraxiaConfigError(
+			`supergraph.allowInsecure must be true or false; got ${shown(allowInsecure)}.`,
+		);
+	if (!plainHttpAllowed(parsed, allowInsecure === true))
+		throw insecureUrl('supergraph.url', parsed.hostname);
+	const cap = maxBytes ?? DEFAULT_MAX_BYTES;
+	if (!Number.isSafeInteger(cap) || cap < 1)
+		throw new GraxiaConfigError(
+			`supergraph.maxBytes must be a whole number of bytes from 1; got ${shown(maxBytes)}.`,
+		);
+	if (headers !== undefined) {
+		try {
+			if (typeof headers !== 'object' || headers === null)
+				throw new TypeError();
+			new Headers(headers);
+		} catch {
+			throw new GraxiaConfigError(
+				'supergraph.headers must be an object of header names and string values the url is sent with.',
+			);
+		}
+	}
+	return { parsed, cap, insecureOk: allowInsecure === true };
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Fetches `url`, following up to {@link MAX_REDIRECTS} redirects by hand: each
+ * `Location` is checked against the plain-http rule BEFORE it is requested,
+ * and the custom headers (an `authorization`) are dropped when the origin
+ * changes. A redirect with no `Location` is returned as it is.
+ */
+export async function fetchFollowing(
+	url: string,
+	options: {
+		headers: Headers;
+		signal: AbortSignal;
+		allowInsecure: boolean;
+		label: string;
+	},
+): Promise<Response> {
+	let current = new URL(url);
+	let headers = options.headers;
+	for (let hops = 0; ; hops += 1) {
+		const response = await fetch(current.href, {
+			headers,
+			signal: options.signal,
+			redirect: 'manual',
+		});
+		const location = response.headers.get('location');
+		if (!REDIRECTS.has(response.status) || location === null) return response;
+		await response.body?.cancel();
+		if (hops >= MAX_REDIRECTS)
+			throw new GraxiaConfigError(
+				`The router could not read ${options.label}: it redirected more than ${MAX_REDIRECTS} times. Use the final url in supergraph.url; the router keeps serving the supergraph it has.`,
+			);
+		let next: URL;
+		try {
+			next = new URL(location, current);
+		} catch {
+			throw new GraxiaConfigError(
+				`The router could not read ${options.label}: it redirected to ${shown(location)}, which is not a url.`,
+			);
+		}
+		if (next.protocol !== 'http:' && next.protocol !== 'https:')
+			throw new GraxiaConfigError(
+				`The router could not read ${options.label}: it redirected to ${shown(next.protocol)}, which is not http or https.`,
+			);
+		if (!plainHttpAllowed(next, options.allowInsecure))
+			throw insecureUrl(options.label, next.hostname);
+		if (next.origin !== current.origin) headers = new Headers();
+		current = next;
+	}
 }

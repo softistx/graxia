@@ -1,12 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
-import {
-	DEFAULT_MAX_BYTES,
-	insecureUrl,
-	plainHttpAllowed,
-	readCapped,
-} from './url-read';
+import { checkUrlOptions, fetchFollowing, readCapped } from './url-read';
 
 /** How long a read of the url may take: 30 seconds. */
 const URL_TIMEOUT_MS = 30_000;
@@ -157,38 +152,8 @@ function urlSource(
 	source: UrlSupergraph,
 	timeoutMs: number = URL_TIMEOUT_MS,
 ): Source {
-	const { url, pollMs, headers, allowInsecure, maxBytes } = source;
-	if (typeof url !== 'string' || !URL.canParse(url))
-		throw new GraxiaConfigError(
-			`supergraph.url must be an absolute http or https url; got ${shown(url)}.`,
-		);
-	const parsed = new URL(url);
-	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-		throw new GraxiaConfigError(
-			`supergraph.url must be an http or https url; got ${shown(parsed.protocol)}.`,
-		);
-	if (allowInsecure !== undefined && typeof allowInsecure !== 'boolean')
-		throw new GraxiaConfigError(
-			`supergraph.allowInsecure must be true or false; got ${shown(allowInsecure)}.`,
-		);
-	if (!plainHttpAllowed(parsed, allowInsecure === true))
-		throw insecureUrl('supergraph.url', parsed.hostname);
-	const cap = maxBytes ?? DEFAULT_MAX_BYTES;
-	if (!Number.isSafeInteger(cap) || cap < 1)
-		throw new GraxiaConfigError(
-			`supergraph.maxBytes must be a whole number of bytes from 1; got ${shown(maxBytes)}.`,
-		);
-	if (headers !== undefined) {
-		try {
-			if (typeof headers !== 'object' || headers === null)
-				throw new TypeError();
-			new Headers(headers);
-		} catch {
-			throw new GraxiaConfigError(
-				'supergraph.headers must be an object of header names and string values the url is sent with.',
-			);
-		}
-	}
+	const { url, pollMs, headers } = source;
+	const { parsed, cap, insecureOk } = checkUrlOptions(source);
 	// Never quoted with its credentials: they are not for a log.
 	parsed.username = '';
 	parsed.password = '';
@@ -212,18 +177,12 @@ function urlSource(
 			let response: Response;
 			let sdl: string;
 			try {
-				response = await fetch(url, {
+				response = await fetchFollowing(url, {
 					headers: sent,
 					signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
+					allowInsecure: insecureOk,
+					label,
 				});
-				// A redirect must not lead from https to plain http.
-				if (
-					!plainHttpAllowed(
-						new URL(response.url || url),
-						allowInsecure === true,
-					)
-				)
-					throw insecureUrl(label, new URL(response.url).hostname);
 				// The timeout and the abort cover the body too.
 				sdl =
 					response.status === 304 ? '' : await readCapped(response, cap, label);

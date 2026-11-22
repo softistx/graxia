@@ -59,4 +59,23 @@ describe('loadRouterConfig', () => {
 			/router config: supergraph/,
 		);
 	});
+
+	test.each([
+		[
+			'maxBytes: 0',
+			'{ url: "https://x.example.com/s", maxBytes: 0 }',
+			'supergraph.maxBytes',
+		],
+		[
+			"allowInsecure: 'yes'",
+			'{ url: "https://x.example.com/s", allowInsecure: "yes" }',
+			'supergraph.allowInsecure',
+		],
+	])('refuses %s with its key path', async (_name, source, key) => {
+		const file = join(dir, `url-${key}.mjs`);
+		await writeFile(file, `export default { supergraph: ${source} };\n`);
+		await expect(loadRouterConfig(file)).rejects.toThrow(
+			new RegExp(`router config: ${key.replace('.', '\\.')}`),
+		);
+	});
 });

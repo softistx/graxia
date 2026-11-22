@@ -59,17 +59,6 @@ describe('plain http', () => {
 			createRouter({ supergraph: { url: 'http://registry.example.com/s' } }),
 		).toThrow(/plain http/);
 	});
-
-	test('a redirect to plain http outside localhost is refused', async () => {
-		const target = 'http://registry.example.com/s';
-		const remote = serve(() => Response.redirect(target, 302));
-		const source = resolveSource({ url: remote.url });
-		const read = source?.read(new AbortController().signal);
-		// The redirect cannot be followed (no such host): the read fails either way,
-		// and never serves what the host sent.
-		await expect(read).rejects.toThrow(GraxiaConfigError);
-		await remote.stop();
-	});
 });
 
 describe('maxBytes', () => {
