@@ -6,8 +6,10 @@ import type {
 	RequireContext,
 	RequirePluginContext,
 } from '@softistx/graxia';
-import type { GraphQLSchema } from 'graphql';
+import type { DocumentNode, GraphQLSchema } from 'graphql';
 import type { RouterOptions } from './options';
+import type { ExplainInput } from './plan/explain';
+import type { PlanRecord } from './plan/record';
 import type { SupergraphInfo } from './plugins/types';
 import type { CheckSubgraphs } from './subgraphs';
 import type { ReloadResult } from './supergraph/swap';
@@ -42,6 +44,16 @@ export interface Router<HostCtx extends object = Record<never, never>>
 	 * when the supergraph is not a `{ file }` or a `{ url }`.
 	 */
 	reload(): Promise<ReloadResult>;
+	/**
+	 * The plan of a query or a mutation, without fetching anything: the steps
+	 * the router takes, which subgraph answers each and in what order. The
+	 * answers of the subgraphs are stand-ins, so conditional parts (`@include`,
+	 * `@skip`) plan with the variables given, or with `false`. Reads the plan
+	 * cache when no variables are given. Rejects with a `GraxiaConfigError`
+	 * for a document that is invalid against the supergraph, has several
+	 * operations and no `operationName`, or is a subscription.
+	 */
+	explain(input: string | DocumentNode | ExplainInput): Promise<PlanRecord>;
 }
 
 /** What the `context` factory of a router has to return: nothing the supergraph's schema asks for. */

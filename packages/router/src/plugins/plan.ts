@@ -1,7 +1,8 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import type { FieldNode, GraphQLSchema } from 'graphql';
+import { recorderOf } from '../plan/record';
 import type { PhaseHooks } from './engine';
-import { stateOf } from './state';
+import { dryOf, stateOf } from './state';
 import type { OnPlanDone, OnPlanPayload } from './types';
 
 type PlanHooks = PhaseHooks['onPlan'];
@@ -16,6 +17,15 @@ export function runPlanStep(
 	step: OnPlanPayload<unknown>,
 	subgraphs: readonly string[],
 ): void {
+	recorderOf(step.state)?.addStep(
+		{
+			kind: step.kind,
+			typeName: step.typeName,
+			subgraph: step.subgraph,
+			fields: [...new Set(step.fieldNodes.map((node) => node.name.value))],
+		},
+		subgraphs,
+	);
 	const afters: ((done: OnPlanDone) => void)[] = [];
 	let error: unknown;
 	let failed = false;
@@ -107,7 +117,8 @@ function asError(thrown: unknown): Error {
  * delegation plan builder of each merged type, which stitching calls for
  * every object a subgraph returned whose type other subgraphs complete. A
  * step is reported once per operation, client field, type and source
- * subgraph, and only when it fetches something.
+ * subgraph, and only when it fetches something. It is recorded in the
+ * operation's plan record whether or not a hook is there.
  *
  * A builder never throws what a hook threw: stitching calls it once per
  * object, and not always from where a throw is caught. The error is kept
@@ -129,8 +140,7 @@ export function wrapPlanBuilders(
 		| { mergedTypes?: Record<string, MergedType | undefined> }
 		| undefined;
 	const mergedTypes = info?.mergedTypes;
-	if (hooks.length === 0 || typeof mergedTypes !== 'object' || !mergedTypes)
-		return;
+	if (typeof mergedTypes !== 'object' || !mergedTypes) return;
 	const operations = new WeakMap<object, Operation>();
 	for (const [typeName, merged] of Object.entries(mergedTypes)) {
 		const inner = merged?.delegationPlanBuilder;
@@ -183,8 +193,9 @@ export function wrapPlanBuilders(
 			const subgraphs = targetsOf(plan, nameOf);
 			if (subgraphs.length > 0) {
 				try {
+					// A dry run plans for `explain` and the warm-up: the host's hooks are not run for it.
 					runPlanStep(
-						hooks,
+						dryOf(context) ? [] : hooks,
 						{
 							kind: 'entity',
 							typeName,

@@ -5,6 +5,7 @@ import type {
 } from '@softistx/graxia-federation/token';
 import type { GraphQLSchema } from 'graphql';
 import type { SubscriptionTransport } from './executor/upstream';
+import type { PlanCacheOptions } from './plan/options';
 import type { PropagateOptions } from './security/propagate';
 import type { SigningOptions } from './security/sign';
 import type { SubgraphEntry } from './subgraphs';
@@ -105,6 +106,13 @@ export interface RouterSharedOptions {
 	 * be named: a `GraxiaConfigError`.
 	 */
 	propagate?: PropagateOptions;
+	/**
+	 * The plan cache: what the router remembers of the plan of each document,
+	 * shared through a `KeyValueCache` when `store` is given, and the warm-up
+	 * that plans the hottest documents again after a cold start and a swap.
+	 * On by default, in memory; `false` turns it off. See the plan cache guide.
+	 */
+	planCache?: false | PlanCacheOptions;
 	/**
 	 * How long one call to a subgraph may take, body included, before it fails
 	 * with `SUBGRAPH_TIMEOUT`: a whole number of milliseconds from 1 to

@@ -16,7 +16,7 @@ export type PhaseHooks = {
 /** The router phases of a plugin list: who hooks what, in which order. */
 export interface RouterPluginEngine {
 	readonly hooks: PhaseHooks;
-	/** Whether a plugin hooks a phase of an operation: the operation's state is then carried to the executors. */
+	/** Whether a plugin hooks a phase of an operation. The operation's state is carried to the executors whatever its value: the plan record needs it. */
 	readonly perOperation: boolean;
 	/** Whether a plugin hooks a phase around a subgraph call. */
 	readonly perCall: boolean;

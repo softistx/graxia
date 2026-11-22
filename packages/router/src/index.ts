@@ -15,6 +15,10 @@ export {
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';
+export type { ExplainInput } from './plan/explain';
+export type { PlanCacheOptions, WarmupOptions } from './plan/options';
+export type { PlanFetch, PlanRecord, PlanStep } from './plan/record';
+export { planRecordOf } from './plan/record';
 export { defineRouterPlugin } from './plugins/define';
 export { MAX_SUBGRAPH_ATTEMPTS } from './plugins/run';
 export type {

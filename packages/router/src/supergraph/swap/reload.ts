@@ -1,4 +1,5 @@
 import { GraxiaConfigError } from '@softistx/graxia';
+import type { Generation } from '../../generation';
 import { supergraphId } from '../../generation';
 import { activate } from '../active';
 import { retire } from './retire';
@@ -9,6 +10,30 @@ import {
 	type ReloadResult,
 	type SwapState,
 } from './state';
+
+/**
+ * Lets the plan cache plan the hottest documents on the generation about to
+ * serve, for at most the warm-up's budget: the swap never waits longer, and a
+ * warm-up that fails or outlives the budget goes on, or ends, in the background.
+ */
+async function warmed<HostCtx extends object>(
+	state: SwapState<HostCtx>,
+	next: Generation<HostCtx>,
+): Promise<void> {
+	const { warm, warmBudgetMs } = state.parts;
+	if (!warm || !warmBudgetMs) return;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			warm(next).catch(() => {}),
+			new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, warmBudgetMs);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /** Reads the source and swaps in its supergraph when it is not the one served. */
 async function run<HostCtx extends object>(
@@ -34,6 +59,7 @@ async function run<HostCtx extends object>(
 		void next.graxia.dispose({ timeout: 0 }).catch(() => {});
 		throw error;
 	}
+	await warmed(state, next);
 	if (state.closed) {
 		void next.graxia.dispose({ timeout: 0 }).catch(() => {});
 		throw new GraxiaConfigError(DISPOSED_WHILE_RELOADING);

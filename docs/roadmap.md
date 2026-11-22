@@ -10,6 +10,7 @@ Where graxia is going, as what you get. A direction, not a commitment.
   - It composes subgraphs into a supergraph for CI, with errors that name the file, the line and a fix, and a check for breaking changes against the previous supergraph.
   - `@softistx/graxia-router` serves the supergraph on `Bun.serve` with everything a graxia endpoint already has: limits and cost, CSRF, trusted documents, telemetry, `@defer`, subscriptions over SSE and WebSocket, MCP.
   - The router also brings typed plugin phases around each subgraph call, header propagation by allow-list, signed subgraph calls so subgraphs refuse direct traffic, hot reload of the supergraph without dropped requests, and subgraphs run in process for tests and single-service deployments.
+  - A plan record and `router.explain`, a plan cache (memory or Redis) warmed after a swap, and `graphql.router.plan` and `graphql.subgraph.request` spans with `traceparent` to each subgraph.
   - One command runs subgraphs and router in watch, with a query-plan view in GraphiQL.
   - Later: schema registry adapters, a response cache, subgraph-level `@defer`.
 

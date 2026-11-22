@@ -6,6 +6,8 @@ import {
 import type { GraphQLSchema } from 'graphql';
 import { ROUTER_PLUGINS } from './critical';
 import type { RouterOptions } from './options';
+import type { PlanRuntime } from './plan/planner';
+import { planPlugin } from './plan/plugin';
 import { NO_PHASES, type RouterPluginEngine } from './plugins/engine';
 import { carryState } from './plugins/state';
 import { supergraphPlugins } from './plugins/supergraph';
@@ -44,6 +46,8 @@ export interface GenerationParts {
 	readonly plugins?: NonNullable<GraxiaOptions['plugins']> | undefined;
 	/** The supergraph this one replaces. */
 	readonly previous?: SupergraphInfo | undefined;
+	/** The plan cache the router shares between its generations. */
+	readonly plan?: PlanRuntime | undefined;
 }
 
 /** The id of a supergraph: the SHA-256 of its SDL in hexadecimal, as `composeSupergraph` returns it. */
@@ -55,8 +59,8 @@ export function supergraphId(sdl: string): string {
  * Builds the generation of a supergraph (the one given, or the one composed
  * at start); the edge options go to `createGraxia` unchanged, the router's
  * own plugins as its `internalPlugins`: the critical-error rule, the
- * operation's state for the executors when a plugin hooks a phase of an
- * operation, the built-ins of the phases, and the `onSupergraph` hooks.
+ * operation's state for the executors and its plan record, the plan cache's
+ * plugin, the built-ins of the phases, and the `onSupergraph` hooks.
  */
 export function createGeneration<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx> & { supergraph: string },
@@ -71,6 +75,7 @@ export function createGeneration<HostCtx extends object>(
 		keys: _keys,
 		signing: _signing,
 		propagate: _propagate,
+		planCache: _planCache,
 		reload: _reload,
 		...edge
 	} = options;
@@ -92,7 +97,10 @@ export function createGeneration<HostCtx extends object>(
 		...(parts.plugins ? { plugins: parts.plugins } : {}),
 		internalPlugins: [
 			...ROUTER_PLUGINS,
-			...(phases.perOperation ? [carryState] : []),
+			carryState,
+			...(parts.plan
+				? [planPlugin(parts.plan, { id: info.id, schema: stitched.schema })]
+				: []),
 			...phases.internal,
 			...supergraphPlugins(
 				phases.hooks.onSupergraph,

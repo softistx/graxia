@@ -1,6 +1,9 @@
-import { GraxiaConfigError } from '@softistx/graxia';
+import { GraxiaConfigError, type GraxiaPlugin } from '@softistx/graxia';
 import { composeAtStart } from './compose';
 import { type AnyRouterOptions, createGeneration } from './generation';
+import { calls } from './plan/calls';
+import { createPlanRuntime, type PlanRuntime } from './plan/planner';
+import { swapWarm, warmOnStart } from './plan/wire';
 import { createRouterPluginEngine } from './plugins/engine';
 import { createPluginLifecycle } from './plugins/lifecycle';
 import type { SupergraphInfo } from './plugins/types';
@@ -27,6 +30,8 @@ export interface Start<HostCtx extends object> {
 	readonly failure: unknown;
 	/** Resolves to the first generation; rejects with {@link Start.failure}. */
 	readonly loaded: Promise<Active<HostCtx>>;
+	/** The plan cache and what works on it. */
+	readonly plan: PlanRuntime;
 	/** What `router.ready` is. */
 	readonly ready: Promise<void>;
 	/** Runs the `onDispose` of the host's plugins, once: no instance of the router runs it. */
@@ -104,11 +109,13 @@ export function notStartedError(failure: unknown, member: string): unknown {
 /** A router whose supergraph is its first generation already: nothing to wait for or to give up. */
 function served<HostCtx extends object>(
 	swap: Swap<HostCtx>,
+	plan: PlanRuntime,
 	active: Active<HostCtx>,
 	disposePlugins: () => Promise<void>,
 ): Start<HostCtx> {
 	return {
 		swap,
+		plan,
 		active,
 		failure: undefined,
 		loaded: Promise.resolve(active),
@@ -137,6 +144,19 @@ function firstRead<HostCtx extends object>(
 	});
 }
 
+/** The router's phases: its built-ins around the host's hooks, what crosses the router first and the signature last. */
+function phasesOf(
+	hostPlugins: readonly GraxiaPlugin<any, any>[],
+	plan: PlanRuntime,
+	lists: ReturnType<typeof resolvePropagate>,
+	sign: ReturnType<typeof signerOf>,
+) {
+	return createRouterPluginEngine(hostPlugins, {
+		first: [propagation(lists), calls(plan.telemetry)],
+		last: sign ? [signing(sign)] : [],
+	});
+}
+
 /**
  * Starts a router. Over a `supergraph` string the instance exists when this
  * returns. Over a file or a url, or over `subgraphs` alone, the options are
@@ -153,13 +173,9 @@ export function startRouter<HostCtx extends object>(
 	const sign = signerOf(options.keys, options.signing);
 	const lists = resolvePropagate(options.propagate);
 	const source = resolveSource(options.supergraph);
-	const drainMs = drainOf(options.reload);
 	const hostPlugins = options.plugins ?? [];
-	// The built-ins around the host's hooks: what crosses the router first, the signature last.
-	const phases = createRouterPluginEngine(hostPlugins, {
-		first: [propagation(lists)],
-		last: sign ? [signing(sign)] : [],
-	});
+	const plan = createPlanRuntime(options.planCache, options.telemetry);
+	const phases = phasesOf(hostPlugins, plan, lists, sign);
 	const lifecycle = createPluginLifecycle(hostPlugins);
 	const onUnexpected = reporterOf(options.onUnexpected);
 	const generate = (supergraph: string, previous?: SupergraphInfo) =>
@@ -170,20 +186,24 @@ export function startRouter<HostCtx extends object>(
 				...(onUnexpected === undefined ? {} : { onUnexpected }),
 			},
 			exposeErrors,
-			{ phases, propagation: lists, plugins: lifecycle.next(), previous },
+			{ phases, propagation: lists, plugins: lifecycle.next(), previous, plan },
 		);
 	let failure: unknown;
 	const swap = createSwap<HostCtx>({
 		build: generate,
 		source,
-		drainMs,
+		drainMs: drainOf(options.reload),
+		...swapWarm(plan),
 		report: (error) =>
 			report(options.onUnexpected, error, 'could not reload its supergraph'),
 		notStarted: (member) => notStartedError(failure, member),
 	});
 	if (typeof options.supergraph === 'string')
-		return served(swap, swap.adopt(generate(options.supergraph)), () =>
-			lifecycle.dispose(),
+		return served(
+			swap,
+			plan,
+			warmOnStart(plan, swap.adopt(generate(options.supergraph))),
+			() => lifecycle.dispose(),
 		);
 	// Checked here, not when the composed supergraph is stitched: a wrong value is thrown, not left to `ready`.
 	forwardOf(options.forwardSubgraphErrors, exposeErrors);
@@ -191,6 +211,7 @@ export function startRouter<HostCtx extends object>(
 	const first = firstRead(options, source, sign, reads);
 	const start: Start<HostCtx> = {
 		swap,
+		plan,
 		get active() {
 			return swap.active;
 		},
@@ -198,7 +219,7 @@ export function startRouter<HostCtx extends object>(
 			return failure;
 		},
 		loaded: first.then((read) => {
-			const active = swap.adopt(generate(read.sdl));
+			const active = warmOnStart(plan, swap.adopt(generate(read.sdl)));
 			read.confirm();
 			return active;
 		}),
