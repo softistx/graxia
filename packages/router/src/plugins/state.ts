@@ -29,6 +29,6 @@ export function requireState(context: unknown): RequestState {
 	const state = stateOf(context);
 	if (state) return state;
 	throw new GraxiaConfigError(
-		'A subgraph call was made without the context of its operation, so the router plugins cannot run. A plugin that replaces the execute function must pass on the contextValue it was given.',
+		'A subgraph call was made without the context of its operation, so the router cannot forward its headers or run its plugins. A plugin that replaces the execute function must pass on the contextValue it was given.',
 	);
 }

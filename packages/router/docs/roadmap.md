@@ -39,7 +39,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   one: nothing crosses by default, `set-cookie` included, and hop-by-hop headers never do. Each call
   carries the router's own request id. With `keys`, each token has a nonce and a short life
   (`signing.ttlSeconds`), so subgraphs that keep a nonce cache accept the router and refuse a replayed or
-  direct call; the key rotates with no refused request. See [router security](./guide/router-security.md).
+  direct call; the key rotates with no refused request. Every router now needs the operation's state for each call, so a plugin that runs an operation with a context of its own fails, with or without router plugins. See [router security](./guide/router-security.md).
 
 Not published yet.
 

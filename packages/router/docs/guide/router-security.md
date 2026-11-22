@@ -111,18 +111,22 @@ Send a credential to the subgraphs that check it, not to all of them: a subgraph
 Naming one of these in a list is a `GraxiaConfigError` when the router is created, with the reason in the
 message, rather than a header that silently stays behind:
 
-| Direction | Header                                                                                                                                       | Why                                            |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| both      | `connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `proxy-connection`, `te`, `trailer`, `transfer-encoding`, `upgrade` | hop-by-hop: they belong to one connection      |
-| request   | `host`, `content-length`, `content-type`, `accept`                                                                                           | the router sets them on each call              |
-| request   | `x-request-id`                                                                                                                               | the router sends [its own id](#the-request-id) |
-| request   | `x-graxia-subgraph-token`                                                                                                                    | the router signs its calls itself              |
-| response  | `content-length`, `content-type`, `content-encoding`                                                                                         | the router sets them on its response           |
-| response  | `x-request-id`                                                                                                                               | the router answers with its own id             |
+| Direction | Header                                                                                                                                                                   | Why                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| both      | `connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `proxy-connection`, `te`, `trailer`, `transfer-encoding`, `upgrade` (and `expect`, on requests) | hop-by-hop: they belong to one connection      |
+| request   | `host`, `content-length`, `content-type`, `content-encoding`, `accept`                                                                                                   | the router sets them on each call              |
+| request   | `x-request-id`                                                                                                                                                           | the router sends [its own id](#the-request-id) |
+| request   | `x-graxia-subgraph-token`                                                                                                                                                | the router signs its calls itself              |
+| response  | `content-length`, `content-type`, `content-encoding`                                                                                                                     | the router sets them on its response           |
+| response  | `x-request-id`                                                                                                                                                           | the router answers with its own id             |
 
 A client can also declare a header hop-by-hop for its own request, by naming it in `connection`
 (`Connection: close, x-tenant`). The router then leaves that header out for that request, even when the
-allow-list names it.
+allow-list names it. A subgraph does the same for its response: a header its own `Connection` header names
+is not sent back.
+
+The client's headers are read once, as a snapshot, when the router builds the operation's context: edits a
+plugin of yours makes to the request's headers before that (in `onRequest`) are forwarded, later ones are not.
 
 ## The request id
 
@@ -164,7 +168,8 @@ carries `x-graxia-subgraph-token`:
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
 - **A short life.** A token expires `signing.ttlSeconds` after it was signed, 30 seconds by default. A
   subgraph refuses a token that claims more than its `maxTtlSeconds` (300 by default), so keep the two in
-  step when you raise one. `signing` without `keys` is a `GraxiaConfigError`.
+  step when you raise one: a `ttlSeconds` above the subgraph's `maxTtlSeconds` makes that subgraph refuse
+  every call. `signing` without `keys` is a `GraxiaConfigError`.
 - **Signed again on each attempt.** When a plugin [retries](./router-plugins.md#onsubgrapherror) a call,
   the new attempt carries a new token with a new nonce: a subgraph that already spent the nonce of the
   first attempt accepts the second.
@@ -292,7 +297,7 @@ The payload of `onSubgraphRequest` has `body`, the JSON text the call sends and 
 - **A plugin that replaces the context breaks the calls.** The router finds the client's headers and the
   request id in the state of the operation, through the context of the execution. A plugin that runs the
   operation with a context of its own gets
-  [`A subgraph call was made without the context of its operation`](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run).
+  [`A subgraph call was made without the context of its operation`](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins).
 - **Response headers are appended, not merged.** There is no rule per header for values that conflict
   across subgraphs.
 - **WebSocket calls to subgraphs** come with subscriptions, on the [roadmap](../roadmap.md).

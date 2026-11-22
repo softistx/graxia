@@ -158,19 +158,23 @@ The subgraphs keep their own limits and checks; a subgraph that must only answer
 
 `createRouter` adds plugins of its own through core's
 [`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
-In every stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
+In every core stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
 before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
 listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
 `router:…`. `createRouter` does not take `internalPlugins` itself.
 
-| Plugin                  | Added                                                         | What it does                                                                                      |
-| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `router:critical-error` | always                                                        | applies the [`data: null` rule](./errors.md#errors-that-null-the-whole-response)                  |
-| `router:state`          | when a plugin of yours hooks a phase of an operation          | carries the operation's state to the subgraph calls, for the [router phases](./router-plugins.md) |
-| one per `onSupergraph`  | when a plugin of yours has the hook, under that plugin's name | runs the hook as its `setup`, so a hook that throws is named like a `setup` that throws           |
+| Plugin                  | Added                                                         | What it does                                                                                            |
+| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `router:critical-error` | always                                                        | applies the [`data: null` rule](./errors.md#errors-that-null-the-whole-response)                        |
+| `router:state`          | always                                                        | carries the operation's state to the subgraph calls, for the [router phases](./router-plugins.md)       |
+| `router:propagate`      | always                                                        | forwards the headers `propagate` names and the router's `x-request-id`, and sends response headers back |
+| `router:sign`           | when `keys` is set                                            | signs each call to a subgraph, after every hook of yours                                                |
+| one per `onSupergraph`  | when a plugin of yours has the hook, under that plugin's name | runs the hook as its `setup`, so a hook that throws is named like a `setup` that throws                 |
 
 The phases of a [router plugin](./router-plugins.md) (`onPlan`, `onSubgraphRequest`…) are not core stages
-and are not reached through this seam: they run in the order of your `plugins`.
+and are not reached through this seam: they run in the order of your `plugins`, with `router:propagate`
+before all of them (`enforce: 'pre'` included) and `router:sign` after all of them (`enforce: 'post'`
+included): see [plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
 A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router serves one
 supergraph today (replacing it comes later, roadmap Next), and this will hold whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).

@@ -62,7 +62,9 @@ const NEVER_FORWARDED = new Map<string, string>([
 	['host', OWN_CALL],
 	['content-length', OWN_CALL],
 	['content-type', OWN_CALL],
+	['content-encoding', OWN_CALL],
 	['accept', OWN_CALL],
+	['expect', HOP_BY_HOP],
 	[REQUEST_ID, 'the router sends its own request id to the subgraphs.'],
 	[
 		SUBGRAPH_TOKEN_HEADER,
@@ -193,7 +195,8 @@ export function propagation(lists: Propagation): RouterPlugin {
 	return {
 		name: 'router:propagate',
 		onContext({ request, state }) {
-			state.set(CLIENT_HEADERS, request.headers);
+			// A snapshot: a later edit of the request's headers is not the client's.
+			state.set(CLIENT_HEADERS, new Headers(request.headers));
 		},
 		onSubgraphRequest({ subgraph, headers, state }) {
 			const id = getRequestId(state);
@@ -208,7 +211,9 @@ export function propagation(lists: Propagation): RouterPlugin {
 			}
 		},
 		onSubgraphResponse({ subgraph, headers, state }) {
+			const hops = connectionNames(headers);
 			for (const name of lists.response(subgraph)) {
+				if (hops.has(name)) continue;
 				const values =
 					name === 'set-cookie'
 						? headers.getSetCookie()

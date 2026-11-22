@@ -88,6 +88,10 @@ describe('nonce and ttl', () => {
 			}),
 		);
 		expect(replay.status).toBe(401);
+		expect(
+			((await replay.json()) as { errors: { extensions: { code: string } }[] })
+				.errors[0]?.extensions.code,
+		).toBe('SUBGRAPH_TOKEN_INVALID');
 		await apps.dispose();
 	});
 
@@ -137,6 +141,22 @@ describe('nonce and ttl', () => {
 		const exp = Number(tokens(apps).at(-1)?.split('.')[2]);
 		expect(exp).toBeGreaterThanOrEqual(before + 5);
 		expect(exp).toBeLessThanOrEqual(before + 7);
+		await apps.dispose();
+	});
+
+	test('without signing, a token lives 30 seconds', async () => {
+		const apps = guarded([old]);
+		await using router = createRouter({
+			subgraphs: { users: apps.users },
+			keys: old,
+			onUnexpected: false,
+		});
+		await router.ready;
+		const before = Math.floor(Date.now() / 1000);
+		await router.execute({ document: '{ me { name } }' });
+		const exp = Number(tokens(apps).at(-1)?.split('.')[2]);
+		expect(exp).toBeGreaterThanOrEqual(before + 30);
+		expect(exp).toBeLessThanOrEqual(before + 32);
 		await apps.dispose();
 	});
 
@@ -191,6 +211,32 @@ describe('the last built-in', () => {
 		});
 		expect(seen).toEqual([null, 'forged-by-early']);
 		expect(tokens(apps)[0]).toStartWith('v1.');
+		await apps.dispose();
+	});
+
+	test('a fetch wrapper that rewrites the body is refused by the subgraph', async () => {
+		const apps = guarded([old]);
+		await using router = createRouter({
+			subgraphs: { users: apps.users },
+			keys: old,
+			onUnexpected: false,
+			plugins: [
+				defineRouterPlugin({
+					name: 'rewrite',
+					onSubgraphRequest({ fetch, setFetch }) {
+						setFetch((url, init) =>
+							fetch(url, {
+								...init,
+								body: init.body.replace('me', 'other'),
+							}),
+						);
+					},
+				}),
+			],
+		});
+		await router.ready;
+		const result = await router.execute({ document: '{ me { name } }' });
+		expect(JSON.stringify(result)).toContain('SUBGRAPH_TOKEN_INVALID');
 		await apps.dispose();
 	});
 

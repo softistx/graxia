@@ -106,12 +106,17 @@ Calls to different subgraphs run concurrently when the plan allows it, so the ph
 interleave. The start-up reads of `{ _service { sdl } }`, when the router composes its `subgraphs`, run no
 phase: there is no operation yet.
 
-A router without a plugin that hooks a phase pays nothing for them: the calls are made as before.
+Every router runs its own built-ins around each call (`router:propagate`, and `router:sign` with `keys`),
+so every call goes through the phases, whether or not a plugin of yours hooks one.
 
 ## Order
 
 The order is core's. In each phase the hooks run `enforce: 'pre'` plugins first, then the others, then
 `enforce: 'post'` ones, in the order of `plugins` inside a group. After-hooks run in reverse order.
+
+The router's own built-ins are not sorted with your plugins. In `onSubgraphRequest`, `router:propagate`
+runs first, before every plugin of yours, and `router:sign` runs last, after every one: see
+[plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
 What ends a stage early:
 
@@ -122,7 +127,7 @@ What ends a stage early:
   `result` reads the result as it stands.
 
 The router's own plugins (see [the guide](./router.md#the-routers-own-plugins)) hook core stages only, and
-run after yours there.
+run after yours there; the two built-ins above wrap the router phases.
 
 ## Per-request state
 
@@ -471,7 +476,7 @@ not see the calls to the subgraphs. Only a router plugin's phases do.
 An Envelop plugin that replaces the execute function must pass on the `contextValue` it was given: the
 phases find the operation's state there. Without it, a router with a plugin that hooks a call
 (`onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError`) fails the call; see
-[troubleshooting](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run).
+[troubleshooting](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins).
 A router whose plugins hook only `onPlan` throws nothing: `onPlan` is just not called for that operation.
 
 ## Limits

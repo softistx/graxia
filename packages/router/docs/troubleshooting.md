@@ -57,7 +57,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 
 - [Plugin "registry" failed during setup: its onSupergraph hook threw: …](#plugin-registry-failed-during-setup-its-onsupergraph-hook-threw-)
 - [Plugin "slow" onPlan must be synchronous: it returned a promise](#plugin-slow-onplan-must-be-synchronous-it-returned-a-promise)
-- [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run)
+- [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
@@ -658,7 +658,7 @@ export const budget = defineRouterPlugin({
 });
 ```
 
-### A subgraph call was made without the context of its operation, so the router plugins cannot run
+### A subgraph call was made without the context of its operation, so the router cannot forward its headers or run its plugins
 
 The whole message adds: `A plugin that replaces the execute function must pass on the contextValue it was
 given.` It is a `GraxiaConfigError` thrown when a subgraph is about to be called, so the fields that

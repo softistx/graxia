@@ -129,6 +129,25 @@ describe('request headers', () => {
 		expect(received('authorization')).toMatchObject({ users: 'Bearer client' });
 	});
 
+	test('the client headers are a snapshot: a later edit of the request is not forwarded', async () => {
+		await using router = await routerWith({
+			propagate: { headers: ['authorization'] },
+			plugins: [
+				definePlugin({
+					name: 'late-edit',
+					onExecute({ request }) {
+						request.headers.set('authorization', 'Bearer edited-later');
+					},
+				}),
+			],
+		});
+		await post(router);
+		expect(received('authorization')).toMatchObject({
+			users: 'Bearer client',
+			reviews: 'Bearer client',
+		});
+	});
+
 	test('a host hook reads what was forwarded, and can remove it', async () => {
 		const seen: (string | null)[] = [];
 		await using router = await routerWith({
@@ -198,6 +217,83 @@ describe('response headers', () => {
 	});
 });
 
+describe('response headers of calls that do not answer', () => {
+	test('a call answered by respond() gives no header', async () => {
+		await using router = await routerWith({
+			propagate: { responseHeaders: ['x-tag'] },
+			plugins: [
+				defineRouterPlugin({
+					name: 'stub',
+					onSubgraphRequest: ({ subgraph, respond }) => {
+						if (subgraph === 'users')
+							respond({ data: { me: { name: 'Stub' } } });
+					},
+				}),
+			],
+		});
+		const response = await post(router);
+		expect(response.headers.get('x-tag')?.split(', ')).not.toContain('users');
+		expect(response.headers.get('x-tag')?.split(', ').sort()).toEqual([
+			'products',
+			'reviews',
+		]);
+	});
+
+	test('a failed attempt that is retried gives none: only the answered attempt contributes', async () => {
+		await using router = await routerWith({
+			propagate: { responseHeaders: ['x-tag'] },
+			plugins: [
+				defineRouterPlugin({
+					name: 'lossy',
+					onSubgraphRequest({ subgraph, attempt, fetch, setFetch }) {
+						if (subgraph !== 'users' || attempt > 1) return;
+						// The subgraph answers, then the answer is lost.
+						setFetch(async (url, init) => {
+							await fetch(url, init);
+							throw new Error('connection reset');
+						});
+					},
+					onSubgraphError: ({ retry }) => retry(),
+				}),
+			],
+		});
+		const response = await post(router);
+		const tags = response.headers.get('x-tag')?.split(', ') ?? [];
+		expect(tags.filter((tag) => tag === 'users')).toHaveLength(1);
+	});
+
+	test('a header the subgraph names in its own connection header is not sent back', async () => {
+		const apps = inProcessFixture({
+			plugins: {
+				users: [
+					definePlugin({
+						name: 'hop',
+						onRequest({ responseHeaders }) {
+							responseHeaders.set('x-hop', 'users');
+							responseHeaders.set('x-tag', 'users');
+							responseHeaders.set('connection', 'x-hop');
+						},
+					}),
+				],
+			},
+		});
+		await using router = createRouter({
+			subgraphs: {
+				users: apps.users,
+				products: apps.products,
+				reviews: apps.reviews,
+			},
+			propagate: { responseHeaders: ['x-hop', 'x-tag'] },
+			onUnexpected: false,
+		});
+		await router.ready;
+		const response = await post(router);
+		expect(response.headers.get('x-hop')).toBeNull();
+		expect(response.headers.get('x-tag')).toContain('users');
+		await apps.dispose();
+	});
+});
+
 describe('the propagate option', () => {
 	const refused = (propagate: unknown) => {
 		try {
@@ -228,6 +324,14 @@ describe('the propagate option', () => {
 		[
 			{ headers: ['content-type'] },
 			'propagate.headers cannot forward "content-type": the router sets it itself on each call.',
+		],
+		[
+			{ headers: ['content-encoding'] },
+			'propagate.headers cannot forward "content-encoding": the router sets it itself on each call.',
+		],
+		[
+			{ headers: ['Expect'] },
+			'propagate.headers cannot forward "expect": it is a hop-by-hop header, which belongs to one connection.',
 		],
 		[
 			{ responseHeaders: ['transfer-encoding'] },
