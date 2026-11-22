@@ -15,7 +15,7 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
 				io.out(HELP.trimEnd());
 				return EXIT.ok;
 			case 'version':
-				io.out(await versionOf());
+				io.out(versionOf());
 				return EXIT.ok;
 			case 'start':
 				return await startCommand(parsed, io);
@@ -33,11 +33,10 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
 			io.err(error.message);
 			return error.code;
 		}
+		// A `GraxiaConfigError` is a config the router refuses, whether the schema or `createRouter` says so: an input error.
 		if (error instanceof GraxiaConfigError) {
 			io.err(error.message);
-			return error.message.startsWith('router config:')
-				? EXIT.usage
-				: EXIT.failed;
+			return EXIT.usage;
 		}
 		io.err(
 			`graxia-router: ${error instanceof Error ? error.message : String(error)}`,

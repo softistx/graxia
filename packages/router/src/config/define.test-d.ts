@@ -1,4 +1,18 @@
+import type { z } from 'zod';
 import { defineRouterConfig, type RouterConfig } from '../index';
+import type { CONFIG_SCHEMA } from './schema';
+
+// drift guard: the schema and `RouterConfig` name the same options
+type SchemaOptions = keyof z.input<typeof CONFIG_SCHEMA>;
+type OnlyInTypes = Exclude<keyof RouterConfig, SchemaOptions>;
+type OnlyInSchema = Exclude<SchemaOptions, keyof RouterConfig>;
+const noOptionOnlyInTypes: [OnlyInTypes] extends [never] ? true : OnlyInTypes =
+	true;
+const noOptionOnlyInSchema: [OnlyInSchema] extends [never]
+	? true
+	: OnlyInSchema = true;
+void noOptionOnlyInTypes;
+void noOptionOnlyInSchema;
 
 // a valid config, with the router's options, core's and `server`
 const ok = defineRouterConfig({

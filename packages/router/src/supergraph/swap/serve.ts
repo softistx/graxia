@@ -61,11 +61,13 @@ export function serveOf<HostCtx extends object>(
 	upgrade: Swap<HostCtx>['upgrade'],
 ): Swap<HostCtx>['serve'] {
 	return (...[serveOptions]) => {
+		// The cast: `GraxiaServeOptions` is a union over Bun's serve options and omits `serverContext`, which this router adds to its own `serve`.
 		const { serverContext, ...bunOptions } = (serveOptions ??
 			{}) as GraxiaServeOptions & { serverContext?: Record<string, unknown> };
 		// Without probes a server needs a generation, as it always did; with them it listens at once.
 		const sockets =
 			state.parts.health && !state.active ? undefined : websocketOf(state);
+		// The cast: the spread `bunOptions` and the conditional `websocket` build an object TypeScript cannot match to one branch of Bun's serve-options union.
 		const server = Bun.serve<GraxiaSocketData>({
 			...(bunOptions as GraxiaServeOptions),
 			...(sockets ? { websocket: sockets } : {}),

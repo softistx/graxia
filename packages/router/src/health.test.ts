@@ -15,7 +15,16 @@ describe('resolveHealth', () => {
 		expect(resolveHealth(true)).toMatchObject({
 			livePath: '/healthz',
 			readyPath: '/readyz',
+			drainDelayMs: 1000,
 		});
+	});
+
+	test('refuses a drainDelayMs that is not a whole number of milliseconds from 0 to 60000', () => {
+		for (const drainDelayMs of [-1, 1.5, 60_001])
+			expect(() => resolveHealth({ drainDelayMs })).toThrow(
+				/health\.drainDelayMs must be a whole number/,
+			);
+		expect(resolveHealth({ drainDelayMs: 0 })?.drainDelayMs).toBe(0);
 	});
 
 	test('refuses a path that is not absolute, and two equal paths', () => {

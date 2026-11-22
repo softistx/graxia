@@ -35,7 +35,10 @@ export function changesOf(
 			result.errors
 				.map((e) => `${e.supergraph} supergraph: ${e.message}\n  Fix: ${e.fix}`)
 				.join('\n'),
-			EXIT.failed,
+			// The previous file is an input the caller gave; the next one is what the config composes.
+			result.errors.some((e) => e.supergraph === 'previous')
+				? EXIT.usage
+				: EXIT.failed,
 		);
 	return {
 		breaking: result.breaking.length > 0,

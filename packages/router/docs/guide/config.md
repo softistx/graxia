@@ -16,12 +16,15 @@ default export is an object with the options of [`createRouter`](./router.md#opt
 // graxia-router.config.ts
 import { defineRouterConfig } from '@softistx/graxia-router';
 
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('Set SUBGRAPH_SECRET: 32 bytes or more.');
+
 export default defineRouterConfig({
 	subgraphs: {
 		users: { url: 'https://users.internal/graphql' },
 		products: { url: 'https://products.internal/graphql', timeoutMs: 5_000 },
 	},
-	keys: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET ?? '' },
+	keys: { kid: '2026-11', secret },
 	planCache: { max: 1_000, warmup: { top: 20 } },
 	subscriptions: { sse: true },
 	server: { port: 4000 },
@@ -43,18 +46,18 @@ Everything `createRouter` takes as data is accepted; the options below are the r
 core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`, `shutdownTimeout`,
 `plugins`, …) keep the meaning they have in [`createGraxia`](../../../core/docs/README.md).
 
-| Key                                          | Notes                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers? }`. Needed unless `subgraphs` is what the router composes.      |
-| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                     |
-| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                      |
-| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.            |
-| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                          |
-| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                           |
-| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                     |
-| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                          |
-| `health`                                     | `true`, `false` or `{ livePath?, readyPath? }`. **On in the CLI** unless the config says `false`; off in `createRouter`. |
-| `server`                                     | `{ port?, hostname? }` of `start`. `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.              |
+| Key                                          | Notes                                                                                                                                   |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers? }`. Needed unless `subgraphs` is what the router composes.                     |
+| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                    |
+| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                     |
+| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                           |
+| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                         |
+| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                          |
+| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                    |
+| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                                         |
+| `health`                                     | `true`, `false` or `{ livePath?, readyPath?, drainDelayMs? }`. **On in the CLI** unless the config says `false`; off in `createRouter`. |
+| `server`                                     | `{ port?, hostname? }` of `start`. `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.                             |
 
 ## How a config is checked
 

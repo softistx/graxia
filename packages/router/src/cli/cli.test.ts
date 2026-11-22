@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import pkg from '../../package.json' with { type: 'json' };
-import { BIN, configText, type Dir, run, tempDir } from './cli.test-util';
+import { configText, type Dir, run, tempDir } from './cli.test-util';
 
 let dir: Dir;
 beforeAll(async () => {
@@ -151,7 +151,7 @@ describe('compose', () => {
 	});
 
 	test('--check exits 1 and prints the changes on a breaking change', async () => {
-		const { code, stderr } = await run(
+		const { code, stdout, stderr } = await run(
 			dir.path,
 			'compose',
 			'--config',
@@ -160,6 +160,7 @@ describe('compose', () => {
 			'super.graphql',
 		);
 		expect(code).toBe(1);
+		expect(stdout).toContain('join__Graph'); // without --out, the SDL still goes to stdout
 		expect(stderr).toContain('BREAKING');
 		expect(stderr).toContain('Fix:');
 	});
@@ -173,39 +174,39 @@ describe('compose', () => {
 		);
 		expect(code).toBe(2);
 	});
+
+	test('--check with a previous file that is not a supergraph exits 2', async () => {
+		await dir.write('garbage.graphql', 'this is { not a supergraph');
+		const { code, stderr } = await run(
+			dir.path,
+			'compose',
+			'--check',
+			'garbage.graphql',
+		);
+		expect(code).toBe(2);
+		expect(stderr).toContain('previous supergraph');
+	});
 });
 
-describe('start', () => {
-	test('serves with its probes, then SIGTERM drains and exits 0', async () => {
+describe('a config the schema accepts but createRouter refuses exits 2', () => {
+	test('check and start', async () => {
 		await dir.write(
-			'start.mjs',
-			configText(['users'], { server: { port: 0, hostname: '127.0.0.1' } }),
+			'same-paths.mjs',
+			configText(['users'], {
+				health: { livePath: '/probe', readyPath: '/probe' },
+			}),
 		);
-		const child = Bun.spawn(['bun', BIN, 'start', '--config', 'start.mjs'], {
-			cwd: dir.path,
-			stdout: 'pipe',
-			stderr: 'pipe',
-		});
-		const reader = child.stdout.getReader();
-		let seen = '';
-		while (!seen.includes('\n')) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			seen += new TextDecoder().decode(value);
+		for (const command of ['check', 'start']) {
+			const { code, stderr } = await run(
+				dir.path,
+				command,
+				'--config',
+				'same-paths.mjs',
+			);
+			expect(code).toBe(2);
+			expect(stderr).toContain(
+				'health.livePath and health.readyPath must differ',
+			);
 		}
-		const url = /listening on (\S+)/.exec(seen)?.[1];
-		expect(url).toBeString();
-		expect((await fetch(`${url}healthz`)).status).toBe(200);
-		let status = 0;
-		for (let at = 0; at < 100 && status !== 200; at++) {
-			status = (await fetch(`${url}readyz`)).status;
-			if (status !== 200) await Bun.sleep(50);
-		}
-		expect(status).toBe(200);
-		child.kill('SIGTERM');
-		expect(await child.exited).toBe(0);
-		expect(await new Response(child.stderr).text()).toContain(
-			'graxia-router stopped',
-		);
 	});
 });

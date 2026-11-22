@@ -39,6 +39,7 @@ export async function checkCommand(parsed: Parsed, io: Io): Promise<number> {
 	try {
 		await router.ready;
 	} catch (error) {
+		// `createRouter` accepted the config; a supergraph that does not compose or load is a failed check.
 		if (error instanceof GraxiaConfigError)
 			throw new CliFailure(error.message, EXIT.failed);
 		throw error;

@@ -122,8 +122,9 @@ export const HEALTH = byShape((value) =>
 					{
 						livePath: pathOf('"/healthz"').optional(),
 						readyPath: pathOf('"/readyz"').optional(),
+						drainDelayMs: whole(0, 60_000, '1000').optional(),
 					},
-					'{ livePath: "/healthz", readyPath: "/readyz" }',
+					'{ livePath: "/healthz", readyPath: "/readyz", drainDelayMs: 1000 }',
 				)
 			: 'must be true, false or { livePath, readyPath }, such as true.',
 );

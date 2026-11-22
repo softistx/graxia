@@ -19,8 +19,8 @@ bunx graxia-router --help
 bunx graxia-router --version
 ```
 
-- **`start`** serves the router with `/healthz` and `/readyz`. It listens at once and answers `503` on
-  `/readyz` until the supergraph is served. `server.port`, `PORT` or `4000` is the port.
+- **`start`** serves the router with `/healthz` and `/readyz`. It listens at once, so "listening on" is
+  printed before the supergraph is loaded and `/readyz` answers `503` until it is served. `server.port`, `PORT` or `4000` is the port.
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
@@ -30,11 +30,11 @@ bunx graxia-router --version
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                           |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Ok: the command did what it was asked, `compose --check` found no breaking change, `start` stopped after a signal.                                                                                |
-| `1`  | A check or the composition failed: a subgraph's SDL could not be read, the subgraphs do not compose, a breaking change, a start that failed.                                                      |
-| `2`  | A usage or config error: an unknown command or flag, a flag without a value, a config file that is missing, cannot be imported or is refused by the schema, a `--check` file that cannot be read. |
+| Code | Meaning                                                                                                                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`  | Ok: the command did what it was asked, `compose --check` found no breaking change, `start` stopped after a signal.                                                                                                                                                 |
+| `1`  | A check or the composition failed: a subgraph's SDL could not be read, the subgraphs do not compose, a breaking change, a start that failed.                                                                                                                       |
+| `2`  | A usage or config error: an unknown command or flag, a flag without a value, a config file that is missing, cannot be imported or is refused (by the schema or by `createRouter`), an invalid `PORT`, a `--check` file that cannot be read or is not a supergraph. |
 
 ## Health probes
 
@@ -43,16 +43,20 @@ bunx graxia-router --version
 | `/healthz` | `200 {"status":"ok"}` whenever the process answers.                                                                                                             |
 | `/readyz`  | `200 {"status":"ready"}` once a supergraph is loaded; `503` with `"reason":"starting"` before the first one, and with `"reason":"disposing"` once a stop began. |
 
-Both answer `GET` and `HEAD`, never cache, and are answered before any plugin or limit. Use `/healthz`
+Both answer `GET` and `HEAD` (any other method gets `405` with `allow: GET, HEAD`), never cache, and are
+answered before any plugin or limit. Use `/healthz`
 for a liveness probe and `/readyz` for readiness. The paths are `health.livePath` and `health.readyPath`;
 `health: false` turns them off. In code, `createRouter({ health: true })` adds them to `router.serve`, which
 then may be called before `router.ready`.
 
 ## Stopping
 
-`SIGINT` and `SIGTERM` call `router.dispose()`: `/readyz` turns `503`, the requests in flight finish
-(up to `shutdownTimeout`), the plugins are disposed of and the process exits `0`. A second signal exits
-`1` at once.
+`SIGINT` and `SIGTERM` call `router.dispose()`: `/readyz` turns `503` (`disposing`) and the listener stays
+up for `health.drainDelayMs` (`1000` ms by default), so that a load balancer takes the router out of
+rotation before the port closes. Then the listener stops, the requests in flight finish (up to
+`shutdownTimeout`), the plugins are disposed of and the process exits `0`. A second signal prints
+`second signal: exiting without draining` and exits `1` at once. A start whose supergraph never loads
+disposes of the router and exits `1`.
 
 ## Checking a supergraph in CI
 

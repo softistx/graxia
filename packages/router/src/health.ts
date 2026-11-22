@@ -7,13 +7,23 @@ export interface HealthOptions {
 	livePath?: string;
 	/** The readiness probe: `200` while a supergraph is loaded and serving, `503` before the first one and while disposing. `/readyz` by default. */
 	readyPath?: string;
+	/**
+	 * How long a disposing router keeps listening, so that `readyPath` answers
+	 * `503` (`disposing`) and a load balancer stops sending it traffic before
+	 * the listener closes, in milliseconds. `1000` by default, `0` closes at once.
+	 */
+	drainDelayMs?: number;
 }
 
 /** The paths of the probes once checked. */
 export interface Health {
 	readonly livePath: string;
 	readonly readyPath: string;
+	readonly drainDelayMs: number;
 }
+
+export const DEFAULT_DRAIN_DELAY_MS = 1000;
+const MAX_DRAIN_DELAY_MS = 60_000;
 
 export const DEFAULT_LIVE_PATH = '/healthz';
 export const DEFAULT_READY_PATH = '/readyz';
@@ -49,7 +59,16 @@ export function resolveHealth(
 		throw new GraxiaConfigError(
 			`health.livePath and health.readyPath must differ; both are ${shown(livePath)}.`,
 		);
-	return { livePath, readyPath };
+	const drainDelayMs = given.drainDelayMs ?? DEFAULT_DRAIN_DELAY_MS;
+	if (
+		!Number.isInteger(drainDelayMs) ||
+		drainDelayMs < 0 ||
+		drainDelayMs > MAX_DRAIN_DELAY_MS
+	)
+		throw new GraxiaConfigError(
+			`health.drainDelayMs must be a whole number of milliseconds from 0 to ${MAX_DRAIN_DELAY_MS}, such as 1000; got ${shown(drainDelayMs)}.`,
+		);
+	return { livePath, readyPath, drainDelayMs };
 }
 
 function answer(status: number, body: object, method: string): Response {

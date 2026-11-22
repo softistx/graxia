@@ -61,3 +61,42 @@ export async function run(cwd: string, ...args: string[]): Promise<Ran> {
 	]);
 	return { code, stdout, stderr };
 }
+
+export interface Started {
+	readonly child: ReturnType<typeof Bun.spawn>;
+	/** The url the router printed, once it listens. */
+	readonly url: string;
+}
+
+/** Spawns `graxia-router start` and waits for its "listening on" line. */
+export async function start(
+	cwd: string,
+	config: string,
+	env: Record<string, string> = {},
+): Promise<Started> {
+	const child = Bun.spawn(['bun', BIN, 'start', '--config', config], {
+		cwd,
+		stdout: 'pipe',
+		stderr: 'pipe',
+		env: { ...process.env, ...env },
+	});
+	const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
+	let seen = '';
+	while (!seen.includes('\n')) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		seen += new TextDecoder().decode(value);
+	}
+	reader.releaseLock();
+	return { child, url: /listening on (\S+)/.exec(seen)?.[1] ?? '' };
+}
+
+/** Polls `/readyz` until it answers 200; its last status. */
+export async function untilReady(url: string): Promise<number> {
+	let status = 0;
+	for (let at = 0; at < 100 && status !== 200; at++) {
+		status = (await fetch(`${url}readyz`)).status;
+		if (status !== 200) await Bun.sleep(50);
+	}
+	return status;
+}

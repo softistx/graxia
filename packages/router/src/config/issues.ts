@@ -10,10 +10,23 @@ export function pathOf(path: readonly PropertyKey[]): string {
 	return text;
 }
 
+/** Where a refused value may be a secret: the keys, any `secret`, a subgraph's or the supergraph's headers. */
+function isSensitive(path: readonly PropertyKey[]): boolean {
+	return path.some(
+		(part, index) =>
+			part === 'keys' ||
+			part === 'secret' ||
+			(part === 'headers' && (path[0] === 'subgraphs' || index === 1)),
+	);
+}
+
 /** One line per issue: its path, then what it says. A message that stands alone (a key missing) has no path. */
 export function formatIssues(issues: readonly z.core.$ZodIssue[]): string[] {
 	return issues.map((issue) => {
 		const where = pathOf(issue.path);
-		return where === '' ? issue.message : `${where} ${issue.message}`;
+		const message = isSensitive(issue.path)
+			? issue.message.replace(/; got [\s\S]*\.$/, '; got <redacted>.')
+			: issue.message;
+		return where === '' ? message : `${where} ${message}`;
 	});
 }
