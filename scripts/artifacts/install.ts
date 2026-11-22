@@ -1,8 +1,23 @@
 import { join } from 'node:path';
 import { $ } from 'bun';
-import type { Pkg } from './packages';
+import { type Pkg, ROOT } from './packages';
 import { onRegistry } from './registry';
 import { readTarball, type Tarball } from './tarball';
+
+/**
+ * Copies the repository's bunfig.toml into `workdir`. The probe sits outside
+ * the repository, so without it the restricted @softistx scope is read
+ * anonymously and 404s (a laptop hides this through ~/.bunfig.toml; CI does not).
+ */
+export async function writeProbeBunfig(
+	workdir: string,
+	root: string = ROOT,
+): Promise<void> {
+	await Bun.write(
+		join(workdir, 'bunfig.toml'),
+		Bun.file(join(root, 'bunfig.toml')),
+	);
+}
 
 export type Packed = {
 	tarballs: Tarball[];
@@ -82,6 +97,8 @@ export async function installAsConsumer(
 		join(workdir, 'package.json'),
 		`${JSON.stringify(probe, null, 2)}\n`,
 	);
+
+	await writeProbeBunfig(workdir);
 
 	console.log('Installing them as a consumer would…');
 	const install = await $`bun install`.cwd(workdir).quiet().nothrow();
