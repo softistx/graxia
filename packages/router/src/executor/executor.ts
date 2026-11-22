@@ -38,15 +38,20 @@ const ROOT_TYPES = {
 /** The name of the entity field of a subgraph: a request that selects it is an entity step, reported by the plan builder. */
 const ENTITIES = '_entities';
 
-/** The root fields `request` selects, or `undefined` for an entity fetch. */
+/**
+ * The root fields `request` selects, or `undefined` when it selects none: an
+ * entity fetch. Stitching merges the requests of one tick to a subgraph into
+ * one, so a request can hold both: its entity fields are left to the plan
+ * builder, and its root fields are still a root step.
+ */
 function rootFields(request: SubgraphRequest): FieldNode[] | undefined {
 	const selections =
 		getOperationAST(request.document, request.operationName)?.selectionSet
 			.selections ?? [];
-	const fields = selections.filter((node) => node.kind === Kind.FIELD);
-	return fields.some((field) => field.name.value === ENTITIES)
-		? undefined
-		: fields;
+	const fields = selections.filter(
+		(node) => node.kind === Kind.FIELD && node.name.value !== ENTITIES,
+	);
+	return fields.length > 0 ? (fields as FieldNode[]) : undefined;
 }
 
 /** Reports the root step `request` is to `onPlan`, when it is one and the operation's state is known. */

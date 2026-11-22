@@ -78,6 +78,49 @@ describe('onPlan through a router', () => {
 		]);
 	});
 
+	test('a hook that throws on an entity step fails every object of the step, once', async () => {
+		const failure = new Error('no plan');
+		let ran = 0;
+		const plugin = defineRouterPlugin({
+			name: 'no-products',
+			onPlan: ({ kind, typeName }) => {
+				if (kind !== 'entity' || typeName !== 'Product') return;
+				ran += 1;
+				throw failure;
+			},
+		});
+		const unexpected: unknown[] = [];
+		const rejections: unknown[] = [];
+		const onRejection = (reason: unknown) => rejections.push(reason);
+		process.on('unhandledRejection', onRejection);
+		await using router = await routerWith([plugin], {
+			onUnexpected: (error: unknown) => {
+				unexpected.push(error);
+			},
+		});
+		const { data, errors } = await router.execute({
+			document: '{ me { reviews { product { name } } } }',
+		});
+		// A rejection nothing handles is reported after the microtasks.
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		process.off('unhandledRejection', onRejection);
+		const me = data?.['me'] as { reviews: unknown[] } | undefined;
+		const reviews = me?.reviews ?? [];
+		expect(reviews.length).toBeGreaterThan(1);
+		// `Product.name` is nullable: the failed field is null in every object.
+		expect(reviews).toEqual(reviews.map(() => ({ product: { name: null } })));
+		expect(errors?.map((error) => [error.message, error.path])).toEqual(
+			reviews.map((_, index) => [
+				'Unexpected error.',
+				['me', 'reviews', index, 'product', 'name'],
+			]),
+		);
+		expect(unexpected).toEqual(reviews.map(() => failure));
+		expect(ran).toBe(1);
+		expect(fx.calls.map((call) => call.subgraph)).toEqual(['users', 'reviews']);
+		expect(rejections).toEqual([]);
+	});
+
 	test('a step that needs no other subgraph is not an entity step', async () => {
 		const log: string[] = [];
 		await using router = await routerWith([planLog(log)]);

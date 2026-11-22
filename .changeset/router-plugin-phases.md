@@ -8,7 +8,7 @@ Router plugins. `defineRouterPlugin` builds a graxia plugin with the five phases
 - `onPlan`: each step of an operation's plan, before its fetches: a root step per subgraph, an entity step per type other subgraphs complete. Synchronous; its after-hook receives the subgraphs fetched.
 - `onSubgraphRequest`: each call before it is sent. Change its `headers`, replace what sends it (`fetch`, `setFetch`), or answer in its place (`respond`). Its after-hook receives `{ result, error, retried }`.
 - `onSubgraphResponse`: the GraphQL response a subgraph gave, with its `status`, `headers` and `durationMs`; `setResult` replaces it.
-- `onSubgraphError`: a call that failed; `retry()` sends it again (`MAX_SUBGRAPH_ATTEMPTS`, 5, at most) and `setResult` answers in its place.
+- `onSubgraphError`: a call that failed; `retry()` sends it again (a call is sent `MAX_SUBGRAPH_ATTEMPTS`, 5, times in all: four retries at most) and `setResult` answers in its place.
 
 The phases read and write the per-request state of the core hooks, and run in core's plugin order (`enforce`), after-hooks reversed. New exports: `defineRouterPlugin`, `MAX_SUBGRAPH_ATTEMPTS`, and the types `RouterPlugin`, `RouterPhase`, `SupergraphInfo`, `OnSupergraphPayload`, `OnPlanPayload`, `OnPlanDone`, `OnSubgraphRequestPayload`, `OnSubgraphRequestDone`, `OnSubgraphResponsePayload`, `OnSubgraphErrorPayload`, `SubgraphFetch`, `SubgraphFetchInit` and `SubgraphResult`.
 

@@ -31,7 +31,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 - **Router plugins** — `defineRouterPlugin` adds five phases to a graxia plugin: the supergraph about to
   be served, each step of an operation's plan, and each call to a subgraph before it is sent, after it
   answered and when it failed. A plugin changes the headers of a call, replaces what sends it, answers in
-  its place, replaces a result, or sends a failed call again (five times at most). The phases share the
+  its place, replaces a result, or sends a failed call again (a call is sent five times in all, so four retries at most). The phases share the
   per-request state of the core hooks, run in plugin order, and sit beside graxia and Envelop plugins. See
   [router plugins](./guide/router-plugins.md).
 

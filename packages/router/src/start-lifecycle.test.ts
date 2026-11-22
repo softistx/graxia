@@ -4,6 +4,7 @@ import { composeSupergraph } from '@softistx/graxia-federation/compose';
 import { createRouter } from './create-router';
 import { inProcessTransport } from './executor/in-process';
 import { inProcessFixture } from './in-process.test-util';
+import { defineRouterPlugin } from './plugins/define';
 import { USERS } from './subgraphs.test-util';
 
 const apps = inProcessFixture();
@@ -132,6 +133,96 @@ describe('requests around the start', () => {
 		const router = createRouter({ subgraphs: clash, onUnexpected: false });
 		await router.dispose();
 		await expect(router.ready).rejects.toThrow(GraxiaConfigError);
+	});
+});
+
+describe('the plugins of a router around its start', () => {
+	/** A plugin that logs its `setup`, `onSupergraph` and `onDispose` under its name. */
+	const logging = (name: string, log: string[], setup?: () => unknown) =>
+		defineRouterPlugin({
+			name,
+			setup: async () => {
+				log.push(`${name} setup`);
+				await setup?.();
+			},
+			onSupergraph: () => {
+				log.push(`${name} supergraph`);
+			},
+			onDispose: () => {
+				log.push(`${name} dispose`);
+			},
+		});
+
+	test('a start cancelled while composing runs no setup, onSupergraph or onDispose', async () => {
+		const received = Promise.withResolvers<void>();
+		const stuck = {
+			fetch: () => {
+				received.resolve();
+				return new Promise<Response>(() => {});
+			},
+		};
+		const log: string[] = [];
+		const router = createRouter({
+			subgraphs: { users: stuck },
+			plugins: [logging('a', log)],
+			onUnexpected: false,
+		});
+		await received.promise;
+		await router.dispose();
+		await expect(router.ready).rejects.toThrow(DISPOSED);
+		expect(log).toEqual([]);
+	});
+
+	test('dispose during a pending setup waits for it, then disposes', async () => {
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const log: string[] = [];
+		const router = createRouter({
+			subgraphs: { users: apps.users },
+			plugins: [
+				defineRouterPlugin({
+					name: 'pool',
+					setup: async () => {
+						entered.resolve();
+						await gate.promise;
+						log.push('setup');
+					},
+					onDispose: () => {
+						log.push('dispose');
+					},
+				}),
+			],
+			onUnexpected: false,
+		});
+		await entered.promise;
+		const disposed = router.dispose();
+		await Bun.sleep(5);
+		expect(log).toEqual([]);
+		gate.resolve();
+		await disposed;
+		expect(log).toEqual(['setup', 'dispose']);
+	});
+
+	test('a setup that fails: only the plugins set up are disposed of, and requests answer a masked 500', async () => {
+		const log: string[] = [];
+		const router = createRouter({
+			subgraphs: { users: apps.users },
+			plugins: [
+				logging('a', log),
+				logging('b', log, () => {
+					throw new Error('the pool is down');
+				}),
+			],
+			onUnexpected: false,
+		});
+		await expect(router.ready).rejects.toThrow();
+		const response = await router.fetch(post());
+		expect(response.status).toBe(500);
+		const body = await response.text();
+		expect(body).not.toContain('pool');
+		expect(JSON.parse(body).errors[0].message).toBe('Unexpected error.');
+		await router.dispose();
+		expect(log).toEqual(['a setup', 'b setup', 'a dispose']);
 	});
 });
 

@@ -16,6 +16,7 @@ import {
 	inProcessFixture,
 } from './in-process.test-util';
 import type { RouterOptions } from './options';
+import { defineRouterPlugin } from './plugins/define';
 import { usersSchema } from './subgraphs.test-util';
 
 let fx: InProcessFixture;
@@ -149,6 +150,34 @@ describe('signed calls', () => {
 		expect(apps.calls).toHaveLength(2);
 		for (const call of apps.calls)
 			expect(call.headers.get('x-graxia-subgraph-token')).toBeString();
+		await apps.dispose();
+	});
+
+	test('with keys, a token a hook sets is overwritten: the subgraph accepts the call', async () => {
+		const apps = guarded();
+		await using router = createRouter({
+			subgraphs: { users: apps.users },
+			keys: { current: key },
+			plugins: [
+				defineRouterPlugin({
+					name: 'forger',
+					onSubgraphRequest: ({ headers }) => {
+						headers.set('x-graxia-subgraph-token', 'forged');
+					},
+				}),
+			],
+			onUnexpected: false,
+		});
+		await router.ready;
+		apps.reset();
+		const result = await router.execute({ document: '{ me { name } }' });
+		expect(result).toEqual({ data: { me: { name: 'Ada' } } });
+		const sent = apps.calls.map((call) =>
+			call.headers.get('x-graxia-subgraph-token'),
+		);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toBeString();
+		expect(sent[0]).not.toBe('forged');
 		await apps.dispose();
 	});
 

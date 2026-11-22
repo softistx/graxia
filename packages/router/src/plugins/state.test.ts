@@ -89,6 +89,39 @@ describe('per-request state', () => {
 		]);
 		expect(sent.sort()).toEqual(['a users', 'b products']);
 	});
+
+	test('each operation of a batch has its own state and its own plan steps', async () => {
+		const stepsKey = createStateKey<string[]>('steps');
+		const perState = new Map<object, string[]>();
+		const steps = defineRouterPlugin({
+			name: 'steps',
+			onPlan: ({ state, kind, typeName }) => {
+				const seen = [...(state.get(stepsKey) ?? []), `${kind} ${typeName}`];
+				state.set(stepsKey, seen);
+				perState.set(state, seen);
+			},
+		});
+		await using router = await routerWith([steps], { batching: true });
+		const query = '{ me { reviews { product { name } } } }';
+		const response = await router.fetch(
+			new Request('http://router.local/graphql', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify([{ query }, { query }]),
+			}),
+		);
+		const results = (await response.json()) as { errors?: unknown }[];
+		expect(results).toHaveLength(2);
+		expect(results.map((result) => result.errors)).toEqual([
+			undefined,
+			undefined,
+		]);
+		// The same document twice: each operation still reports each of its steps once.
+		expect([...perState.values()]).toEqual([
+			['root Query', 'entity User', 'entity Product'],
+			['root Query', 'entity User', 'entity Product'],
+		]);
+	});
 });
 
 describe('a hook that throws', () => {
@@ -140,6 +173,30 @@ describe('a hook that throws', () => {
 		expect(JSON.stringify(result)).not.toContain('cache');
 		expect(unexpected).toHaveLength(1);
 		expect((unexpected[0] as Error).message).toBe('the cache is down');
+	});
+
+	test('an after-hook that throws is masked too', async () => {
+		const unexpected: unknown[] = [];
+		const broken = defineRouterPlugin({
+			name: 'broken',
+			onSubgraphRequest: () => () => {
+				throw new Error('the ledger is down');
+			},
+		});
+		await using router = await routerWith([broken], {
+			onUnexpected: (error: unknown) => {
+				unexpected.push(error);
+			},
+		});
+		const result = await router.execute({ document: '{ me { name } }' });
+		expect(result.data).toEqual({ me: null });
+		expect(result.errors?.[0]?.message).toBe('Unexpected error.');
+		expect(JSON.stringify(result)).not.toContain('ledger');
+		expect(unexpected.map((error) => (error as Error).message)).toEqual([
+			'the ledger is down',
+		]);
+		// The call was made: only its result is lost.
+		expect(fx.calls.map((call) => call.subgraph)).toEqual(['users']);
 	});
 });
 

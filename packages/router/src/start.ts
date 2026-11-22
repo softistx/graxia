@@ -72,6 +72,32 @@ function report(
 }
 
 /**
+ * The router's `dispose`: once the instance has drained and disposed of the
+ * router's own plugins, the host's plugins are disposed of, whatever the
+ * instance's `dispose` threw; the first error is rethrown.
+ */
+export async function thenDisposePlugins(
+	start: Start<object>,
+	drained: Promise<void>,
+): Promise<void> {
+	let error: unknown;
+	let failed = false;
+	try {
+		await drained;
+	} catch (thrown) {
+		error = thrown;
+		failed = true;
+	}
+	try {
+		await start.disposePlugins();
+	} catch (thrown) {
+		if (!failed) error = thrown;
+		failed = true;
+	}
+	if (failed) throw error;
+}
+
+/**
  * Starts a router. Over a `supergraph` the instance exists when this
  * returns. Over `subgraphs` alone the options are checked at once, then the
  * supergraph is composed in the background: `loaded` and `ready` resolve

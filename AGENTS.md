@@ -106,6 +106,13 @@ At a package's first publish, drop its "not published yet" wording from README.m
 - `packages/router/src/critical.ts` `isSingle` copies core's `isSingleResult`
   (`packages/core/src/server/stage.ts`): core keeps it internal. A new stream shape in core is added there too
   (`critical.test.ts`, "streams").
+- `packages/router/src/plugins/lifecycle.ts` (the reverse-order dispose loop that runs every `onDispose` and
+  rethrows the first error, and the `ready` set of the plugins whose `setup` completed) and
+  `packages/router/src/plugins/engine.ts` `hooksOf` (a phase's hooks bound to their plugin, in `sortByEnforce`
+  order) are near-copies of core's `packages/core/src/plugins/engine/dispose.ts`, `setup.ts` and
+  `engine/index.ts`: core runs both per instance and keeps them internal, while a router runs `setup` and
+  `onDispose` once across the instances it builds. Change core's dispose order or what it counts as set up,
+  change the copies (`plugins/lifecycle.test.ts` pins them).
 
 ## Divergences from nxgt-data
 

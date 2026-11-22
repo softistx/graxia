@@ -554,6 +554,9 @@ operation's [state](./guide/router-plugins.md#per-request-state) through the con
 Another plugin (a graxia plugin with `setExecuteFn`, or an Envelop plugin) ran the operation with a
 context object of its own, so the state is not there.
 
+A router whose plugins hook only `onPlan` throws nothing in that case: `onPlan` is just not called for
+the operation. The fix is the same.
+
 Pass the arguments on, and change the context in `onContext` instead:
 
 ```ts

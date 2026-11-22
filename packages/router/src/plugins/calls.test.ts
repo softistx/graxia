@@ -324,7 +324,7 @@ describe('onSubgraphError', () => {
 		expect(fx.calls).toHaveLength(1);
 	});
 
-	test('a call is sent five times at most: retry is then ignored and the error stands', async () => {
+	test('a call is sent five times in all: retry is then ignored and the error stands', async () => {
 		const attempts: number[] = [];
 		const stubborn = defineRouterPlugin({
 			name: 'stubborn',

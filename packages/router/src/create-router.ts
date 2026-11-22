@@ -12,7 +12,7 @@ import {
 import type { GraphQLSchema } from 'graphql';
 import type { AnyRouterOptions } from './generation';
 import type { RouterOptions } from './options';
-import { type Start, startRouter } from './start';
+import { type Start, startRouter, thenDisposePlugins } from './start';
 import type { CheckSubgraphs } from './subgraphs';
 
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
@@ -168,32 +168,6 @@ function instanceOf<HostCtx extends object>(
 	throw new GraxiaConfigError(
 		`The router has not composed its subgraphs yet: await router.ready before using router.${member}.`,
 	);
-}
-
-/**
- * The router's `dispose`: once the instance has drained and disposed of the
- * router's own plugins, the host's plugins are disposed of, whatever the
- * instance's `dispose` threw; the first error is rethrown.
- */
-async function thenDisposePlugins(
-	start: Start<object>,
-	drained: Promise<void>,
-): Promise<void> {
-	let error: unknown;
-	let failed = false;
-	try {
-		await drained;
-	} catch (thrown) {
-		error = thrown;
-		failed = true;
-	}
-	try {
-		await start.disposePlugins();
-	} catch (thrown) {
-		if (!failed) error = thrown;
-		failed = true;
-	}
-	if (failed) throw error;
 }
 
 function build<HostCtx extends object>(

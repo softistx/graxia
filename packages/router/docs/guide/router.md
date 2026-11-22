@@ -172,8 +172,8 @@ listed in `setup({ plugins })`, and they take no name from you: a plugin of your
 The phases of a [router plugin](./router-plugins.md) (`onPlan`, `onSubgraphRequest`…) are not core stages
 and are not reached through this seam: they run in the order of your `plugins`.
 
-A plugin's `setup` runs once and its `onDispose` once in the life of the router, whatever number of
-supergraphs it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
+A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router serves one
+supergraph today (replacing it comes later, roadmap Next), and this will hold whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
 
 ### The host context and the plugins' context
 
