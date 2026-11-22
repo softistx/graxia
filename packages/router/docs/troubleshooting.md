@@ -17,6 +17,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The \<name> subgraph could not be reached \<where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)](#the-name-subgraph-could-not-be-reached-where-subgraph_unavailable-on-a-subscription)
+- [The \<name> subgraph's socket failed while the subscription was open. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraphs-socket-failed-while-the-subscription-was-open-subgraph_unavailable)
 - [The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-closed-the-subscription-before-completing-it-subgraph_unavailable)
 - [The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subscription-is-more-than-1000-results-ahead-of-its-client-subgraph_unavailable)
 - [The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-refused-the-connection-code-4401-subgraph_unavailable)
@@ -228,6 +229,28 @@ See [errors that null the whole response](./guide/errors.md#errors-that-null-the
 ### The \<name> subgraph could not be reached \<where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)
 
 The subgraph was not reachable when the subscription opened: nothing listens at its url, the url is wrong, or a `ws` subgraph does not upgrade the connection. The router does not reconnect or retry: the client resubscribes. Check that the subgraph serves subscriptions over the transport the router uses (`subgraphs: { <name>: { subscriptions: 'sse' | 'ws' } }`, `'sse'` by default; a graxia subgraph serves both) and that its url is the one the router calls. A subgraph that takes longer than its `timeoutMs` to accept the subscription is `SUBGRAPH_TIMEOUT` instead. See [federated subscriptions](./guide/federated-subscriptions.md).
+
+### The \<name> subgraph's socket failed while the subscription was open. (`SUBGRAPH_UNAVAILABLE`)
+
+A network or transport error hit the connection to a `ws` subgraph after it had acknowledged the connection (a reset, a dropped route, a proxy cutting an idle socket). The router does not reconnect, so it ends the client's stream with this error. Resubscribe from the client, ideally after a short delay:
+
+```ts
+async function subscribe(
+	run: () => AsyncIterable<unknown>,
+	onEvent: (event: unknown) => void,
+) {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			for await (const event of run()) onEvent(event);
+			return; // completed
+		} catch {
+			await Bun.sleep(Math.min(1000 * 2 ** attempt, 15_000));
+		}
+	}
+}
+```
+
+A failure before the acknowledgement reads `could not be reached` instead. See [federated subscriptions](./guide/federated-subscriptions.md).
 
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
