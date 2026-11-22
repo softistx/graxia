@@ -76,7 +76,9 @@ export const DEV = shape(
 );
 
 interface WithDev {
-	dev?: { sdl?: object; commands?: object };
+	dev?: { sdl?: object; commands?: object; events?: unknown };
+	path?: string;
+	health?: unknown;
 	subgraphs?: Record<string, unknown>;
 }
 
@@ -84,6 +86,7 @@ interface WithDev {
 export function checkDev(config: WithDev, ctx: z.RefinementCtx): void {
 	const { dev, subgraphs } = config;
 	if (dev === undefined) return;
+	checkEventsPath(config, ctx);
 	if (subgraphs === undefined) {
 		if (dev.sdl !== undefined || dev.commands !== undefined)
 			ctx.addIssue({
@@ -112,4 +115,34 @@ export function checkDev(config: WithDev, ctx: z.RefinementCtx): void {
 					message: `needs a url on subgraphs.${name}: dev waits for that url to answer. Fix: give subgraphs.${name} a url, such as { url: "http://localhost:4001/graphql" }.`,
 				});
 		}
+}
+
+/** Paths the router answers: its endpoint and its health probes (the CLI's defaults when `health` is not an object). */
+function takenPaths(config: WithDev): Map<string, string> {
+	const health = isObject(config.health) ? config.health : {};
+	const taken = new Map<string, string>([
+		[config.path ?? '/graphql', 'the router endpoint (path)'],
+		[
+			String(health['livePath'] ?? '/healthz'),
+			'the liveness probe (health.livePath)',
+		],
+		[
+			String(health['readyPath'] ?? '/readyz'),
+			'the readiness probe (health.readyPath)',
+		],
+	]);
+	return taken;
+}
+
+/** The event stream must not shadow a path the router serves. */
+function checkEventsPath(config: WithDev, ctx: z.RefinementCtx): void {
+	const events = config.dev?.events;
+	if (typeof events !== 'string') return;
+	const clash = takenPaths(config).get(events);
+	if (clash !== undefined)
+		ctx.addIssue({
+			code: 'custom',
+			path: ['dev', 'events'],
+			message: `is ${events}, which is ${clash}. Fix: use another path, such as "/__graxia/dev/events", or false to serve no stream.`,
+		});
 }

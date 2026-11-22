@@ -81,6 +81,64 @@ function watching(
 	);
 }
 
+const LOOPBACK = '127.0.0.1';
+const isLoopback = (hostname: string | undefined) =>
+	hostname === undefined ||
+	hostname === 'localhost' ||
+	hostname === '::1' ||
+	hostname.startsWith('127.');
+
+interface WireParts {
+	config: RouterConfig;
+	files: ReadonlyMap<string, string>;
+	dev: NonNullable<RouterConfig['dev']>;
+	io: Io;
+	router: Awaited<ReturnType<typeof bootRouter>>['router'];
+	file: string;
+	first: string;
+}
+
+/** The event stream, the recompose loop and the watchers over a running router; each one's stop goes in `undo`. */
+function wire(parts: WireParts, undo: Undo) {
+	const { config, files, dev, io, router, file } = parts;
+	const events =
+		dev.events === false
+			? undefined
+			: createDevEvents(dev.events ?? DEFAULT_EVENTS_PATH);
+	events?.start(router.supergraph.id);
+	undo.push(() => events?.close());
+	let serving = parts.first;
+	const loop = createLoop(
+		{
+			compose: () => composeAgain(config, files),
+			apply: async (sdl) => {
+				await Bun.write(file, sdl);
+				try {
+					await router.reload();
+				} catch (error) {
+					// The router refused it: put the file back, so that the next reload reads what serves.
+					await Bun.write(file, serving);
+					throw error;
+				}
+				serving = sdl;
+				return supergraphId(sdl);
+			},
+			events,
+			io,
+		},
+		{ sdl: parts.first, id: router.supergraph.id },
+	);
+	// Before the router is disposed of and its folder removed: a recomposition in flight ends first.
+	undo.push(() => loop.close());
+	const paths =
+		dev.watch === false ? [] : [...files.values(), ...(dev.watch ?? [])];
+	if (paths.length > 0) {
+		undo.push(watching(paths, dev.debounceMs, loop, io));
+		io.out(`graxia-router dev: watching ${paths.length} path(s).`);
+	}
+	return { events, loop };
+}
+
 /**
  * Starts `graxia-router dev` on a config: the subgraph commands, the first
  * composition, the router with its event stream, and the watchers. Stops
@@ -120,32 +178,18 @@ export async function startDev(
 				EXIT.failed,
 			);
 		const { router, file } = await bootRouter(options, first.sdl, undo);
-		const events =
-			dev.events === false
-				? undefined
-				: createDevEvents(dev.events ?? DEFAULT_EVENTS_PATH);
-		events?.start(router.supergraph.id);
-		undo.push(() => events?.close());
-		const loop = createLoop(
-			{
-				compose: () => composeAgain(config, files),
-				apply: async (sdl) => {
-					await Bun.write(file, sdl);
-					await router.reload();
-					return supergraphId(sdl);
-				},
-				events,
-				io,
-			},
-			{ sdl: first.sdl, id: router.supergraph.id },
-		);
-		const paths =
-			dev.watch === false ? [] : [...files.values(), ...(dev.watch ?? [])];
-		if (paths.length > 0) undo.push(watching(paths, dev.debounceMs, loop, io));
-		const server = serveDev(router, events, where);
+		cancelled.throwIfAborted();
+		const parts = { config, files, dev, io, router, file, first: first.sdl };
+		const { events, loop } = wire(parts, undo);
+		const server = serveDev(router, events, {
+			port: where.port,
+			hostname: where.hostname ?? LOOPBACK,
+		});
 		undo.push(() => server.stop(true));
-		if (paths.length > 0)
-			io.out(`graxia-router dev: watching ${paths.length} path(s).`);
+		if (events && !isLoopback(where.hostname))
+			io.err(
+				`graxia-router dev: the event stream at ${events.path} is open on ${where.hostname}; it carries file paths and has no authentication. Fix: leave server.hostname unset (it defaults to ${LOOPBACK}), or set dev.events to false.`,
+			);
 		return {
 			url: server.url.href,
 			eventsPath: events?.path,

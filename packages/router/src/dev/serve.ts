@@ -20,7 +20,12 @@ export function serveDev(
 		websocket: router.websocket,
 		fetch(request, server) {
 			const stream = events?.handle(request);
-			if (stream) return stream;
+			if (stream) {
+				// An event stream is idle between events: without this Bun closes it after its 10 s idleTimeout (core's stream-response.ts does the same).
+				server.timeout(request, 0);
+				return stream;
+			}
+			// `as never`: core types the server and the context by the router's host context, which `dev` does not have; core's own `serve` wires `{ server }` the same way.
 			const context = { server } as never;
 			return router.isUpgrade(request)
 				? router.upgrade(request, server as never, context)

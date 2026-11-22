@@ -119,6 +119,21 @@ describe('dev', () => {
 		['a negative debounce', { debounceMs: -1 }, /dev\.debounceMs/],
 		['an events path without a slash', { events: 'events' }, /dev\.events/],
 		[
+			'an events path equal to the endpoint',
+			{ events: '/graphql' },
+			/dev\.events.*\/graphql/s,
+		],
+		[
+			'an events path equal to the live probe',
+			{ events: '/healthz' },
+			/dev\.events.*\/healthz/s,
+		],
+		[
+			'an events path equal to the ready probe',
+			{ events: '/readyz' },
+			/dev\.events.*\/readyz/s,
+		],
+		[
 			'a command for an unknown subgraph',
 			{ commands: { nope: { cmd: ['x'] } } },
 			/dev\.commands\.nope/,
@@ -154,6 +169,118 @@ describe('dev', () => {
 		const ran = await run(dir.path, 'dev', '--config', 'dev-exit.mjs');
 		expect(ran.code).toBe(1);
 		expect(ran.stderr).toContain('Fix:');
+	}, 60_000);
+});
+
+/** The pid a fixture subgraph wrote, once it has. */
+async function pidOf(file: string): Promise<number> {
+	for (let at = 0; at < 200; at++) {
+		const text = await readFile(file, 'utf8').catch(() => '');
+		if (text !== '') return Number(text);
+		await Bun.sleep(50);
+	}
+	throw new Error(`no pid in ${file}`);
+}
+
+async function gone(pid: number): Promise<boolean> {
+	for (let at = 0; at < 100 && alive(pid); at++) await Bun.sleep(50);
+	return !alive(pid);
+}
+
+function stuck(env: Record<string, string>, pidfile: string, port: number) {
+	return devConfig(`http://127.0.0.1:${port}/graphql`, {
+		commands: {
+			users: {
+				cmd: ['bun', SUBGRAPH],
+				env: { PIDFILE: pidfile, ...env },
+				readyTimeoutMs: 30_000,
+			},
+		},
+	});
+}
+
+async function spawnDev(config: string) {
+	const child = Bun.spawn(['bun', BIN, 'dev', '--config', config], {
+		cwd: dir.path,
+		stdout: 'pipe',
+		stderr: 'pipe',
+	});
+	return child;
+}
+
+describe('dev signals', () => {
+	test('a signal during startup unwinds, then exits 0 saying stopped', async () => {
+		const pidfile = join(dir.path, 'startup.pid');
+		await dir.write(
+			'dev-s1.mjs',
+			stuck({ NOSERVE: '1' }, pidfile, await freePort()),
+		);
+		const child = await spawnDev('dev-s1.mjs');
+		const pid = await pidOf(pidfile);
+		child.kill('SIGTERM');
+		expect(await child.exited).toBe(0);
+		expect(await new Response(child.stderr).text()).toContain(
+			'graxia-router stopped',
+		);
+		expect(alive(pid)).toBe(false);
+	}, 60_000);
+
+	test('a second signal during startup kills a child that ignores SIGTERM', async () => {
+		const pidfile = join(dir.path, 'force-startup.pid');
+		await dir.write(
+			'dev-s2.mjs',
+			stuck({ NOSERVE: '1', IGNORE_TERM: '1' }, pidfile, await freePort()),
+		);
+		const child = await spawnDev('dev-s2.mjs');
+		const pid = await pidOf(pidfile);
+		child.kill('SIGTERM');
+		await Bun.sleep(300);
+		child.kill('SIGTERM');
+		expect(await child.exited).toBe(1);
+		expect(await gone(pid)).toBe(true);
+	}, 60_000);
+
+	test('a second signal during the stop kills a child that ignores SIGTERM', async () => {
+		const pidfile = join(dir.path, 'force-stop.pid');
+		await dir.write(
+			'dev-s3.mjs',
+			stuck({ IGNORE_TERM: '1' }, pidfile, await freePort()),
+		);
+		const { child, url } = await startDev('dev-s3.mjs');
+		expect(url).toStartWith('http://127.0.0.1:');
+		const pid = await pidOf(pidfile);
+		child.kill('SIGTERM');
+		await Bun.sleep(300);
+		child.kill('SIGTERM');
+		expect(await child.exited).toBe(1);
+		expect(await gone(pid)).toBe(true);
+	}, 60_000);
+
+	test('a second command that fails kills the first', async () => {
+		const pidfile = join(dir.path, 'first.pid');
+		const port = await freePort();
+		await dir.write(
+			'dev-s4.mjs',
+			`export default ${JSON.stringify({
+				subgraphs: {
+					users: { url: `http://127.0.0.1:${port}/graphql` },
+					products: { url: `http://127.0.0.1:${await freePort()}/graphql` },
+				},
+				server: { port: 0, hostname: '127.0.0.1' },
+				dev: {
+					commands: {
+						users: { cmd: ['bun', SUBGRAPH], env: { PIDFILE: pidfile } },
+						products: {
+							cmd: ['bun', '-e', 'setTimeout(() => process.exit(3), 1500)'],
+						},
+					},
+				},
+			})};\n`,
+		);
+		const child = await spawnDev('dev-s4.mjs');
+		const pid = await pidOf(pidfile);
+		expect(await child.exited).toBe(1);
+		expect(await gone(pid)).toBe(true);
 	}, 60_000);
 });
 

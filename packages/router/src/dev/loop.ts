@@ -16,6 +16,8 @@ export interface LoopParts {
 export interface DevLoop {
 	/** Asks for a recomposition; one runs at a time, and a request made during a run asks for one more. Resolves once the run it asked for is done. */
 	recompose(): Promise<void>;
+	/** Refuses every later recomposition and resolves once the one running is done. */
+	close(): Promise<void>;
 }
 
 /** What the terminal says of a failure: the errors, then that the last good supergraph still serves. */
@@ -39,6 +41,7 @@ export function createLoop(
 	let failing = false;
 	let running: Promise<void> | undefined;
 	let again = false;
+	let closed = false;
 
 	const fail = (errors: readonly DevError[], text: string) => {
 		failing = true;
@@ -59,6 +62,7 @@ export function createLoop(
 
 	async function once(): Promise<void> {
 		const composed = await compose();
+		if (closed) return;
 		if (!composed.ok) return fail(composed.errors, composed.text);
 		if (composed.sdl === serving.sdl) return succeed(serving.id, false);
 		try {
@@ -91,11 +95,16 @@ export function createLoop(
 					`graxia-router dev: recomposition failed: ${error instanceof Error ? error.message : String(error)}`,
 				);
 			}
-		} while (again);
+		} while (again && !closed);
 	}
 
 	return {
+		async close() {
+			closed = true;
+			await running;
+		},
 		recompose() {
+			if (closed) return Promise.resolve();
 			if (running) {
 				again = true;
 				return running;

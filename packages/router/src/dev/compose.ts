@@ -1,3 +1,4 @@
+import { relative } from 'node:path';
 import { GraxiaConfigError } from '@softistx/graxia';
 import type { CompositionError } from '@softistx/graxia-federation/compose';
 import { composeAtStart } from '../compose';
@@ -24,7 +25,9 @@ function fileLine(error: CompositionError): DevError {
 		message: error.message,
 		fix: error.fix,
 		...(error.subgraph === undefined ? {} : { subgraph: error.subgraph }),
-		...(error.file === undefined ? {} : { file: error.file }),
+		...(error.file === undefined
+			? {}
+			: { file: relative(process.cwd(), error.file) }),
 		...(error.line === undefined ? {} : { line: error.line }),
 		...(error.column === undefined ? {} : { column: error.column }),
 	};

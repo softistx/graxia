@@ -113,7 +113,11 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [dev: the \<name> subgraph did not answer at \<url> within N ms](#dev-the-name-subgraph-did-not-answer-at-url-within-n-ms)
 - [graxia-router dev: the first composition failed, so there is no supergraph to serve](#graxia-router-dev-the-first-composition-failed-so-there-is-no-supergraph-to-serve)
 - [graxia-router dev: the last good supergraph keeps serving](#graxia-router-dev-the-last-good-supergraph-keeps-serving)
+- [graxia-router dev: recomposition failed: \<message>](#graxia-router-dev-recomposition-failed-message)
+- [graxia-router dev: a watcher failed: \<message>. Restart dev to watch again.](#graxia-router-dev-a-watcher-failed-message-restart-dev-to-watch-again)
+- [graxia-router dev: the event stream at \<path> is open on \<hostname>](#graxia-router-dev-the-event-stream-at-path-is-open-on-hostname)
 - [[\<name>] exited with code N. The router keeps running](#name-exited-with-code-n-the-router-keeps-running)
+- [router config: dev.events is \<path>, which is the router's endpoint](#router-config-devevents-is-path-which-is-the-routers-endpoint)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
@@ -1067,7 +1071,7 @@ The `dev` block is checked at start like the rest of the config, and the message
 
 ### dev: the \<name> subgraph exited with code N before \<url> answered
 
-The command ended before its url answered, so there is nothing to compose. Its output is printed above, prefixed with `[name]`: run the command alone to see why, and check that it listens on the port of `subgraphs.<name>.url` (`dev` sets `PORT` to that port). Exit code `1`.
+The message reads `exited with SIGKILL before …` (or another signal) when the process was killed instead of exiting, for example by the out-of-memory killer. The command ended before its url answered, so there is nothing to compose. Its output is printed above, prefixed with `[name]`: run the command alone to see why, and check that it listens on the port of `subgraphs.<name>.url` (`dev` sets `PORT` to that port). Exit code `1`.
 
 ### dev: the \<name> subgraph did not answer at \<url> within N ms
 
@@ -1084,6 +1088,22 @@ A recomposition failed after a change. The router still serves the previous supe
 ### [\<name>] exited with code N. The router keeps running
 
 A subgraph started by `dev` ended after the router was up. Requests to its fields fail until you fix it and restart `dev`.
+
+### graxia-router dev: recomposition failed: \<message>
+
+`dev` could not run a recomposition at all (as opposed to a composition error): the temporary supergraph file could not be written, or the router refused the new supergraph (`SUPERGRAPH_REFUSED` on the event stream). The previous supergraph keeps serving and its file is restored. Read the message, fix its cause and save again.
+
+### graxia-router dev: a watcher failed: \<message>. Restart dev to watch again.
+
+A file watcher stopped (a watched directory was removed or renamed, or the system ran out of watchers). `dev` keeps serving but no longer recomposes on its own. Restart `dev`; if the system limit is the cause, raise it or narrow `dev.watch`.
+
+### graxia-router dev: the event stream at \<path> is open on \<hostname>
+
+`server.hostname` makes `dev` listen beyond the loopback address, and the event stream has no authentication and carries file paths. Leave `server.hostname` unset (`dev` then listens on `127.0.0.1`), or set `dev.events` to `false`.
+
+### router config: dev.events is \<path>, which is the router's endpoint
+
+`dev.events` may not be the router's `path` (`/graphql` by default) or a health path (`/healthz`, `/readyz` by default): the stream would hide it. Use another path, such as `/__graxia/dev/events`, or `false`. Exit code `2`.
 
 ### dev: cannot watch the files of dev.sdl and dev.watch
 

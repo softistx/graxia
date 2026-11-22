@@ -13,6 +13,15 @@ export interface Commands {
 
 type Child = Bun.Subprocess<'ignore', 'pipe', 'pipe'>;
 
+/** Every subgraph process alive now, so that a forced exit can kill them all. */
+const live = new Set<Child>();
+
+/** Kills every subgraph process `dev` started, at once and without waiting: for a forced exit that skips the orderly stop. */
+export function killLiveChildren(): void {
+	for (const child of live) child.kill('SIGKILL');
+	live.clear();
+}
+
 const PROBE = JSON.stringify({ query: '{ __typename }' });
 
 /** Writes each line of `stream` to `write`, prefixed with the subgraph's name. */
@@ -65,6 +74,8 @@ function spawn(
 			EXIT.failed,
 		);
 	}
+	live.add(child);
+	void child.exited.then(() => live.delete(child));
 	const piped = Promise.all([
 		prefixed(child.stdout, name, io.out),
 		prefixed(child.stderr, name, io.err),

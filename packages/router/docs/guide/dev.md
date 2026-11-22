@@ -89,7 +89,9 @@ graxia-router dev: the last good supergraph keeps serving. Fix the error and sav
 ```
 
 Each error has the code, the subgraph, the file, the line and the column when the composer knows them, the
-message and a fix. The router keeps serving the last supergraph that composed. When the next save composes,
+message and a fix. Two codes come from `dev` itself: `SUBGRAPH_SDL` is an SDL file that could not be read, and
+`SUPERGRAPH_REFUSED` is a supergraph that composed but that the router refused to serve (the previous one keeps
+serving, and its file is put back). The router keeps serving the last supergraph that composed. When the next save composes,
 `dev` prints `graxia-router dev: recovered, the supergraph composes again.` and sends `recovered`.
 
 ## The event stream
@@ -104,12 +106,22 @@ stream, served only by `dev`: under `start` the path is an ordinary `404`.
 | `error`     | `{ type, errors, text }`: `errors` is a list of `{ code, message, fix, subgraph?, file?, line?, column? }`. |
 | `recovered` | `{ type, id }`: the supergraph composes again after an `error`.                                             |
 
-A `: keep-alive` comment goes out every 12 seconds. A non-`GET` request gets `405`.
+A `: keep-alive` comment goes out every 8 seconds, and the stream has no idle timeout, so it stays open for as long
+as `dev` runs. A non-`GET` request gets `405`.
+
+The stream is for the local machine only: it has no authentication and carries file paths (each `file` is relative
+to the directory `dev` runs in). `dev` listens on `127.0.0.1` unless `server.hostname` says otherwise, and prints a
+warning when the stream is open on another address (see [troubleshooting](../troubleshooting.md)). Set
+`dev.events` to `false` to serve no stream.
 
 ```ts
+type DevError = { message: string; file?: string; line?: number };
+
 const events = new EventSource('http://localhost:4000/__graxia/dev/events');
 events.addEventListener('error', (event) => {
-	const { errors } = JSON.parse((event as MessageEvent).data);
+	// `error` is also the name of EventSource's own connection error, which has no data.
+	if (!(event instanceof MessageEvent)) return;
+	const { errors } = JSON.parse(event.data) as { errors: DevError[] };
 	console.error(errors.map((one) => `${one.file}:${one.line} ${one.message}`));
 });
 ```
@@ -121,8 +133,8 @@ events.addEventListener('error', (event) => {
 | `sdl`        | `Record<string, string>`                               | none                   | The SDL file of a subgraph by name: composed from it, watched, named in errors. Relative to the working directory. |
 | `watch`      | `false \| string[]`                                    | the `sdl` files only   | More files or directories that recompose; `false` turns every watcher off (`dev` then never recomposes by itself). |
 | `debounceMs` | `number`                                               | `150`                  | Quiet time after the last change.                                                                                  |
-| `events`     | `false \| string`                                      | `/__graxia/dev/events` | The stream's path; `false` serves no stream.                                                                       |
-| `commands`   | `Record<string, { cmd, cwd?, env?, readyTimeoutMs? }>` | none                   | The subgraphs to start. Each name needs a `subgraphs` entry with a `url`.                                          |
+| `events`     | `false \| string`                                      | `/__graxia/dev/events` | The stream's path (not the router's `path` nor a health path); `false` serves no stream.                           |
+| `commands`   | `Record<string, { cmd, cwd?, env?, readyTimeoutMs? }>` | none                   | The subgraphs to start. Each name needs a `subgraphs` entry with a `url`. `readyTimeoutMs` defaults to `30000`.    |
 
 `dev` needs `subgraphs`. `start`, `check` and `compose` ignore the block. A bad value is refused at start with its key path and a
 fix, exit code `2` (see [troubleshooting](../troubleshooting.md)).
@@ -130,5 +142,5 @@ fix, exit code `2` (see [troubleshooting](../troubleshooting.md)).
 ## Stopping
 
 `SIGINT` (Ctrl-C) and `SIGTERM` stop, in order: the watchers, the event stream, the listener, the router,
-and each subgraph process (`SIGTERM`, then `SIGKILL` after 5 seconds). A second signal exits `1` at once. A
+and each subgraph process (`SIGTERM`, then `SIGKILL` after 5 seconds). A second signal kills every subgraph process with `SIGKILL` and exits `1` at once. A
 signal during startup cancels it the same way.

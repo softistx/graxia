@@ -43,7 +43,7 @@ export interface DevEvents {
 	close(): void;
 }
 
-const KEEP_ALIVE_MS = 12_000;
+const KEEP_ALIVE_MS = 8000;
 
 /** The wire form of one event. */
 export function frame(name: string, data: unknown): string {
@@ -54,7 +54,7 @@ export function frame(name: string, data: unknown): string {
  * Creates the dev event stream at `path`. A client first reads `status` (the
  * supergraph that serves, or the errors of the last failed recomposition),
  * then each `reloaded`, `error` and `recovered` as it happens, with a comment
- * every 12 seconds to keep the connection open.
+ * every 8 seconds to keep the connection open.
  */
 export function createDevEvents(path: string): DevEvents {
 	const clients = new Set<ReadableStreamDefaultController<string>>();

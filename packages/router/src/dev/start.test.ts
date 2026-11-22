@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { relative } from 'node:path';
 import type { Io } from '../cli/io';
 import type { RouterConfig } from '../config/define';
 import {
@@ -70,7 +73,7 @@ describe('startDev', () => {
 				message: string;
 				fix: string;
 			}[];
-			expect(first?.file).toBe(fx.sdl);
+			expect(first?.file).toBe(relative(process.cwd(), fx.sdl));
 			expect(first?.line).toBeGreaterThan(0);
 			expect(first?.message).toBeTruthy();
 			expect(first?.fix).toBeTruthy();
@@ -118,6 +121,44 @@ describe('startDev', () => {
 		expect(await userFields(running.url)).not.toContain('email');
 		await running.recompose();
 		expect(await userFields(running.url)).toContain('email');
+	});
+
+	test('the stream stays open past Bun idle timeout of 10 s', async () => {
+		const running = await start();
+		const events = readEvents(await fetch(`${running.url}__graxia/dev/events`));
+		try {
+			expect((await events.next()).event).toBe('status');
+			await Bun.sleep(11_000);
+			await fx.write(USERS_WITH_EMAIL);
+			expect((await events.next(5000)).event).toBe('reloaded');
+		} finally {
+			events.close();
+		}
+	}, 30_000);
+
+	test('stopping during a recomposition leaves no temporary folder', async () => {
+		const before = (await readdir(tmpdir())).filter((n) =>
+			n.startsWith('graxia-router-dev-'),
+		);
+		const running = await start();
+		await fx.write(USERS_WITH_EMAIL);
+		void running.recompose();
+		await running.stop();
+		dev = undefined;
+		const after = (await readdir(tmpdir())).filter((n) =>
+			n.startsWith('graxia-router-dev-'),
+		);
+		expect(after.filter((n) => !before.includes(n))).toEqual([]);
+	});
+
+	test('listens on loopback when server.hostname is unset', async () => {
+		dev = await startDev(
+			config(),
+			{ port: 0 },
+			io,
+			new AbortController().signal,
+		);
+		expect(new URL(dev.url).hostname).toBe('127.0.0.1');
 	});
 
 	test('a first composition that fails stops dev with the error', async () => {
