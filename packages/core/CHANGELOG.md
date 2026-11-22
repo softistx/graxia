@@ -2,6 +2,26 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.16.0
+
+### Minor Changes
+
+- 5c87c6a: The after-hooks of `onExecute` and `onSubscribe` compose: `result` in their payload is now read live, so an after-hook sees the result an earlier after-hook set with `setResult`. Before, every after-hook read the result as executed, and a second `setResult({ ...result, … })` threw the first one's change away. `result` is read-only; use `setResult`.
+
+  Breaking (types only): `OnExecuteDone.result`, the payload of the after-hooks of `onExecute` and `onSubscribe`, is now `readonly`, so a hook that assigns `done.result = …` no longer type-checks (no runtime change for one that only reads it). Replace the assignment with `done.setResult(…)`.
+- 5c87c6a: The types of the options check are exported: `NeededContext`, `RequireContext`, `RequirePluginContext` and `NoPlugins`. A function that wraps `createGraxia` and takes its options (as `createRouter` does) can apply the same check to its own parameter, so a plugin or a schema that needs a context key nobody provides stays a type error at the wrapper's call site. Types only; nothing changes at run time.
+- 5c87c6a: `createGraxia` gains `internalPlugins`, for a package that builds its own server on graxia and takes `plugins` from its host: these plugins run after every plugin of `plugins` in each stage (their after-hooks and `onDispose` first), are not listed in `setup({ plugins })`, and their names are not checked for duplicates, so they never collide with a host plugin's. The context an internal plugin requires is not checked at compile time. `SetupApi.plugins` lists the `plugins` option only, as before for an application.
+- 5c87c6a: `sortByEnforce` is exported: the order core gives a plugin list (`enforce: 'pre'` first, then the others, then `'post'`, the order of the list kept inside a group), for a package that adds stages of its own to the host's plugins, such as a package built on graxia that runs its own phases over them.
+- 5c87c6a: `onValidate` gains `refuse(errors)`: it answers the operation with these errors and ends the stage, so no later plugin can replace the refusal with `setResult`. A plugin that guards a document (an access rule, a signed-call check) calls `refuse`; `setResult` stays for a cache, which a later plugin may override. `refuse([])` throws a `GraxiaConfigError`.
+- 5c87c6a: `withIncrementalDirectives(schema)` is exported: it returns a copy of a schema built outside `createSchema` (a stitched or federated one) that declares `@defer` and `@stream`, so graxia's incremental executor can serve it. A schema that already declares them is returned as is.
+
+### Patch Changes
+
+- 5c87c6a: The codegen guide gains a section on federation subgraphs: `federation: true` and `SubgraphResolvers<Ctx, Resolvers>` of `@softistx/graxia-federation`.
+- 5c87c6a: The context guide shows a wrapper around `createGraxia` that keeps its context check, written with `NeededContext`, `RequireContext`, `RequirePluginContext` and `NoPlugins`. Docs only.
+- 5c87c6a: The production guide has a section on running a federation router: behind a proxy, signing keys and their rotation, the plan cache in Redis, health probes, drain on deploy, masking and a checklist. Docs only.
+- 5c87c6a: The shipped docs no longer link to the repository, which is private: a link across packages is the path `node_modules/@softistx/<pkg>/docs/...`, an issue is plain text such as "graxia#225", and the host example is inlined in core's HTTP guide. `CHANGELOG.md` now ships in each tarball, so the plugin reads it from `node_modules`.
+
 ## 0.15.0
 
 ### Minor Changes

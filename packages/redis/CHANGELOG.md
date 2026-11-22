@@ -2,6 +2,24 @@
 
 > Released as `@graxia/redis` up to the last version below; the package moved to `@softistx/graxia-redis` in the next minor.
 
+## 0.3.1
+
+### Patch Changes
+
+- 5c87c6a: The shipped docs no longer link to the repository, which is private: a link across packages is the path `node_modules/@softistx/<pkg>/docs/...`, an issue is plain text such as "graxia#225", and the host example is inlined in core's HTTP guide. `CHANGELOG.md` now ships in each tarball, so the plugin reads it from `node_modules`.
+- 5c87c6a: Document the plan cache recipe for the router: `redisCache` as the `store` of `planCache`, the keys it writes and the router's `keyPrefix`.
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+- Updated dependencies [5c87c6a]
+  - @softistx/graxia@0.16.0
+
 ## 0.3.0
 
 ### Minor Changes
