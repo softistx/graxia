@@ -325,7 +325,7 @@ graxia.
 A package that adds hooks of its own to the host's plugins (stages core does not have) orders them like
 core with `sortByEnforce(plugins)`: `enforce: 'pre'` first, then the others, then `'post'`, the order of
 the list kept inside a group. It returns a new array and checks no name.
-[`@softistx/graxia-router`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-plugins.md) does both: its `onSupergraph`
+`@softistx/graxia-router` (`node_modules/@softistx/graxia-router/docs/guide/router-plugins.md`) does both: its `onSupergraph`
 and `router:state` plugins go through `internalPlugins`, and the phases of `defineRouterPlugin` run in
 the `sortByEnforce` order of the host's list.
 

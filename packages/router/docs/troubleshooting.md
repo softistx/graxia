@@ -270,7 +270,7 @@ await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
 The message is the planner's own and names the field. It reaches the client as it is, with
-`NODE_ENV=production` too; masking it is tracked in [#225](https://github.com/softistx/graxia/issues/225).
+`NODE_ENV=production` too; masking it is tracked in graxia#225.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
@@ -640,7 +640,7 @@ number of milliseconds, such as `600_000` for ten minutes (default `3_600_000`).
 
 `store` lacks one of `get`, `set` and `delete`: the router checks all three. Pass a core `KeyValueCache`
 such as `redisCache` from `@softistx/graxia-redis`; see the
-[Redis recipe](../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+Redis recipe (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#plan-cache-for-the-router`).
 
 ### planCache.keyPrefix must be a non-empty string (`GraxiaConfigError`)
 
@@ -731,7 +731,7 @@ reported to `onUnexpected`, `fetch` answers the `503` `SHUTTING_DOWN` of a dispo
 
 `router.ready` rejected: the SDLs were read, and composition refused them. The message goes on with one
 block per error (the subgraph, the composer's code, its message and a `Fix:` line), as
-[`formatCompositionErrors`](../../federation/docs/guide/composition.md) prints them; the errors
+`formatCompositionErrors` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) prints them; the errors
 themselves are the `cause`. Fix the subgraph schemas the blocks name. The router serves nothing until it
 is created again: `fetch` answers a `500`.
 
@@ -818,7 +818,7 @@ createRouter({ supergraph, plugins: [auth, needsUser] });
 createRouter<{ user: string }>()({ supergraph, plugins: [needsUser] });
 ```
 
-See [core's troubleshooting](../../core/docs/troubleshooting.md) for the other messages of the check.
+See core's troubleshooting (`node_modules/@softistx/graxia/docs/troubleshooting.md`) for the other messages of the check.
 
 ## Router plugins
 

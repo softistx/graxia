@@ -44,12 +44,12 @@ Where graxia is going, as what you get. A direction, not a commitment.
   and a production guide.
 - **A built-in explorer, telemetry and typed context** (M4, in `@graxia/core` 0.4.0,
   `@graxia/redis` 0.2.0 and `@graxia/graphiql` 0.1.0) — GraphiQL 4 bundled with no CDN under a
-  strict content security policy ([#21](https://github.com/softistx/graxia/issues/21)) and an Apollo
-  Sandbox option ([#22](https://github.com/softistx/graxia/issues/22)), both development-only;
+  strict content security policy (graxia#21) and an Apollo
+  Sandbox option (graxia#22), both development-only;
   telemetry on `@softistx/telemetry` instead of `@opentelemetry/api`
-  ([#67](https://github.com/softistx/graxia/issues/67)); `InferContext` writes the resolver context
-  once ([#42](https://github.com/softistx/graxia/issues/42)); a PubSub in Yoga's shape
-  ([#69](https://github.com/softistx/graxia/issues/69)); a codegen-proof `createSchema` that refuses
+  (graxia#67); `InferContext` writes the resolver context
+  once (graxia#42); a PubSub in Yoga's shape
+  (graxia#69); a codegen-proof `createSchema` that refuses
   resolvers generated for another context.
 - **Ready for agents** (M5, in `@graxia/core` 0.5.0 and `@graxia/mcp` 0.1.0) — a schema printer
   that shows an agent what it may do (`@graxia/core/agent`), an MCP server over Streamable HTTP

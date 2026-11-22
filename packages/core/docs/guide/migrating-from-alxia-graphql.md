@@ -3,8 +3,8 @@
 `@alxia/graphql` mounts GraphQL Yoga on an alxia app. `@softistx/graxia` is its replacement for a host
 that owns `Bun.serve` (or any `fetch` router): the same protections and transports, on graphql 17,
 with no engine underneath that the host does not see. This page maps each option and says where
-graxia does something different on purpose. A runnable host is in
-[`examples/host-embedding`](https://github.com/softistx/graxia/tree/develop/examples/host-embedding).
+graxia does something different on purpose. A host that owns `Bun.serve`
+is shown in the [HTTP guide](./http.md).
 
 ## Why a major
 
@@ -59,7 +59,7 @@ example adds a typed host context, headers and cookies, CORS and a graceful shut
 | `parseCache`                           | `caches: { parse, validation }`, or `caches: false`                                                                                                                                                              |
 | `bodyLimit`                            | `limits: { bodyBytes }`                                                                                                                                                                                          |
 | `ws: true \| { path?, keepAlive? }`    | `subscriptions: { ws: true \| { keepAliveMs, maxPayloadBytes, onConnect, … } }` and `graxia.upgrade` (same path); `keepAlive: false` is `keepAliveMs: 0`                                                         |
-| `ide`, `graphiql`, `sandbox`           | the [`@softistx/graxia-graphiql`](https://github.com/softistx/graxia/tree/develop/packages/graphiql#readme) plugin, see [Explorer](#explorer)                                                                    |
+| `ide`, `graphiql`, `sandbox`           | the `@softistx/graxia-graphiql` plugin (`node_modules/@softistx/graxia-graphiql/README.md`), see [Explorer](#explorer)                                                                                           |
 | `plugins` (Envelop, Yoga)              | graxia `plugins` ([Plugins](./plugins.md)); Envelop plugins through `fromEnvelop` from `@softistx/graxia-envelop`                                                                                                |
 | Yoga `maskedErrors`                    | `maskErrors`, `maskError`, `onUnexpected` ([Errors](./errors.md))                                                                                                                                                |
 | Yoga `batching`                        | `batching: true \| { limit }` (`true` is 10)                                                                                                                                                                     |
@@ -254,9 +254,8 @@ older clients). Upgrade `graphql` first, and any package that still pins 16.
 
 ## Parity with @alxia/graphql 0.16.4
 
-The 34 behaviours checked by the parity suite, each proved by a spec. The table is code,
-[`src/parity/checklist.ts`](https://github.com/softistx/graxia/blob/develop/packages/core/src/parity/checklist.ts),
-and `checklist.test.ts` fails when a referenced spec or test title disappears or a difference has
+The 34 behaviours checked by the parity suite, each proved by a spec. The table is code
+(`src/parity/checklist.ts`, in the repository only), and its spec fails when a referenced spec or test title disappears or a difference has
 no section above. `same` means the behaviour is kept; the others link to their section.
 
 | #   | Item                                                                                               | graxia                                                                     |

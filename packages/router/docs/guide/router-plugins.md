@@ -4,7 +4,7 @@ A router plugin is a graxia plugin with five more hooks, the **phases** only a r
 it serves, the steps of an operation's plan, and each call to a subgraph. `defineRouterPlugin` builds one,
 and `createRouter` takes it in `plugins`, beside plain graxia plugins and Envelop plugins.
 
-Every hook of [`definePlugin`](../../../core/docs/guide/plugins.md) is still there (`onRequest`,
+Every hook of `definePlugin` (`node_modules/@softistx/graxia/docs/guide/plugins.md`) is still there (`onRequest`,
 `onContext`, `onExecute`…), and the rules are the same: hooks run in plugin order, a hook may return an
 after-hook, and one typed state is shared by every hook of a request.
 
@@ -131,7 +131,7 @@ run after yours there; the two built-ins above wrap the router phases.
 
 ## Per-request state
 
-The `state` of a phase is the [`RequestState`](../../../core/docs/guide/plugins.md#per-request-state) of
+The `state` of a phase is the `RequestState` (`node_modules/@softistx/graxia/docs/guide/plugins.md#per-request-state`) of
 the operation: what `onRequest`, `onContext` or any earlier hook wrote under a key is read in the phases,
 and what a phase writes is read by the later phases and by the core after-hooks of the same operation.
 
@@ -401,7 +401,7 @@ A client that leaves is not a failure of the subgraph: `onSubgraphError` does no
 
 - In `onPlan`, `onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError` or an after-hook, what is
   thrown fails the fields that needed the call, as a resolver's error would. An
-  [`exposedError`](../../../core/docs/guide/errors.md) reaches the client with its code; anything else is
+  `exposedError` (`node_modules/@softistx/graxia/docs/guide/errors.md`) reaches the client with its code; anything else is
   masked (`Unexpected error.`) and handed to `onUnexpected`. The other subgraphs' data is still returned.
 - A throw in `onPlan` fails the whole step, and none of its fetches is made. For an entity step, the
   hook still ran once: the fields the step would have fetched fail in **every** object it completes, each

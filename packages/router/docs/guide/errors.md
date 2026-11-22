@@ -153,7 +153,7 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
   environment: the client reads their message and the mark, with `NODE_ENV=production` too, and
   `maskError` is not called for them. So the planner's wording, with the name of the field, reaches
   production clients today; masking it and reporting it to `onUnexpected` is tracked in
-  [#225](https://github.com/softistx/graxia/issues/225). A marked error that is masked (its cause is not a `GraphQLError`)
+  graxia#225. A marked error that is masked (its cause is not a `GraphQLError`)
   still gives `data: null`, and the client reads `Unexpected error.` without the mark.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
@@ -198,7 +198,7 @@ call that failed behind several fields (one `_entities` call for twenty entities
 of them and is reported once. A subgraph response that held several errors the router does not forward
 reports each of them, though the field shows one, when the first of them is one the router does not
 forward; behind a first error that is forwarded, the others are not reported yet
-([#230](https://github.com/softistx/graxia/issues/230)).
+(graxia#230).
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

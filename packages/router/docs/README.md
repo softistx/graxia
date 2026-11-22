@@ -13,8 +13,9 @@
 | [The graxia-router CLI](./guide/cli.md)                           | you start, compose or check a router from a terminal or CI: `start`, `compose --check`, `check`, exit codes, `/healthz` and `/readyz`                                                       |
 | [graxia-router dev](./guide/dev.md)                               | you work on a federation: run the subgraphs, recompose when an SDL changes, composition errors with file, line and fix on an event stream                                                   |
 | [MCP over the supergraph](./guide/mcp.md)                         | an AI agent uses the supergraph through MCP: `routerMcp`, tools that follow a reload, `@inaccessible` and `@tag`, trusted documents                                                         |
+| [A worked example](./guide/federation-example.md)                 | you want to see three subgraphs and a router run as one federated API, and rebuild each part in your own project                                                                            |
 | [Errors and masking](./guide/errors.md)                           | you want to know what a client reads when a subgraph fails, what production masks, and where to log it                                                                                      |
 | [Troubleshooting](./troubleshooting.md)                           | you have an error message or an `extensions.code` in front of you and want its cause and its fix                                                                                            |
 | [Roadmap](./roadmap.md)                                           | you want to know what the router does today and what comes next                                                                                                                             |
 
-The effort-wide roadmap is [`docs/roadmap.md`](../../../docs/roadmap.md). Subgraphs and composition are documented with [`@softistx/graxia-federation`](../../federation/docs/README.md).
+Subgraphs and composition are documented with `@softistx/graxia-federation` (`node_modules/@softistx/graxia-federation/docs/README.md`).

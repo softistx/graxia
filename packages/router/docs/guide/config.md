@@ -44,7 +44,7 @@ imported with Bun, so a `.ts` config needs no build. Its default export is the c
 
 Everything `createRouter` takes as data is accepted; the options below are the router's own, and the
 core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`, `shutdownTimeout`,
-`plugins`, …) keep the meaning they have in [`createGraxia`](../../../core/docs/README.md).
+`plugins`, …) keep the meaning they have in `createGraxia` (`node_modules/@softistx/graxia/docs/README.md`).
 
 | Key                                          | Notes                                                                                                                                                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

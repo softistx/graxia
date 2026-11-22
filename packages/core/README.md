@@ -1,6 +1,6 @@
 # @softistx/graxia
 
-> Moved from `@graxia/core`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/core`: see the [migration guide](./docs/guide/migrating-from-graxia-scope.md).
 
 The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HTTP, with no
 adapter layer. Pass a schema, get a `fetch` handler that follows the

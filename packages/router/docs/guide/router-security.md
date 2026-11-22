@@ -5,7 +5,7 @@ A router stands between the clients and the subgraphs. Two things decide what cr
 - **`propagate`** names the headers that cross: the client's request headers a subgraph receives, and the
   subgraphs' response headers the client reads. Nothing crosses unless it is named.
 - **`keys`** signs every call the router makes, so a subgraph that uses
-  [`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md) answers the router and refuses
+  `subgraphAuth` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md`) answers the router and refuses
   everything else.
 
 - [What a subgraph receives by default](#what-a-subgraph-receives-by-default)
@@ -135,7 +135,7 @@ also the `x-request-id` of the router's response and the id in its logs. A subgr
 follow one client request through every subgraph.
 
 The router generates the id, as any graxia instance does; a plugin reads it with
-[`getRequestId(state)`](../../../core/docs/guide/http.md#request-id). An `x-request-id` the client sent
+`getRequestId(state)` (`node_modules/@softistx/graxia/docs/guide/http.md#request-id`). An `x-request-id` the client sent
 is never trusted: it is not forwarded to a subgraph, and cannot be named in `propagate.headers`.
 
 The SDL read at start (`{ _service { sdl } }`) belongs to no client request and carries no id.
@@ -164,7 +164,7 @@ carries `x-graxia-subgraph-token`:
   `subgraphs`, or its name in the supergraph) and covers the exact bytes of the body sent. It is refused by
   another subgraph and for another body.
 - **A nonce in each token.** Every token has its own random nonce, so a subgraph whose `subgraphAuth` has
-  [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay) accepts each token once, and a
+  `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts each token once, and a
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
 - **A short life.** A token expires `signing.ttlSeconds` after it was signed, 30 seconds by default. A
   subgraph refuses a token that claims more than its `maxTtlSeconds` (300 by default), so keep the two in
@@ -222,7 +222,7 @@ A client cannot pass a token through the router either: `x-graxia-subgraph-token
 the router's own token replaces whatever the call carried.
 
 A subgraph that runs in several processes shares its nonce cache, or a token is accepted once per process:
-see [Replay](../../../federation/docs/guide/securing-a-subgraph.md#replay).
+see Replay (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`).
 
 ## Rotate the key
 

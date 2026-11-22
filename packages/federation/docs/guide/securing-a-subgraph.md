@@ -101,7 +101,7 @@ The codes are typed: importing `@softistx/graxia-federation` adds them to `Graxi
 
 `@softistx/graxia-router` signs for you: give `createRouter` the key in its `keys` option, and every call
 to every subgraph carries a token, the SDL read at start included (see the router's
-[signed calls](../../../router/docs/guide/router-security.md#signed-calls-keys-and-signing)). Each of its
+signed calls (`node_modules/@softistx/graxia-router/docs/guide/router-security.md#signed-calls-keys-and-signing`)). Each of its
 tokens has a nonce, so a subgraph with `nonces` accepts the router's calls. For anything else that calls a protected
 subgraph (a script that fetches the SDL for composition, a test, your own gateway), sign with the `./token`
 subpath, which has no dependency on the rest of the package:

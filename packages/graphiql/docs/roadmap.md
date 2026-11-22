@@ -4,7 +4,7 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ## Now
 
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-graphiql` (it was `@graxia/graphiql`). Same code and API; replace the dependency and the imports ([migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md)). The old name is deprecated.
+- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-graphiql` (it was `@graxia/graphiql`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
 
 - **Explain tab and composition error overlay** — `explain` adds an Explain tab with the router's query plan (subgraph per field, fetch order, durations); `devEvents` shows composition errors from the dev event stream as a dismissable overlay. Both off by default, on under `graxia-router dev`; the CSP is unchanged. See [the guide](./guide/graphiql.md#explain-tab-and-error-overlay).
 

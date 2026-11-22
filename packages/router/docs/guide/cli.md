@@ -27,7 +27,7 @@ bunx graxia-router --version
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
-  [`checkSupergraph`](../../../federation/docs/guide/composition.md); every change is printed on stderr
+  `checkSupergraph` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`); every change is printed on stderr
   with its fix, and a breaking one exits 1.
 - **`check`** validates the config and composes and builds the router, without serving it.
 

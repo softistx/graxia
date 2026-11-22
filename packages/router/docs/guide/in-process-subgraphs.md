@@ -62,7 +62,7 @@ The router does not own the apps: `router.dispose()` leaves them running, and yo
 ## Composition at start, and `ready`
 
 Without `supergraph`, the router composes one from `subgraphs` when it is created. Composition is
-[`composeSupergraph`](../../../federation/docs/guide/composition.md) of `@softistx/graxia-federation/compose`,
+`composeSupergraph` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) of `@softistx/graxia-federation/compose`,
 so `@theguild/federation-composition` must be installed:
 
 ```sh
@@ -173,7 +173,7 @@ derived from each request. To pass headers of the client to a subgraph, name the
 
 ## Signed calls: `keys`
 
-A subgraph that uses [`subgraphAuth`](../../../federation/README.md#calls-signed-by-the-router) refuses
+A subgraph that uses `subgraphAuth` (`node_modules/@softistx/graxia-federation/README.md#calls-signed-by-the-router`) refuses
 what the router did not sign, the SDL read included. Give the router the key:
 
 ```ts
@@ -208,7 +208,7 @@ off. Without `keys` nothing is signed.
   `GraxiaConfigError` thrown by `createRouter`, not a failure of the first call.
 - **A nonce and a short life.** Each token has its own nonce and expires after 30 seconds
   (`signing: { ttlSeconds }` changes it), so a subgraph whose `subgraphAuth` has
-  [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay) accepts the router's calls,
+  `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts the router's calls,
   each once.
 
 [Router security](./router-security.md) has the rest: refusing direct calls, rotating the key, and the

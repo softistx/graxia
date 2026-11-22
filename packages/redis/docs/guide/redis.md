@@ -123,7 +123,7 @@ A plan is stored under `<prefix>:graxia:plan:<supergraph id>:<document hash>:<op
 steps only, for a document seen at least twice), the hot list under `<prefix>:graxia:plan:hot` (documents with
 no inline literal, with a ttl), and a swap changes the supergraph id, so nothing is invalidated. Set the
 router's `planCache.keyPrefix` to give a family of routers its own keys in a shared Redis. A Redis that fails or answers after 100 ms
-costs a miss, never a request. See the router's [plan cache guide](../../../router/docs/guide/plan-cache.md).
+costs a miss, never a request. See the router's plan cache guide (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md`).
 
 ## Field rate limit
 

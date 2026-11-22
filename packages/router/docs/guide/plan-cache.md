@@ -166,7 +166,7 @@ createRouter({
 The store needs `get`, `set` and `delete`. `keyPrefix` (default `graxia:plan:`) starts every key the router
 writes, the hot list included; give each family of routers its own when they share one store.
 A store that fails or does not answer within 100 ms costs a miss, never a request: the router goes on
-with its memory cache. See the [Redis recipe](../../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+with its memory cache. See the Redis recipe (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#plan-cache-for-the-router`).
 
 ## Warm-up
 

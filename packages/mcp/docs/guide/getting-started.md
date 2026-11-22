@@ -52,7 +52,7 @@ OAuth support follow the 401 to the metadata ([auth](./auth.md)). Any other clie
 ## Host context
 
 `serverContext` is the second argument of `mcp.fetch`, typed like `graxia.fetch`'s (it is required
-when your host context has required keys, see core's [context guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/context.md)). Graxia
+when your host context has required keys, see core's context guide (`node_modules/@softistx/graxia/docs/guide/context.md`)). Graxia
 merges it into the context of every operation, and `can` receives it:
 
 ```ts

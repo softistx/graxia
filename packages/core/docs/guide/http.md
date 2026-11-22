@@ -70,8 +70,35 @@ Bun.serve({
 To serve WebSockets from your own server too, call `graxia.upgrade(request, server)` from `fetch` when `graxia.isUpgrade(request)` and
 pass `graxia.websocket` as `websocket` (see [Subscriptions over WebSocket](./websocket.md)); on the
 same path, `serve()` does it for you.
-A complete host (prefix, typed host context, headers and cookies, CORS, WebSocket and SSE, graceful shutdown) is the
-[host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding).
+A complete host (prefix, typed host context, headers and cookies, CORS, WebSocket and SSE, graceful shutdown) is a
+`Bun.serve` that routes the GraphQL path to `graxia`, mounts `graxia.websocket`, and drains on shutdown:
+
+```ts
+const graxia = createGraxia({ schema, path: '/api/graphql', context });
+
+const server = Bun.serve({
+	routes: {
+		'/ready': () =>
+			new Response(stopping ? 'stopping' : 'ready', {
+				status: stopping ? 503 : 200,
+			}),
+		'/api/graphql': (request, server) =>
+			graxia.isUpgrade(request)
+				? graxia.upgrade(request, server, host(request))
+				: graxia.fetch(request, host(request)),
+	},
+	fetch: () => new Response('Not found', { status: 404 }),
+	websocket: graxia.websocket,
+});
+
+// on SIGTERM: readiness goes 503, graxia drains, then the server stops
+stopping = true;
+await graxia.dispose({ timeout: 5_000 });
+await server.stop(true);
+```
+
+`host(request)` builds your host context (the authenticated user, a response set for headers and cookies); CORS, if you
+need it, wraps the response.
 
 The second argument is the `serverContext`, merged into every operation's context. With `path: false`
 graxia answers whatever path it is handed.

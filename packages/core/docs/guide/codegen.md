@@ -98,7 +98,7 @@ functions annotated with a different context are refused by the generated types 
 
 ## Federation subgraphs
 
-For a subgraph built with [`@softistx/graxia-federation`](https://github.com/softistx/graxia/tree/develop/packages/federation),
+For a subgraph built with `@softistx/graxia-federation` (`node_modules/@softistx/graxia-federation/README.md`),
 add `federation: true` to the config above. The generated `Resolvers` then types the `reference` of each
 entity's `__resolveReference` from its `@key`. Give it to `createSubgraphSchema` as its second generic,
 which adds the batched `__resolveReferences` with the same types (`SubgraphResolvers<AppContext, Resolvers>`

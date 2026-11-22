@@ -12,7 +12,7 @@ tools: Read, Grep, Glob, Bash, Write, Edit
 Upgrade an application's `@softistx/graxia*` packages from one version to another.
 
 0. If any `@graxia/*` package is installed (`@graxia/core`, `@graxia/envelop`, `@graxia/graphiql`, `@graxia/mcp`, `@graxia/redis`), apply the
-   scope migration first, ranges included: https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md.
+   scope migration first, ranges included: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`.
    Then continue with the steps below on the new names.
 1. Read the installed versions (`bun pm ls`, `package.json`) and the target
    ones. The packages move together: `@softistx/graxia-redis`, `@softistx/graxia-graphiql` and
@@ -24,8 +24,8 @@ Upgrade an application's `@softistx/graxia*` packages from one version to anothe
    `node_modules/@softistx/graxia/docs/guide/pubsub.md#migrating-from-03` and
    `node_modules/@softistx/graxia-redis/docs/guide/redis.md#migrating-from-01`), and
    the troubleshooting pages. The changelog is not in the tarball: read
-   `https://github.com/softistx/graxia/blob/develop/packages/<dir>/CHANGELOG.md`
-   (`<dir>` is `core`, `redis`, `graphiql` or `mcp`) or the GitHub releases.
+   `packages/<dir>/CHANGELOG.md` in the repository
+   (`<dir>` is `core`, `redis`, `graphiql`, `mcp`, `envelop`, `federation` or `router`).
    Every entry marked `BREAKING` names its migration. The index of the
    installed docs is the plugin's `skills/use-graxia/references/packages.md`.
 3. List the migrations that concern this application (grep its code for the
