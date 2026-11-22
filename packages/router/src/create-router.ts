@@ -139,23 +139,7 @@ function build<HostCtx extends object>(
 			return start.swap.upgrade(...args);
 		},
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
-		dispose: async (disposeOptions) => {
-			// What was built on the router (`routerMcp`) stops before the router closes.
-			let hookError: unknown;
-			let hookFailed = false;
-			try {
-				await hooks.run();
-			} catch (thrown) {
-				hookError = thrown;
-				hookFailed = true;
-			}
-			try {
-				await closeRouter(start, disposeOptions);
-			} catch (thrown) {
-				throw hookFailed ? hookError : thrown;
-			}
-			if (hookFailed) throw hookError;
-		},
+		dispose: (disposeOptions) => disposeRouter(start, hooks, disposeOptions),
 		[Symbol.asyncDispose]: () => router.dispose(),
 	};
 	// `createTestClient(router)` reads it as it would on the instance itself.
@@ -191,4 +175,26 @@ function closeRouter<HostCtx extends object>(
 			() => start.swap.close(disposeOptions),
 		),
 	);
+}
+
+/** `dispose()`: what was built on the router (`routerMcp`) stops before the router closes; the first error is thrown, the hooks' before the router's. */
+async function disposeRouter<HostCtx extends object>(
+	start: Start<HostCtx>,
+	hooks: ReturnType<typeof disposeHooks>,
+	disposeOptions: Parameters<Router<HostCtx>['dispose']>[0],
+): Promise<void> {
+	let hookError: unknown;
+	let hookFailed = false;
+	try {
+		await hooks.run();
+	} catch (thrown) {
+		hookError = thrown;
+		hookFailed = true;
+	}
+	try {
+		await closeRouter(start, disposeOptions);
+	} catch (thrown) {
+		throw hookFailed ? hookError : thrown;
+	}
+	if (hookFailed) throw hookError;
 }

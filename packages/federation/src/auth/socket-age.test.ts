@@ -108,12 +108,19 @@ describe('subgraphAuth: the age of a socket', () => {
 		});
 	});
 
-	test('a token that expires sooner closes the socket at its expiry', async () => {
-		const run = open({ skewSeconds: 0 }, { ttlSeconds: 1 });
+	test('the deadline ignores the token expiry: a short token does not shorten the socket', async () => {
+		const run = open(
+			{ skewSeconds: 0, maxConnectionAgeSeconds: 3_600 },
+			{ ttlSeconds: 1 },
+		);
 		await run.subscribe('0');
 		await run.message('0', 'next');
-		const closed = await within(run.closed, 3_000);
-		expect(closed).toMatchObject({ code: 4403 });
+		expect(await within(run.closed, 2_200)).toBe('open');
+		await run.subscribe('1');
+		expect((await run.message('1', 'next'))['payload']).toEqual({
+			data: { hello: 'world' },
+		});
+		run.socket.close();
 	});
 
 	test('a socket under its limits stays open', async () => {

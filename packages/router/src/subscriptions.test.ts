@@ -256,3 +256,43 @@ describe('the router token', () => {
 		},
 	);
 });
+
+describe('a socket that reaches the age limit of its subgraph', () => {
+	let aging: Stack;
+	beforeAll(async () => {
+		aging = await startStack(true, 1);
+	});
+	beforeEach(() => aging.feed.reset());
+	afterAll(() => aging.stop());
+
+	test('is reopened with a new token and the stream goes on', async () => {
+		// The token lives 1 s and the socket 1 s: both are past before the second event.
+		await using router = createRouter({
+			supergraph: aging.sdl,
+			subgraphs: { feed: { subscriptions: 'ws' } },
+			keys: KEY,
+			signing: { ttlSeconds: 1 },
+			onUnexpected: false,
+		});
+		const seen = await subscribeSse(router, JOINED);
+		await until(() => aging.feed.open() === 1);
+		aging.feed.push('u1');
+		await seen.events(1);
+		await Bun.sleep(1_500);
+		await until(
+			() =>
+				aging.feed.open() === 1 &&
+				aging.feed.log.filter((line) => line === 'open').length === 2,
+			5_000,
+		);
+		aging.feed.push('u2');
+		await seen.events(2);
+		expect(seen.results.map((r) => r.data?.userJoined?.id)).toEqual([
+			'u1',
+			'u2',
+		]);
+		expect(aging.feed.params).toHaveLength(2);
+		expect(aging.feed.params[0]).not.toEqual(aging.feed.params[1]);
+		await seen.leave();
+	}, 15_000);
+});

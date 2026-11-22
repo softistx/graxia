@@ -1,6 +1,15 @@
 import { SubgraphError } from '../../errors';
 import { asResult } from '../response';
-import { end, failure, OPERATION_ID, push, type Socket, shut } from './state';
+import {
+	end,
+	failure,
+	OPERATION_ID,
+	push,
+	SOCKET_AGE_CODE,
+	type Socket,
+	SocketAged,
+	shut,
+} from './state';
 
 /** One message of the server. */
 export interface Message {
@@ -22,7 +31,7 @@ export function parse(data: unknown): Message | undefined {
 	return undefined;
 }
 
-/** The socket closed: before the acknowledgement it is a refusal, after it the stream ended early. */
+/** The socket closed: before the acknowledgement it is a refusal; after it, 4403 is the socket's age limit ({@link SocketAged}), any other code an early end. */
 export function onClose(ctx: Socket, code: number): void {
 	if (ctx.ended) return;
 	const { subgraph } = ctx.target;
@@ -34,7 +43,10 @@ export function onClose(ctx: Socket, code: number): void {
 				: code === 4401 || code === 4403
 					? `The ${subgraph} subgraph refused the connection (code ${code}): the router's token or credentials were not accepted.`
 					: `The ${subgraph} subgraph closed the connection before accepting it (code ${code}).`;
-	const error = failure(subgraph, message);
+	const error =
+		ctx.acked && code === SOCKET_AGE_CODE
+			? new SocketAged(subgraph, message)
+			: failure(subgraph, message);
 	ctx.ready.reject(error);
 	end(ctx, error);
 	ctx.open.abort();
