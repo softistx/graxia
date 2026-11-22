@@ -227,6 +227,28 @@ plan.steps.map(
 
 The [guide](./docs/guide/plan-cache.md) has the record, the key, the warm-up and the spans.
 
+## The graxia-router CLI and its config
+
+`graxia-router` starts, composes and checks a router from `graxia-router.config.ts`, with `/healthz` and `/readyz` and a clean stop on `SIGINT` and `SIGTERM`. `defineRouterConfig` types the file, and its schema names the key path and a fix in every error.
+
+```ts
+// graxia-router.config.ts
+import { defineRouterConfig } from '@softistx/graxia-router';
+
+export default defineRouterConfig({
+	subgraphs: { users: { url: 'https://users.internal/graphql' } },
+	server: { port: 4000 },
+});
+```
+
+```sh
+bunx graxia-router start
+bunx graxia-router compose --out supergraph.next.graphql --check supergraph.graphql   # exits 1 on a breaking change
+bunx graxia-router check
+```
+
+Exit codes: `0` ok, `1` a check or the composition failed, `2` a usage or config error. See the [CLI](./docs/guide/cli.md) and [config](./docs/guide/config.md) guides.
+
 ## Compatibility
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
@@ -247,6 +269,8 @@ The [documentation index](./docs/README.md) says which page to read when.
 - [Guide: the supergraph from a file or a url, and hot reload](./docs/guide/supergraph-and-hot-reload.md)
 - [Guide: router security, headers and signed calls](./docs/guide/router-security.md)
 - [Guide: router plugins](./docs/guide/router-plugins.md)
+- [Guide: the config file](./docs/guide/config.md)
+- [Guide: the graxia-router CLI](./docs/guide/cli.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)

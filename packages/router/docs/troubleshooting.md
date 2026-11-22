@@ -3,7 +3,8 @@
 The errors a consumer can hit, headed by the message as it appears. The first part lists the errors a
 client reads in a response, by `extensions.code`; the second the `GraxiaConfigError`s `createRouter` throws
 when it is called, and the ones `router.ready` rejects with when the router composes its subgraphs at
-start; the third the errors of [router plugins](./guide/router-plugins.md).
+start; the third the errors of [router plugins](./guide/router-plugins.md); the fourth the errors of
+[the config file and the CLI](#the-router-config-and-the-cli).
 
 **Responses**
 
@@ -83,6 +84,28 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [Plugin "registry" failed during setup: its onSupergraph hook threw: …](#plugin-registry-failed-during-setup-its-onsupergraph-hook-threw-)
 - [Plugin "slow" onPlan must be synchronous: it returned a promise](#plugin-slow-onplan-must-be-synchronous-it-returned-a-promise)
 - [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins)
+
+**The router config and the CLI**
+
+- [router config: subgraphs.products.url must be an absolute http(s) URL](#router-config-subgraphsproductsurl-must-be-an-absolute-https-url-with-no-credentials-such-as-httpsproductsinternalgraphql-graxiaconfigerror)
+- [router config: \<key> has no key "\<name>"](#router-config-key-has-no-key-name-did-you-mean-other-graxiaconfigerror)
+- [router config: needs a supergraph or subgraphs](#router-config-needs-a-supergraph-the-sdl--file--or--url--or-subgraphs-graxiaconfigerror)
+- [router config: signing needs keys](#router-config-signing-needs-keys-graxiaconfigerror)
+- [router config: no graxia-router.config.ts …](#router-config-no-graxia-routerconfigts-graxia-routerconfigjs-graxia-routerconfigmjs-in-dir)
+- [router config: the file \<path> does not exist](#router-config-the-file-path-does-not-exist)
+- [router config: \<file> has no default export / could not be imported](#router-config-file-has-no-default-export--could-not-be-imported)
+- [health.livePath must be a path that starts with "/"](#healthlivepath-must-be-a-path-that-starts-with--graxiaconfigerror)
+- [health must be true, false or an object](#health-must-be-true-false-or-an-object-graxiaconfigerror)
+- [health.livePath and health.readyPath must differ](#healthlivepath-and-healthreadypath-must-differ-graxiaconfigerror)
+- [health.drainDelayMs must be a whole number of milliseconds](#healthdraindelayms-must-be-a-whole-number-of-milliseconds-from-0-to-60000-graxiaconfigerror)
+- [graxia-router: unknown command / does not take / needs a value](#graxia-router-unknown-command-name--command-does-not-take-flag--flag-needs-a-value)
+- [graxia-router: PORT must be a whole number from 0 to 65535](#graxia-router-port-must-be-a-whole-number-from-0-to-65535-got-abc)
+- [router config: compose needs the subgraphs option](#router-config-compose-needs-the-subgraphs-option-the-supergraph-option-is-already-composed)
+- [compose --check: cannot read \<file>](#compose---check-cannot-read-file-pass-the-path-of-the-previous-supergraph-sdl)
+- [previous supergraph: …](#previous-supergraph--compose---check-with-a-file-that-is-not-a-supergraph)
+- [compose --check: the supergraph has breaking changes](#compose---check-the-supergraph-has-breaking-changes)
+- [/readyz answers 503](#readyz-answers-503)
+- [second signal: exiting without draining](#second-signal-exiting-without-draining)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
@@ -876,3 +899,147 @@ export const timed = definePlugin({
 	},
 });
 ```
+
+## The router config and the CLI
+
+The messages of [`graxia-router`](./guide/cli.md) and its [config file](./guide/config.md). A config the
+router refuses, whether its schema or `createRouter` says so, exits 2; a supergraph that does not compose
+or load exits 1.
+
+### router config: subgraphs.products.url must be an absolute http(s) URL with no credentials, such as https://products.internal/graphql (`GraxiaConfigError`)
+
+A subgraph's `url` is not an absolute `http:` or `https:` URL, or carries a user name or password. The path
+before the message is where the value is in the file. Write the full URL; send credentials in `keys`
+or `propagate`, not in the URL:
+
+```ts
+import { defineRouterConfig } from '@softistx/graxia-router';
+
+export default defineRouterConfig({
+	subgraphs: { products: { url: 'https://products.internal/graphql' } },
+});
+```
+
+The same shape of message, `<path> must be <what>, such as <example>; got <value>.`, names a number
+that is out of range (`server.port`, `planCache.max`), a string that is too short (`keys.secret` is 32
+bytes or more) or a wrong type, for any key.
+
+### router config: \<key> has no key "\<name>". Did you mean "\<other>"? (`GraxiaConfigError`)
+
+The config holds a key the router does not know: a typo, an option of another package, or `schema` or
+`internalPlugins`, which a file cannot hold. The message lists the keys that exist at that level and the
+closest one. Rename the key, or move the option where it belongs.
+
+### router config: needs a supergraph (the SDL, { file } or { url }) or subgraphs (`GraxiaConfigError`)
+
+The config has neither `supergraph` nor `subgraphs`. Give one:
+
+```ts
+import { defineRouterConfig } from '@softistx/graxia-router';
+
+export default defineRouterConfig({
+	supergraph: { file: 'supergraph.graphql' },
+});
+```
+
+### router config: signing needs keys (`GraxiaConfigError`)
+
+`signing` sets the life of the router's tokens, and there are none without a key. Add
+`keys: { kid, secret }`, or remove `signing`.
+
+### router config: no graxia-router.config.ts, graxia-router.config.js, graxia-router.config.mjs in \<dir>
+
+`graxia-router` found no config in the working directory. Create `graxia-router.config.ts` with
+`export default defineRouterConfig({ ... })`, run the command from the directory that holds it, or pass
+`--config <path>`. A path that does not exist gives `router config: the file <path> does not exist`.
+
+### router config: the file \<path> does not exist
+
+`--config` names a file that is not there (the path is resolved from the working directory). Fix the path,
+or create the file; without `--config` the router looks for `graxia-router.config.ts`, `.js` or `.mjs`.
+
+### router config: \<file> has no default export / could not be imported
+
+The file loads, but exports nothing as `default`, or throws while it is imported (the message gives
+the reason). Write `export default defineRouterConfig({ ... })`, and keep top-level code that can
+throw (a missing environment variable) out of the file or guard it.
+
+### health.livePath must be a path that starts with "/" (`GraxiaConfigError`)
+
+Full message: `health.livePath must be a path that starts with "/", such as /healthz; got "live".` (the same for
+`health.readyPath`). Write the path with its leading slash: `health: { livePath: '/live' }`.
+
+### health must be true, false or an object (`GraxiaConfigError`)
+
+`health` is a string, a number or another type. Use `true`, `false` or
+`{ livePath: '/healthz', readyPath: '/readyz' }`.
+
+### health.livePath and health.readyPath must differ (`GraxiaConfigError`)
+
+Both probes would answer at one path. This is checked by `createRouter`, so the schema accepts the file and
+`check` and `start` exit 2. Give each its own path.
+
+### health.drainDelayMs must be a whole number of milliseconds from 0 to 60000 (`GraxiaConfigError`)
+
+`drainDelayMs` is how long a disposing router keeps listening while `/readyz` answers `503`. Use a whole
+number of milliseconds, such as `1000` (the default), or `0` to close the listener at once.
+
+### graxia-router: unknown command "\<name>" / \<command> does not take "\<flag>" / \<flag> needs a value
+
+A usage error, exit 2. The commands are `start`, `compose` and `check`; each takes the flags
+`graxia-router --help` lists, and a flag with a value takes it after a space or an `=`:
+`--out supergraph.graphql`.
+
+### graxia-router: PORT must be a whole number from 0 to 65535, got "abc"
+
+The `PORT` environment variable is used when the config has no `server.port`, and it is not a port
+(a word, a negative number, a number above 65535). The command exits 2 before it listens. Fix the
+variable, or set `server.port` in the config, which takes precedence.
+
+### router config: compose needs the subgraphs option: the supergraph option is already composed
+
+`compose` composes the config's `subgraphs`. Add `subgraphs` to the config you give it, or use the
+supergraph you already have.
+
+### compose --check: cannot read \<file>. Pass the path of the previous supergraph SDL.
+
+The file after `--check` does not exist or cannot be read (exit 2). On the first run of a pipeline
+write the supergraph with `--out` and commit it; later runs compare against it.
+
+### previous supergraph: … (compose --check with a file that is not a supergraph)
+
+The file after `--check` exists but does not compose as a supergraph (exit 2): it is empty, truncated or
+a plain schema. The message starts with `previous supergraph:` and gives a `Fix:`. Pass the supergraph
+that `compose --out` wrote. A `next supergraph:` error is the config's own composition and exits 1.
+
+### compose --check: the supergraph has breaking changes
+
+Exit 1. Each change printed above it is `BREAKING <TYPE>: <what changed>` with a `Fix:` line: a field or
+type removed, an argument made required, a type changed. Restore it, deprecate it first, or accept the
+change by committing the new supergraph as the one to compare against.
+
+### /readyz answers 503
+
+The body says why, with the header `cache-control: no-store`:
+
+```json
+{ "status": "unavailable", "reason": "starting" }
+```
+
+`starting`: no supergraph is served yet; the router is reading the subgraphs' SDL or the supergraph file
+or url (the CLI prints "listening on" before this, since it listens at once). If it never turns `200`, the
+load failed: see the logs, the process then exits 1.
+
+```json
+{ "status": "unavailable", "reason": "disposing" }
+```
+
+`disposing`: a stop began. The listener stays up for `health.drainDelayMs` (1 s by default) so that the
+orchestrator sees it and routes traffic elsewhere; then it closes and new connections are refused.
+`/healthz` stays `200` in both. A method other than `GET` or `HEAD` on a probe path gets `405` with
+`allow: GET, HEAD`.
+
+### second signal: exiting without draining
+
+A second `SIGINT` or `SIGTERM` while `start` drains. The process exits 1 at once, without waiting for the
+requests in flight. Send one signal and give the drain (`shutdownTimeout`) its time.

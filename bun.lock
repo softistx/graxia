@@ -159,9 +159,13 @@
     "packages/router": {
       "name": "@softistx/graxia-router",
       "version": "0.0.0",
+      "bin": {
+        "graxia-router": "./dist/cli/bin.js",
+      },
       "dependencies": {
         "@graphql-tools/federation": "4.6.6",
         "@softistx/graxia-federation": "workspace:^",
+        "zod": "^4.2.0",
       },
       "devDependencies": {
         "@graphql-hive/federation-gateway-audit": "0.0.3",

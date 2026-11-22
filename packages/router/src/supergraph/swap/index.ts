@@ -3,7 +3,7 @@ import { poll } from '../poll';
 import { watchFile } from '../watch';
 import { close } from './close';
 import { reload, reloadQuietly } from './reload';
-import { serveOf, upgradeOf, websocketOf } from './serve';
+import { attachSockets, serveOf, upgradeOf, websocketOf } from './serve';
 import {
 	createState,
 	type Swap,
@@ -43,6 +43,7 @@ export function createSwap<HostCtx extends object>(
 		},
 		adopt(generation) {
 			state.active = activate(generation);
+			attachSockets(state);
 			return state.active;
 		},
 		watch: () => watch(state),

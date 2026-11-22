@@ -56,6 +56,12 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   (the default) or `graphql-transport-ws` (`subgraphs: { <name>: { subscriptions } }`), the fields of
   other subgraphs are resolved for each event, and a client that leaves, or `dispose`, closes the
   upstream. See [federated subscriptions](./guide/federated-subscriptions.md).
+- **A typed config and the `graxia-router` CLI** — `defineRouterConfig` types a `graxia-router.config.ts`
+  and a schema checks it at start, every error naming the key path and a fix. `graxia-router start`
+  serves it with `/healthz` and `/readyz` and drains on `SIGINT` and `SIGTERM`; `compose` prints or
+  writes the supergraph and, with `--check <previous>`, exits 1 on a breaking change; `check` validates
+  without serving. Exit codes: 0 ok, 1 a check or composition failure, 2 a usage or config error. See
+  [the CLI](./guide/cli.md) and [the config](./guide/config.md).
 
 Not published yet.
 

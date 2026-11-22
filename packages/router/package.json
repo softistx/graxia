@@ -22,6 +22,9 @@
 		},
 		"./package.json": "./package.json"
 	},
+	"bin": {
+		"graxia-router": "./dist/cli/bin.js"
+	},
 	"keywords": [
 		"graphql",
 		"federation",
@@ -43,12 +46,14 @@
 	},
 	"nxgt": {
 		"entrypoints": [
-			"src/index.ts"
+			"src/index.ts",
+			"src/cli/bin.ts"
 		]
 	},
 	"dependencies": {
 		"@graphql-tools/federation": "4.6.6",
-		"@softistx/graxia-federation": "workspace:^"
+		"@softistx/graxia-federation": "workspace:^",
+		"zod": "^4.2.0"
 	},
 	"devDependencies": {
 		"@graphql-hive/federation-gateway-audit": "0.0.3",

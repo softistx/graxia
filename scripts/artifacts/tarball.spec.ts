@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	binProblems,
 	licenseProblems,
 	missingFiles,
 	TEST_CODE,
@@ -105,5 +106,27 @@ describe('testCodeProblems', () => {
 		expect(TEST_CODE.test('dist/specimens/index.js')).toBe(false);
 		expect(TEST_CODE.test('dist/a.spec/index.js')).toBe(false);
 		expect(TEST_CODE.test('dist/fixtures/index.js')).toBe(false);
+	});
+});
+
+describe('binProblems', () => {
+	const entries = ['package/package.json', 'package/dist/cli/bin.js'];
+
+	test('holds when every bin is in the tarball, as an object or a string', () => {
+		expect(
+			binProblems({ name: 'x', bin: { x: './dist/cli/bin.js' } }, entries),
+		).toEqual([]);
+		expect(binProblems({ name: 'x', bin: 'dist/cli/bin.js' }, entries)).toEqual(
+			[],
+		);
+		expect(binProblems({ name: 'x' }, entries)).toEqual([]);
+	});
+
+	test('names a bin whose file is missing', () => {
+		expect(
+			binProblems({ name: 'x', bin: { x: './dist/nope.js' } }, entries),
+		).toEqual([
+			'x: bin points at dist/nope.js, which the tarball does not hold: build it first, or fix the bin path',
+		]);
 	});
 });

@@ -48,6 +48,8 @@ function urlProblem(url: string): string | undefined {
 export function shown(value: unknown): string {
 	if (typeof value === 'number' || typeof value === 'bigint')
 		return String(value);
+	if (typeof value === 'string')
+		return JSON.stringify(value.replace(/(\/\/)[^/\s@]*@/g, '$1<redacted>@'));
 	try {
 		return JSON.stringify(value) ?? String(value);
 	} catch {
