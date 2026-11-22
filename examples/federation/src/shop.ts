@@ -39,7 +39,7 @@ export async function createShop(options: { key?: SigningKey } = {}) {
 		mcp,
 		subgraphs: { users, products, reviews },
 		async dispose() {
-			await mcp.dispose();
+			// `router.dispose()` stops `mcp` with it.
 			await router.dispose();
 			// The router does not own the apps: stop them yourself.
 			await Promise.all([
