@@ -9,6 +9,15 @@ describe('npmHeaders', () => {
 		});
 	});
 
+	test('prefers NPM_SOFTISTX_READ_TOKEN over NPM_TOKEN', () => {
+		expect(
+			npmHeaders({}, { NPM_SOFTISTX_READ_TOKEN: 'read', NPM_TOKEN: 'pub' }),
+		).toEqual({ authorization: 'Bearer read' });
+		expect(npmHeaders({}, { NPM_SOFTISTX_READ_TOKEN: 'read' })).toEqual({
+			authorization: 'Bearer read',
+		});
+	});
+
 	test('sends no authorization without NPM_TOKEN', () => {
 		expect(npmHeaders({ accept: 'x' }, {})).toEqual({ accept: 'x' });
 		expect(npmHeaders({}, { NPM_TOKEN: '' })).toEqual({});

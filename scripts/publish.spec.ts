@@ -46,7 +46,9 @@ describe('publish', () => {
 			return Response.json({ versions: {} });
 		}) as unknown as typeof fetch;
 		const before = process.env.NPM_TOKEN;
+		const beforeRead = process.env.NPM_SOFTISTX_READ_TOKEN;
 		try {
+			delete process.env.NPM_SOFTISTX_READ_TOKEN;
 			process.env.NPM_TOKEN = 't0k';
 			await isPublished('@a/b', '0.1.0', spy);
 			delete process.env.NPM_TOKEN;
@@ -54,6 +56,8 @@ describe('publish', () => {
 		} finally {
 			if (before === undefined) delete process.env.NPM_TOKEN;
 			else process.env.NPM_TOKEN = before;
+			if (beforeRead === undefined) delete process.env.NPM_SOFTISTX_READ_TOKEN;
+			else process.env.NPM_SOFTISTX_READ_TOKEN = beforeRead;
 		}
 		expect(seen).toEqual(['Bearer t0k', null]);
 	});
