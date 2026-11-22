@@ -1,5 +1,11 @@
 # @softistx/graxia-router
 
+## 0.2.1
+
+### Patch Changes
+
+- 4e3a589: `routerMcp`'s 503 body no longer carries the cause's message under `maskErrors` (the router default): the client reads a generic line with the typed `data.code` and `data.fix`, and the detail goes to `onError`, as before. An unmasked router (`maskErrors: false`, `graxia-router dev`) keeps the detailed message.
+
 ## 0.2.0
 
 ### Minor Changes
