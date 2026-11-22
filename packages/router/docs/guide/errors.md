@@ -89,9 +89,9 @@ every environment.
 
 ## `forwardSubgraphErrors`
 
-| Value        | What a client reads of an error a subgraph returned                                   | Default                    |
-| ------------ | ------------------------------------------------------------------------------------- | -------------------------- |
-| `'coded'`    | coded errors only, reduced to `message`, `path`, `code` and `fix`; the rest is masked | by default                 |
+| Value        | What a client reads of an error a subgraph returned                                   | Default                      |
+| ------------ | ------------------------------------------------------------------------------------- | ---------------------------- |
+| `'coded'`    | coded errors only, reduced to `message`, `path`, `code` and `fix`; the rest is masked | by default                   |
 | `'verbatim'` | every error, as the subgraph wrote it                                                 | when `maskErrors` is `false` |
 
 ```ts

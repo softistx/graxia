@@ -90,7 +90,7 @@ describe('extensions.queryPlan', () => {
 
 	test('with NODE_ENV=production there is no extension, with the option and the header', async () => {
 		await using router = await inProduction(() =>
-			routerWith([], { explain: true }),
+			routerWith([], { explain: true, maskErrors: true }),
 		);
 		const result = await ask(router, ASK);
 		expect(result.data).toBeTruthy();

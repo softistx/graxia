@@ -61,9 +61,7 @@ describe('the default follows core', () => {
 		async (env) => {
 			const body = await failedCall(env);
 			expect(body.errors[0]?.message).toBe('Unexpected error.');
-			expect(body.errors[0]?.extensions['code']).toBe(
-				'INTERNAL_SERVER_ERROR',
-			);
+			expect(body.errors[0]?.extensions['code']).toBe('INTERNAL_SERVER_ERROR');
 			expect(body.errors[0]?.extensions['subgraph']).toBeUndefined();
 		},
 	);

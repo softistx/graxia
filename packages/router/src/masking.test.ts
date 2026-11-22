@@ -240,9 +240,10 @@ describe('forwardSubgraphErrors', () => {
 		expect(at.unexpected).toEqual([]);
 	});
 
-	test("'coded' outside production masks as production does", async () => {
+	test("'coded' on a masked router masks as production does", async () => {
 		await using at = routerWith({
 			...usersAnswering(leak),
+			maskErrors: true,
 			forwardSubgraphErrors: 'coded',
 		});
 		const result = await at.router.execute({ document: ME });

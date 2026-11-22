@@ -24,6 +24,7 @@ function over(url: string, subscriptions: 'sse' | 'ws', timeoutMs = 2_000) {
 		supergraph: stack.sdl,
 		subgraphs: { feed: { url, subscriptions, timeoutMs } },
 		onUnexpected: false,
+		maskErrors: false,
 	});
 }
 
