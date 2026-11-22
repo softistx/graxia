@@ -1,4 +1,5 @@
 import { createStateKey } from '@softistx/graxia';
+import { SubgraphError } from '../errors';
 import type { RouterPlugin } from '../plugins/types';
 import {
 	ATTR,
@@ -22,6 +23,24 @@ function failureOf(
 	return first
 		? String(first.message ?? 'The subgraph answered an error.')
 		: undefined;
+}
+
+/** The error code of what made a call fail: the router's own, or the code a subgraph answered. */
+function codeOf(
+	error: unknown,
+	result:
+		| {
+				errors?:
+					| readonly { extensions?: Record<string, unknown> }[]
+					| undefined;
+		  }
+		| undefined,
+): string | undefined {
+	if (error instanceof SubgraphError) return error.code;
+	const code = (
+		error === undefined ? result?.errors?.[0]?.extensions : undefined
+	)?.['code'];
+	return typeof code === 'string' ? code : undefined;
 }
 
 /**
@@ -57,7 +76,10 @@ export function calls(telemetry: RouterTelemetry | undefined): RouterPlugin {
 			if (!done && !span) return;
 			return ({ result, error }) => {
 				const failure = failureOf(error, result);
-				done?.(failure);
+				done?.(
+					failure,
+					failure === undefined ? undefined : codeOf(error, result),
+				);
 				if (!span) return;
 				span.attribute(ATTR.status, failure === undefined ? 'ok' : 'error');
 				if (error !== undefined) span.fail(error);

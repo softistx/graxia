@@ -27,6 +27,9 @@ graphiql({
 	shouldPersistHeaders: true,
 	// Serve it in production too, behind the host's own auth (see the end of this page).
 	enabled: true,
+	// Dev only, both off by default: the Explain tab and the composition error overlay.
+	explain: true,
+	devEvents: '/__graxia/dev/events',
 });
 ```
 
@@ -73,8 +76,28 @@ subscription clients into two hashed files.
 `dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, their `.gz` variants and `manifest.json`.
 Assets are served with `Cache-Control: public, max-age=31536000, immutable` (the name carries the
 hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip variant with
-`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (446 KB gzip) and the stylesheet 413 KB raw
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (442 KB gzip) and the stylesheet 413 KB raw
 (273 KB gzip).
+
+## Explain tab and error overlay
+
+Two development aids, both off by default. Under [`graxia-router dev`](../../../router/docs/guide/dev.md#graphiql-in-dev)
+the router switches both on for you.
+
+- `explain: true` adds an **Explain** tab. The page then sends `x-graxia-explain: 1` with every request, and the tab
+  shows the `extensions.queryPlan` of the last response: the subgraph per field, the fetch order and the
+  durations as a small waterfall. It needs a router with its `explain` option on (see
+  [explain over HTTP](../../../router/docs/guide/plan-cache.md#explain-over-http)); against any other endpoint
+  the tab says there is no plan. A streamed answer (`@defer`, `@stream`, a subscription) carries none.
+- `devEvents: '<path>'` opens an `EventSource` on that same-origin path and shows each composition `error` event as
+  a dismissable overlay (code, message, file and line, fix). It clears on `recovered` or `reloaded`. The
+  value must be a path starting with one `/` (never `//` or a URL, so the stream stays on the page's origin);
+  anything else throws a `GraxiaConfigError` at startup. `false` forces it off.
+
+An explicit option always beats what the router tells the plugin, so `explain: false` keeps the tab off under `dev`.
+
+Neither changes the [content security policy](#content-security-policy): the stream is `connect-src 'self'`, and the
+two panels are part of the same script and stylesheet (about 6 KB raw, 2.4 KB gzip more).
 
 ## `@defer` and `@stream`
 

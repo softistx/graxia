@@ -31,6 +31,8 @@ export interface PlanFetch {
 	readonly status: 'ok' | 'error';
 	/** The failure's message, when `status` is `error`. */
 	readonly error?: string;
+	/** The failure's error code, when it has one (`SUBGRAPH_TIMEOUT`, or the code a subgraph answered). */
+	readonly errorCode?: string;
 }
 
 /** What `planRecordOf` and `router.explain` return: the plan of an operation and, for a real one, the trace of its calls. */
@@ -85,11 +87,14 @@ export class PlanRecorder {
 	}
 
 	/** Starts timing a call; the returned function ends it. */
-	startFetch(subgraph: string, transport: string): (error?: string) => void {
+	startFetch(
+		subgraph: string,
+		transport: string,
+	): (error?: string, errorCode?: string) => void {
 		const now = performance.now();
 		this.#first ??= now;
 		const startedAt = now - this.#first;
-		return (error) => {
+		return (error, errorCode) => {
 			this.#fetches.push({
 				subgraph,
 				transport,
@@ -97,6 +102,7 @@ export class PlanRecorder {
 				durationMs: performance.now() - now,
 				status: error === undefined ? 'ok' : 'error',
 				...(error === undefined ? {} : { error }),
+				...(errorCode === undefined ? {} : { errorCode }),
 			});
 		};
 	}

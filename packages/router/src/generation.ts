@@ -5,6 +5,7 @@ import {
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
 import { ROUTER_PLUGINS } from './critical';
+import { explainPlugin } from './dev/explain';
 import type { RouterOptions } from './options';
 import type { PlanRuntime } from './plan/planner';
 import { planPlugin } from './plan/plugin';
@@ -13,7 +14,7 @@ import { carryState } from './plugins/state';
 import { supergraphPlugins } from './plugins/supergraph';
 import type { SupergraphInfo } from './plugins/types';
 import type { Propagation } from './security/propagate';
-import { type RouterSubgraph, stitchSupergraph } from './stitch';
+import { forwardOf, type RouterSubgraph, stitchSupergraph } from './stitch';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
 export type AnyRouterOptions<HostCtx extends object> = RouterOptions<
@@ -76,6 +77,7 @@ export function createGeneration<HostCtx extends object>(
 		signing: _signing,
 		propagate: _propagate,
 		planCache: _planCache,
+		explain,
 		health: _health,
 		reload: _reload,
 		...edge
@@ -101,6 +103,9 @@ export function createGeneration<HostCtx extends object>(
 			carryState,
 			...(parts.plan
 				? [planPlugin(parts.plan, { id: info.id, schema: stitched.schema })]
+				: []),
+			...(explain && exposeErrors
+				? [explainPlugin(forwardOf(_forward, exposeErrors))]
 				: []),
 			...phases.internal,
 			...supergraphPlugins(

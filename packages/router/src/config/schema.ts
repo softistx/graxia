@@ -1,7 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import type { z } from 'zod';
 import { formatIssues } from './issues';
-import { shape, text, whole } from './kit';
+import { flag, shape, text, whole } from './kit';
 import { CORE_KEYS } from './schema-core';
 import { checkDev, DEV } from './schema-dev';
 import { KEYS, PLAN_CACHE, PROPAGATE, SIGNING } from './schema-security';
@@ -31,6 +31,7 @@ const ROUTER_KEYS = {
 	signing: SIGNING.optional(),
 	propagate: PROPAGATE.optional(),
 	planCache: PLAN_CACHE.optional(),
+	explain: flag('true').optional(),
 	subgraphTimeoutMs: SUBGRAPH_TIMEOUT.optional(),
 	forwardSubgraphErrors: FORWARD.optional(),
 	health: HEALTH.optional(),

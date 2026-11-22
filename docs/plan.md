@@ -410,6 +410,7 @@ Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so chang
   - API: `GraphiQLOptions.explain`, `GraphiQLOptions.devEvents`.
   - Tests: page config, the extension absent in production, bundle size noted in the PR.
   - Docs: graphiql guide, router `dev.md`.
+  - As built: router `src/dev/explain.ts` (the `explainPlugin`, installed in `internalPlugins` only when the `explain` option is on and `NODE_ENV` is not `production`; `dev` sets the option) plus an `explain` router option and config key. GraphiQL gets `src/client/{explain,overlay}.tsx` and the testable logic in `src/client/{plan,events}.ts`. `dev` hands the plugin a server-context hint (`graxia.dev`: `{ explain, events }`) that `graphiql()` reads in `onRequest`, so the options turn on without the config naming them; an explicit option wins. `devEvents` must be a same-origin path. The CSP is unchanged.
   - Size M. Depends on S46, S48.
 
 - **S50** `feat(router): MCP over the supergraph`

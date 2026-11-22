@@ -115,6 +115,14 @@ export interface RouterSharedOptions {
 	 */
 	planCache?: false | PlanCacheOptions;
 	/**
+	 * Add `extensions.queryPlan` (the subgraph per field, the fetch order and
+	 * the durations of the calls) to the result of a request that sends
+	 * `x-graxia-explain: 1`. Off by default, and never added with
+	 * `NODE_ENV=production` or without the header; `graxia-router dev` turns it
+	 * on. Streamed results (`@defer`, `@stream`) get none. See the dev guide.
+	 */
+	explain?: boolean;
+	/**
 	 * The liveness and readiness probes of `router.serve`: `/healthz` answers
 	 * `200` while the process is up, `/readyz` answers `200` while a supergraph
 	 * is loaded and serving and `503` before the first one and while the router

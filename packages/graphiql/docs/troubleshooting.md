@@ -52,6 +52,14 @@ answers 403 (no CSRF header) or a masked 500 (with it) and is reported through `
 A `GraxiaConfigError` at startup: `enabled` was given something else (a string such as `'false'`, a
 number). Write `enabled: true`, `enabled: false` or `enabled: () => myDevFlag`.
 
+### No query plan in the Explain tab
+
+The tab shows the plan the endpoint returns in `extensions.queryPlan`. A core endpoint has none; a router adds it only with its `explain` option on, outside production, for a request with `x-graxia-explain: 1` (the page sends it). Streamed results and subscriptions carry none. See [explain over HTTP](../../router/docs/guide/plan-cache.md#explain-over-http).
+
+### `graphiql: devEvents must be a path on the same origin`
+
+A `GraxiaConfigError` at startup: `devEvents` was a URL, started with `//`, did not start with `/`, or contained whitespace. The stream must be on the page's own origin (the CSP allows no other). Pass a path such as `'/__graxia/dev/events'`, or `false`.
+
 ## Apollo Sandbox
 
 ### The Sandbox page is blank

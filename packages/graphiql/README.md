@@ -60,6 +60,8 @@ graphiql({ enabled: () => myDevFlag });
 | `defaultQuery`         | GraphiQL's own              | The query the editor starts with.                                                                                                                                 |
 | `headers`              | none                        | Initial content of the headers editor (an object, shown as JSON).                                                                                                 |
 | `shouldPersistHeaders` | `false`                     | Keep the headers editor in local storage.                                                                                                                         |
+| `explain`              | `false`                     | Dev aid: an Explain tab showing the router's `extensions.queryPlan` (sends `x-graxia-explain: 1`). On under `graxia-router dev`.                                  |
+| `devEvents`            | `false`                     | Dev aid: a same-origin event stream path (e.g. `/__graxia/dev/events`) whose composition errors show as a dismissable overlay. On under `graxia-router dev`.      |
 | `subscriptions`        | detected                    | `'ws'` if the instance's WebSocket is on, else `'sse'`, else `false`. Set it only to force one.                                                                   |
 
 ## Content security policy

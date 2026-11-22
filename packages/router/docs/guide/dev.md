@@ -11,6 +11,7 @@ supergraph keeps serving until you fix it. It is for your machine, never for pro
 - [Watching and recomposing](#watching-and-recomposing)
 - [Composition errors](#composition-errors)
 - [The event stream](#the-event-stream)
+- [GraphiQL in dev](#graphiql-in-dev)
 - [The `dev` block](#the-dev-block)
 - [Stopping](#stopping)
 
@@ -125,6 +126,26 @@ events.addEventListener('error', (event) => {
 	console.error(errors.map((one) => `${one.file}:${one.line} ${one.message}`));
 });
 ```
+
+## GraphiQL in dev
+
+`dev` turns the router's [`explain`](./plan-cache.md#explain-over-http) option on (set `explain: false` in the
+config to keep it off), so a request that sends `x-graxia-explain: 1` comes back with `extensions.queryPlan`. It
+also tells the [GraphiQL plugin](../../../graphiql/docs/guide/graphiql.md) it serves where it is: when your
+`plugins` include `graphiql()`, the page then gets an **Explain** tab (the subgraph per field, the fetch
+order and the durations of the last run) and a **composition error overlay** fed by the event stream above, with
+no option of its own. Outside `dev` both stay off unless you set `explain` and `devEvents` on the plugin.
+
+```ts
+export default defineRouterConfig({
+	subgraphs: { users: { url: 'http://localhost:4001/graphql' } },
+	plugins: [graphiql()], // Explain tab and overlay: on under `dev`, off under `start`
+});
+```
+
+The overlay lists each error's code, message, file and line and its fix, can be dismissed (`Escape` or the close
+button), and clears itself on `recovered` or `reloaded`. The page's Content-Security-Policy is the same with or
+without them: the stream is on the page's own origin.
 
 ## The `dev` block
 

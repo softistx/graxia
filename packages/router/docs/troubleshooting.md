@@ -1105,6 +1105,14 @@ A file watcher stopped (a watched directory was removed or renamed, or the syste
 
 The message ends `which is the router endpoint (path)`, `which is the liveness probe (health.livePath)` or `which is the readiness probe (health.readyPath)`. `dev.events` may not be the router's `path` (`/graphql` by default), the liveness probe (`/healthz`) or the readiness probe (`/readyz`): the stream would hide it. Use another path, such as `/__graxia/dev/events`, or `false`. Exit code `2`.
 
+### No `extensions.queryPlan` in the response
+
+The extension is added only when the `explain` option is on, `NODE_ENV` is not `production`, and the request sends `x-graxia-explain: 1` (the value must be exactly `1`). `graxia-router dev` sets the option for you unless the config says `explain: false`. A streamed result (`@defer`, `@stream`) and a subscription never carry it. See [explain over HTTP](./guide/plan-cache.md#explain-over-http).
+
+```sh
+curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-explain: 1' -d '{"query":"{ __typename }"}'
+```
+
 ### dev: cannot watch the files of dev.sdl and dev.watch
 
 The directory of a watched path does not exist. Create it, or remove the path from `dev.sdl` or `dev.watch`. Exit code `2`.
