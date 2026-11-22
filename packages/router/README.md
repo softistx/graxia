@@ -212,6 +212,21 @@ router.serve({ port: 4000 });
 
 The [guide](./docs/guide/router-plugins.md) has each phase, the order of the hooks, and what a phase can change.
 
+## Plan record, plan cache and spans
+
+`router.explain(document)` returns the plan of a query without calling a subgraph, a plugin reads the plan and the calls of a request with `planRecordOf(state)`, and `planCache` keeps plans per supergraph: in memory by default, or in any `KeyValueCache` such as `redisCache` from `@softistx/graxia-redis`. After a start and after a hot reload the router re-plans its hottest documents within a bound, and a swap changes the cache key, so a stale plan is never served. With `@softistx/telemetry` installed it emits `graphql.router.plan` and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph.
+
+```ts
+const router = createRouter({ supergraph, planCache: { max: 1000 } });
+
+const plan = await router.explain('{ latestReview { body author { name } } }');
+plan.steps.map(
+	(step) => `${step.kind} ${step.typeName} -> ${step.fetches.join(',')}`,
+);
+```
+
+The [guide](./docs/guide/plan-cache.md) has the record, the key, the warm-up and the spans.
+
 ## Compatibility
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.

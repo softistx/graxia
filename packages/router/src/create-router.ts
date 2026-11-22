@@ -115,6 +115,14 @@ function build<HostCtx extends object>(
 			return (start.swap.active as Active<HostCtx>).generation.info;
 		},
 		reload: () => start.swap.reload(),
+		explain(document, variables, explainOptions) {
+			instanceOf(start, 'explain');
+			const { generation } = start.swap.active as Active<HostCtx>;
+			return start.plan.explain(generation, document, {
+				variables,
+				operationName: explainOptions?.operationName,
+			});
+		},
 		...whileLoading(start),
 		serve: (...args) => {
 			instanceOf(start, 'serve');

@@ -59,6 +59,14 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 Not published yet.
 
+- **A plan record, a plan cache and spans** — `planRecordOf(state)` gives a plugin the plan of an operation
+  and the calls it made, `router.explain` returns the plan without calling a subgraph, and `planCache`
+  keeps plans per supergraph (in memory, or shared through any core `KeyValueCache` such as
+  `@softistx/graxia-redis`), warms the hottest documents after a start and a swap within a bound, and never
+  serves a plan of a previous supergraph. With `@softistx/telemetry` the router emits `graphql.router.plan`
+  and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph. See
+  [plan record, plan cache and spans](./guide/plan-cache.md).
+
 ## Next
 
 - First publish to npm, with `@softistx/graxia-federation`.

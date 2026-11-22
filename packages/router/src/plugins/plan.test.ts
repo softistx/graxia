@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '@softistx/graxia';
+import { bareState } from '../plan/dry';
 import { defineRouterPlugin } from './define';
 import { createRouterPluginEngine } from './engine';
 import { phaseHarness } from './harness.test-util';
@@ -173,7 +174,9 @@ describe('runPlanStep', () => {
 		kind: 'root',
 		typeName: 'Query',
 		subgraph: 'users',
-	} as OnPlanPayload<unknown>;
+		fieldNodes: [],
+		state: bareState(),
+	} as unknown as OnPlanPayload<unknown>;
 	const hooksOf = (...plugins: RouterPlugin[]) =>
 		createRouterPluginEngine(plugins).hooks.onPlan;
 

@@ -24,6 +24,10 @@ export interface SwapParts<HostCtx extends object> {
 	source: Source | undefined;
 	/** How long a replaced generation keeps serving, in milliseconds. */
 	drainMs: number;
+	/** Plans the hottest documents on a generation before it serves; none without a plan cache. */
+	warm?: ((generation: Generation<HostCtx>) => Promise<unknown>) | undefined;
+	/** The longest a swap waits for `warm`, in milliseconds. */
+	warmBudgetMs?: number | undefined;
 	/** Hears a reload that failed when no caller waits for it (a watcher, a poller, a drain). */
 	report(error: unknown): void;
 	/** What a member that needs a generation throws before there is one: the start's failure, or "not started yet" naming `member`. */

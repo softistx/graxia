@@ -384,6 +384,7 @@ Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so chang
   - Tests: keying, a swap changing the key, a Redis spec skipped without `REDIS_URL`, an in-memory exporter.
   - Docs: `docs/guide/plan-cache.md`; a recipe in graxia-redis's guide.
   - Size M. Depends on S41, S43.
+  - As built: the router is stitching-based, so there is no whole-operation plan; the record is assembled from the `onPlan` steps and the fetch trace, and `router.explain` plans the document over stand-in data (a mock answer over the public schema) with no call and no host hook. The files are `src/plan/{record,key,options,cache,hot,mock,dry,planner,calls,plugin}.ts` and `src/telemetry.ts` instead of `record, cache, warmup`: `key` hashes the supergraph id, the document and the operation name, `hot` counts the hottest documents, `planner` caches and warms. The cached value is the JSON of the steps, so a stored plan is serializable.
 
 - **S47** `feat(router): typed config and the graxia-router CLI`
   - Scope: `defineRouterConfig()` (zod-validated at start, errors naming the key and a fix), bin `graxia-router` with `start`, `compose [--out] [--check <previous>]` and `check`, exit codes for CI, `/healthz` and `/readyz`.

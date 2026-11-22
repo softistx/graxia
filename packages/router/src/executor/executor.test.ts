@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from 'graphql';
+import { bareState } from '../plan/dry';
 import { defineRouterPlugin } from '../plugins/define';
 import { createRouterPluginEngine } from '../plugins/engine';
 import { carryState } from '../plugins/state';
@@ -28,7 +29,7 @@ function executorWith(steps: string[][]) {
 /** The context of an operation, as the router's own plugin makes it. */
 const context = () =>
 	(carryState.onContext as (payload: { state: object }) => object)({
-		state: {},
+		state: bareState(),
 	});
 
 describe('the root step of a request', () => {

@@ -8,10 +8,11 @@ import {
 } from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
 import { type ForwardOptions, forwardErrors } from '../forward';
+import { mockResponse } from '../plan/mock';
 import { NO_PHASES, type RouterPluginEngine } from '../plugins/engine';
 import { runPlanStep } from '../plugins/plan';
 import { runCall } from '../plugins/run';
-import { requireState, stateOf } from '../plugins/state';
+import { dryOf, requireState, stateOf } from '../plugins/state';
 import { callSubgraph, type SubgraphTarget } from './call';
 import type { SubgraphResult } from './response';
 import { type SubscribeVia, subscribeSubgraph } from './subscribe';
@@ -67,7 +68,7 @@ function reportRootStep(
 	const fieldNodes = state && rootFields(request);
 	if (!state || !fieldNodes) return;
 	runPlanStep(
-		hooks.onPlan,
+		dryOf(request.context) ? [] : hooks.onPlan,
 		{
 			kind: 'root',
 			typeName:
@@ -112,8 +113,11 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 			request.operationType ??
 			getOperationAST(request.document, request.operationName)?.operation ??
 			('query' as OperationTypeNode);
-		if (phases.hooks.onPlan.length > 0)
-			reportRootStep(phases, request, operationType, options.subgraph);
+		reportRootStep(phases, request, operationType, options.subgraph);
+		// A dry run (`explain`, the warm-up) plans and calls nothing: stand-in data lets stitching reach the next step.
+		const dry = dryOf(request.context);
+		if (dry && operationType !== 'subscription')
+			return mockResponse(dry.schema, request, operationType);
 		const client = clientSignal(request);
 		if (operationType === 'subscription')
 			return subscribeSubgraph(

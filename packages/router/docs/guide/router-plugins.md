@@ -248,6 +248,15 @@ asynchronous work in `onSubgraphRequest`.
 
 `context` is the operation's context, typed with what the plugin requires and adds.
 
+### The plan record
+
+`planRecordOf(state)` returns the `PlanRecord` of the operation: its supergraph, operation name, whether
+the plan came from the [plan cache](./plan-cache.md) (`cache`), the steps met so far and the calls made
+so far, in order, with their durations and status. Read it in `onPlan`, `onSubgraphRequest`,
+`onSubgraphResponse`, `onSubgraphError` and the after-hook of `onExecute`; `onResponse` runs with the
+request's own state, which holds no record. The same record, without the calls, is what
+[`router.explain`](./plan-cache.md#routerexplain) returns, and `explain` runs none of your hooks.
+
 ## `onSubgraphRequest`
 
 Runs before each call. The payload:
