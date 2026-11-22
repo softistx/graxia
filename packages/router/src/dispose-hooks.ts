@@ -6,18 +6,27 @@ export type Teardown = () => void | Promise<void>;
 /** What a router keeps: the teardowns to run once, before it closes its own generations. */
 export interface DisposeHooks {
 	readonly add: (teardown: Teardown) => () => void;
-	/** Runs every teardown (each once), then rethrows the first error. */
+	/** Runs every teardown (each once), then rethrows the first error. A teardown added afterwards runs at once. */
 	readonly run: () => Promise<void>;
 }
 
 export function disposeHooks(): DisposeHooks {
 	const teardowns = new Set<Teardown>();
+	let ran = false;
 	return {
 		add(teardown) {
+			if (ran) {
+				// Built on a router already disposed of: stopped at once.
+				void Promise.resolve()
+					.then(teardown)
+					.catch(() => {});
+				return () => {};
+			}
 			teardowns.add(teardown);
 			return () => void teardowns.delete(teardown);
 		},
 		async run() {
+			ran = true;
 			const running = [...teardowns];
 			teardowns.clear();
 			const settled = await Promise.allSettled(
