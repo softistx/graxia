@@ -80,6 +80,8 @@ Not published yet.
   [plan record, plan cache and spans](./guide/plan-cache.md).
 - **Explain over HTTP** — with the `explain` option on (and under `graxia-router dev`), a request with the header `x-graxia-explain: 1` gets `extensions.queryPlan`: the subgraph per field, the fetch order and the durations. Never in production, never without the header. GraphiQL shows it in its Explain tab. See [explain over HTTP](./guide/plan-cache.md#explain-over-http) and [dev](./guide/dev.md#graphiql-in-dev).
 
+- **MCP over the supergraph** — `routerMcp(router, options)` (subpath `@softistx/graxia-router/mcp`, optional peer `@softistx/graxia-mcp`) serves the supergraph to an AI agent: tool calls run through the router, the tools are rebuilt when the supergraph changes, a supergraph the persisted operations do not fit keeps the previous tools and is reported (`MCP_SWAP_FAILED`), `@inaccessible` is never visible and `@tag` can drive `can`. See [MCP over the supergraph](./guide/mcp.md).
+
 ## Next
 
 - First publish to npm, with `@softistx/graxia-federation`.

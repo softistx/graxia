@@ -419,6 +419,10 @@ The cases the router does not pass:
 A subscription is forwarded to the subgraph that owns it over server-sent events or `graphql-transport-ws`, and
 the fields of other subgraphs are resolved for each event: see [federated subscriptions](./federated-subscriptions.md).
 
+## MCP
+
+To let an AI agent use the supergraph, [`routerMcp`](./mcp.md) serves it over MCP from `@softistx/graxia-router/mcp`: its tool calls run through the router, and the tools follow a supergraph reload.
+
 ## Not yet
 
 These come with the next steps of the [roadmap](../roadmap.md):

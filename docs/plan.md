@@ -414,7 +414,7 @@ Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so chang
   - Size M. Depends on S46, S48.
 
 - **S50** `feat(router): MCP over the supergraph`
-  - Scope: `./mcp` with `routerMcp(router, options)`, building `createMcp` per generation and swapping it in `onSupergraph`. `createMcp` reads the schema once (`packages/mcp/src/create.ts`), so the instance is rebuilt rather than patched. Persisted-operation tools are revalidated on swap; a failure keeps the previous tools and reports. `@inaccessible` is never visible; `@tag` is usable in `can`.
+  - Scope: `./mcp` with `routerMcp(router, options)`, building `createMcp` per supergraph generation and swapping it in (the server follows the router's active supergraph on the first request after a swap, and on `refresh()`; `onSupergraph` runs before the swap, so it cannot be the trigger). `createMcp` reads the schema once (`packages/mcp/src/create.ts`), so the instance is rebuilt rather than patched. Persisted-operation tools are revalidated on swap; a failure keeps the previous tools and reports. `@inaccessible` is never visible; `@tag` is usable in `can`.
   - Files: `packages/router/src/mcp/*`.
   - API: `routerMcp`.
   - Tests: tools run across subgraphs; a tool list change after reload; strict trusted documents honoured.

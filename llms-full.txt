@@ -7130,6 +7130,8 @@ See [`docs/`](./docs): [getting started](./docs/guide/getting-started.md), [auth
 [roadmap](./docs/roadmap.md). The schema and the body limit come from the graxia instance
 (`graxia.schema`, `graxia.limits`, core 0.5).
 
+To serve a federation, use [`routerMcp`](../router/docs/guide/mcp.md) of `@softistx/graxia-router/mcp`: the same server over the router's supergraph, rebuilt when the supergraph changes.
+
 # @softistx/graxia-mcp — OAuth resource server
 
 Source: packages/mcp/docs/guide/auth.md

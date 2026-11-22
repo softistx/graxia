@@ -250,6 +250,17 @@ bunx graxia-router dev     # runs the subgraph commands, recomposes on every SDL
 
 Exit codes: `0` ok, `1` a check or the composition failed, `2` a usage or config error. See the [CLI](./docs/guide/cli.md), [dev](./docs/guide/dev.md) and [config](./docs/guide/config.md) guides.
 
+## MCP over the supergraph
+
+```ts
+import { routerMcp } from '@softistx/graxia-router/mcp';
+
+const mcp = routerMcp(router, { name: 'shop', operations: { documents } });
+// Bun.serve({ routes: { '/mcp': (request) => mcp.fetch(request) } })
+```
+
+An AI agent reads the supergraph's public schema (never an `@inaccessible` field) and calls its tools through the router. The tools are rebuilt when the supergraph changes; a supergraph they cannot be built for keeps the previous tools and is reported. `@tag` can drive `can`. Optional peer `@softistx/graxia-mcp`. See [MCP over the supergraph](./docs/guide/mcp.md).
+
 ## Compatibility
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.

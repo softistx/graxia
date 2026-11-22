@@ -1116,3 +1116,20 @@ curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-
 ### dev: cannot watch the files of dev.sdl and dev.watch
 
 The directory of a watched path does not exist. Create it, or remove the path from `dev.sdl` or `dev.watch`. Exit code `2`.
+
+### The MCP tools stay on supergraph \<id>: supergraph \<id> cannot be served as tools
+
+`routerMcp` could not build the MCP server for the supergraph the router swapped to (`MCP_SWAP_FAILED`). The reason follows in the message: most often a persisted operation that no longer validates against the new schema (a field removed, a type renamed), or a `tags` function that threw. The tools of the previous supergraph keep answering, the router already serves the new one, and the failure is reported to `onError` once. Fix the operations (or the options) so they fit the new supergraph, then call `mcp.refresh()`, which tries it again. See [MCP over the supergraph](./guide/mcp.md#when-the-supergraph-changes).
+
+```ts
+const outcome = await mcp.refresh();
+if (outcome.error) console.error(outcome.error.fix);
+```
+
+### The MCP server cannot serve supergraph \<id>
+
+The first build failed (`MCP_START_FAILED`): `mcp.ready` rejects and the endpoint answers `503` with a JSON-RPC error until a build succeeds. The reason follows in the message, as above. Fix the persisted operations or the options, then call `mcp.refresh()`; the endpoint serves from then on.
+
+### routerMcp could not read the supergraph's @tag directives
+
+`tags` is set and the public schema could not be rebuilt with its tags read as permissions. The message ends with the schema error. It is reported as `MCP_SWAP_FAILED` or `MCP_START_FAILED` with this text as the reason. Remove `tags` to serve without it, and file the supergraph that triggers it as an issue.
