@@ -1,6 +1,12 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
+import {
+	DEFAULT_MAX_BYTES,
+	insecureUrl,
+	plainHttpAllowed,
+	readCapped,
+} from './url-read';
 
 /** How long a read of the url may take: 30 seconds. */
 const URL_TIMEOUT_MS = 30_000;
@@ -40,6 +46,19 @@ export interface UrlSupergraph {
 	pollMs?: number;
 	/** Headers sent with every read (an `authorization` for a registry). */
 	headers?: Readonly<Record<string, string>>;
+	/**
+	 * Whether a plain `http:` url is accepted outside localhost: `false` by
+	 * default, so the supergraph (where signed calls and propagated headers
+	 * go) is read over https. `localhost`, `127.0.0.1` and `::1` are always
+	 * accepted.
+	 */
+	allowInsecure?: boolean;
+	/**
+	 * The largest body read, in bytes: 10 485 760 (10 MiB) by default. A
+	 * longer body (or a `Content-Length` over it) is refused and the router
+	 * keeps serving the supergraph it has.
+	 */
+	maxBytes?: number;
 }
 
 /** Where the supergraph SDL comes from: the SDL itself, a file or a url. */
@@ -138,7 +157,7 @@ function urlSource(
 	source: UrlSupergraph,
 	timeoutMs: number = URL_TIMEOUT_MS,
 ): Source {
-	const { url, pollMs, headers } = source;
+	const { url, pollMs, headers, allowInsecure, maxBytes } = source;
 	if (typeof url !== 'string' || !URL.canParse(url))
 		throw new GraxiaConfigError(
 			`supergraph.url must be an absolute http or https url; got ${shown(url)}.`,
@@ -147,6 +166,17 @@ function urlSource(
 	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
 		throw new GraxiaConfigError(
 			`supergraph.url must be an http or https url; got ${shown(parsed.protocol)}.`,
+		);
+	if (allowInsecure !== undefined && typeof allowInsecure !== 'boolean')
+		throw new GraxiaConfigError(
+			`supergraph.allowInsecure must be true or false; got ${shown(allowInsecure)}.`,
+		);
+	if (!plainHttpAllowed(parsed, allowInsecure === true))
+		throw insecureUrl('supergraph.url', parsed.hostname);
+	const cap = maxBytes ?? DEFAULT_MAX_BYTES;
+	if (!Number.isSafeInteger(cap) || cap < 1)
+		throw new GraxiaConfigError(
+			`supergraph.maxBytes must be a whole number of bytes from 1; got ${shown(maxBytes)}.`,
 		);
 	if (headers !== undefined) {
 		try {
@@ -186,10 +216,20 @@ function urlSource(
 					headers: sent,
 					signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
 				});
+				// A redirect must not lead from https to plain http.
+				if (
+					!plainHttpAllowed(
+						new URL(response.url || url),
+						allowInsecure === true,
+					)
+				)
+					throw insecureUrl(label, new URL(response.url).hostname);
 				// The timeout and the abort cover the body too.
-				sdl = response.status === 304 ? '' : await response.text();
+				sdl =
+					response.status === 304 ? '' : await readCapped(response, cap, label);
 			} catch (cause) {
 				if (cancelled.aborted) throw cancelled.reason;
+				if (cause instanceof GraxiaConfigError) throw cause;
 				throw unreadable(cause);
 			}
 			if (response.status === 304) return undefined;

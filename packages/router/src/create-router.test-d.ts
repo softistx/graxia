@@ -80,3 +80,26 @@ const inferred = createRouter({ supergraph, context: withRequest });
 assertType<Equal<typeof inferred, Router<{ request: Request }>>>();
 assertType<Equal<ReturnType<typeof plain>, Router>>();
 const plain = () => createRouter({ supergraph });
+
+// The url source: `allowInsecure` is a boolean and `maxBytes` a number.
+void createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/s',
+		allowInsecure: false,
+		maxBytes: 1024,
+	},
+});
+void createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/s',
+		// @ts-expect-error allowInsecure is a boolean
+		allowInsecure: 'yes',
+	},
+});
+void createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/s',
+		// @ts-expect-error maxBytes is a number of bytes
+		maxBytes: '10mb',
+	},
+});

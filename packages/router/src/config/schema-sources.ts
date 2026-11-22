@@ -3,6 +3,7 @@ import { isRecord, MAX_TIMER_MS } from '../internal';
 import {
 	byShape,
 	count,
+	flag,
 	httpUrl,
 	must,
 	oneOf,
@@ -40,6 +41,8 @@ const URL_SOURCE = shape(
 		url: httpUrl('https://registry.internal/supergraph.graphql'),
 		pollMs: count(0, '10000').optional(),
 		headers: HEADERS.optional(),
+		allowInsecure: flag('true').optional(),
+		maxBytes: whole(1, Number.MAX_SAFE_INTEGER, '10485760').optional(),
 	},
 	'{ url: "https://registry.internal/supergraph.graphql" }',
 );
