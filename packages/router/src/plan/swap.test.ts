@@ -106,6 +106,44 @@ describe('a swap', () => {
 	});
 });
 
+describe('the warm-up budget', () => {
+	test('stops planning when its budget is spent, whatever the store costs', async () => {
+		let slow = false;
+		const map = new Map<string, string>();
+		const store: KeyValueCache<string> = {
+			get: async (key) => map.get(key),
+			async set(key, value) {
+				if (slow) await Bun.sleep(50);
+				map.set(key, value);
+			},
+			delete: async (key) => map.delete(key),
+		};
+		await using at = await routerOver({
+			planCache: { store, warmup: { top: 10, budgetMs: 60 } },
+		});
+		const { router, dir } = at;
+		const documents = Array.from(
+			{ length: 10 },
+			(_, i) => `{ a${i}: me { id } }`,
+		);
+		await serve(router, Object.fromEntries(documents.map((d) => [d, 2])));
+		await Bun.sleep(100);
+		slow = true;
+		await dir.replace(v2.sdl);
+		const started = performance.now();
+		const swapped = await router.reload();
+		expect(swapped.changed).toBe(true);
+		expect(performance.now() - started).toBeLessThan(200);
+		await until(() => router.supergraph.id === swapped.id);
+		const warmed = [];
+		for (const document of documents)
+			if ((await router.explain(document)).cache === 'hit')
+				warmed.push(document);
+		expect(warmed.length).toBeGreaterThan(0);
+		expect(warmed.length).toBeLessThan(10);
+	});
+});
+
 describe('a cold start', () => {
 	test('learns the hot list another router left in the shared store, and plans it', async () => {
 		const map = new Map<string, string>();

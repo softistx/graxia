@@ -1,8 +1,9 @@
-import { GraxiaConfigError } from '@softistx/graxia';
+import { GraxiaConfigError, type GraxiaPlugin } from '@softistx/graxia';
 import { composeAtStart } from './compose';
 import { type AnyRouterOptions, createGeneration } from './generation';
 import { calls } from './plan/calls';
 import { createPlanRuntime, type PlanRuntime } from './plan/planner';
+import { swapWarm, warmOnStart } from './plan/wire';
 import { createRouterPluginEngine } from './plugins/engine';
 import { createPluginLifecycle } from './plugins/lifecycle';
 import type { SupergraphInfo } from './plugins/types';
@@ -18,7 +19,6 @@ import {
 	type Source,
 } from './supergraph/source';
 import { createSwap, type Swap } from './supergraph/swap';
-import { createRouterTelemetry } from './telemetry';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
 export interface Start<HostCtx extends object> {
@@ -144,6 +144,19 @@ function firstRead<HostCtx extends object>(
 	});
 }
 
+/** The router's phases: its built-ins around the host's hooks, what crosses the router first and the signature last. */
+function phasesOf(
+	hostPlugins: readonly GraxiaPlugin<any, any>[],
+	plan: PlanRuntime,
+	lists: ReturnType<typeof resolvePropagate>,
+	sign: ReturnType<typeof signerOf>,
+) {
+	return createRouterPluginEngine(hostPlugins, {
+		first: [propagation(lists), calls(plan.telemetry)],
+		last: sign ? [signing(sign)] : [],
+	});
+}
+
 /**
  * Starts a router. Over a `supergraph` string the instance exists when this
  * returns. Over a file or a url, or over `subgraphs` alone, the options are
@@ -160,17 +173,9 @@ export function startRouter<HostCtx extends object>(
 	const sign = signerOf(options.keys, options.signing);
 	const lists = resolvePropagate(options.propagate);
 	const source = resolveSource(options.supergraph);
-	const drainMs = drainOf(options.reload);
 	const hostPlugins = options.plugins ?? [];
-	// The built-ins around the host's hooks: what crosses the router first, the signature last.
-	const plan = createPlanRuntime(
-		options.planCache,
-		createRouterTelemetry(options.telemetry),
-	);
-	const phases = createRouterPluginEngine(hostPlugins, {
-		first: [propagation(lists), calls(plan.telemetry)],
-		last: sign ? [signing(sign)] : [],
-	});
+	const plan = createPlanRuntime(options.planCache, options.telemetry);
+	const phases = phasesOf(hostPlugins, plan, lists, sign);
 	const lifecycle = createPluginLifecycle(hostPlugins);
 	const onUnexpected = reporterOf(options.onUnexpected);
 	const generate = (supergraph: string, previous?: SupergraphInfo) =>
@@ -187,24 +192,17 @@ export function startRouter<HostCtx extends object>(
 	const swap = createSwap<HostCtx>({
 		build: generate,
 		source,
-		drainMs,
-		warm: plan.budgetMs > 0 ? (next) => plan.warm(next) : undefined,
-		warmBudgetMs: plan.budgetMs,
+		drainMs: drainOf(options.reload),
+		...swapWarm(plan),
 		report: (error) =>
 			report(options.onUnexpected, error, 'could not reload its supergraph'),
 		notStarted: (member) => notStartedError(failure, member),
 	});
-	// After a cold start the hot list of the store is learned and planned again, in the background.
-	const warmed = (active: Active<HostCtx>): Active<HostCtx> => {
-		if (plan.budgetMs > 0)
-			void plan.coldStart(active.generation).catch(() => {});
-		return active;
-	};
 	if (typeof options.supergraph === 'string')
 		return served(
 			swap,
 			plan,
-			warmed(swap.adopt(generate(options.supergraph))),
+			warmOnStart(plan, swap.adopt(generate(options.supergraph))),
 			() => lifecycle.dispose(),
 		);
 	// Checked here, not when the composed supergraph is stitched: a wrong value is thrown, not left to `ready`.
@@ -221,7 +219,7 @@ export function startRouter<HostCtx extends object>(
 			return failure;
 		},
 		loaded: first.then((read) => {
-			const active = warmed(swap.adopt(generate(read.sdl)));
+			const active = warmOnStart(plan, swap.adopt(generate(read.sdl)));
 			read.confirm();
 			return active;
 		}),

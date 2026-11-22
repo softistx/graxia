@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { createTelemetry, memoryExporter } from '@softistx/telemetry';
 import { phaseHarness } from '../plugins/harness.test-util';
 import { until } from '../supergraph/versions.test-util';
+import { createRouterTelemetry } from '../telemetry';
 
 const { fx, routerWith, stop } = phaseHarness();
 beforeEach(() => fx.reset());
@@ -111,5 +112,54 @@ describe('spans', () => {
 		await t.instance.flush();
 		expect(t.spans).toEqual([]);
 		expect(fx.calls[0]?.headers.get('traceparent')).toBeNull();
+	});
+
+	test('no span carries a variable, a header or a document text', async () => {
+		const t = traced();
+		await using router = await routerWith([], {
+			telemetry: { instance: t.instance },
+		});
+		await router.execute({
+			document: 'query Q($id: ID!) { user(id: $id) { name } }',
+			variables: { id: 'secret-user-id' },
+			operationName: 'Q',
+			headers: { authorization: 'Bearer secret-token' },
+		} as never);
+		await t.instance.flush();
+		expect(t.spans.length).toBeGreaterThan(0);
+		const allowed = new Set([
+			'graxia.plan.cache',
+			'graxia.supergraph.id',
+			'graphql.operation.name',
+			'graxia.plan.steps',
+			'graxia.subgraph.name',
+			'graxia.subgraph.status',
+			'graxia.subgraph.transport',
+			'graxia.subgraph.attempt',
+		]);
+		for (const span of t.spans) {
+			// The router's own spans carry these attributes and no others.
+			if (
+				['graphql.router.plan', 'graphql.subgraph.request'].includes(span.name)
+			)
+				for (const key of Object.keys(span.attributes))
+					expect([key, allowed.has(key)]).toEqual([key, true]);
+			const text = JSON.stringify(span);
+			expect(text).not.toContain('secret-user-id');
+			expect(text).not.toContain('secret-token');
+		}
+	});
+});
+
+describe('createRouterTelemetry', () => {
+	test('is undefined when the telemetry peer is not installed', () => {
+		expect(createRouterTelemetry(undefined, null)).toBeUndefined();
+		expect(
+			createRouterTelemetry({ instance: traced().instance }, null),
+		).toBeUndefined();
+	});
+
+	test('is undefined for false, even when the peer is installed', () => {
+		expect(createRouterTelemetry(false)).toBeUndefined();
 	});
 });

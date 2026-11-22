@@ -26,7 +26,7 @@ describe.skipIf(!url)('the plan cache over Redis', () => {
 				dependsOn: [],
 			},
 		];
-		await createPlanCache(options).set('k', steps);
+		await createPlanCache(options).set('k', steps, true);
 		expect(await createPlanCache(options).get('k')).toEqual(steps);
 	});
 });

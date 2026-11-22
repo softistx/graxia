@@ -104,11 +104,6 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 	const call = async (
 		request: SubgraphRequest,
 	): Promise<SubgraphResult | AsyncIterableIterator<SubgraphResult>> => {
-		const body = JSON.stringify({
-			query: print(request.document),
-			variables: request.variables,
-			operationName: request.operationName,
-		});
 		const operationType =
 			request.operationType ??
 			getOperationAST(request.document, request.operationName)?.operation ??
@@ -118,6 +113,11 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 		const dry = dryOf(request.context);
 		if (dry && operationType !== 'subscription')
 			return mockResponse(dry.schema, request, operationType);
+		const body = JSON.stringify({
+			query: print(request.document),
+			variables: request.variables,
+			operationName: request.operationName,
+		});
 		const client = clientSignal(request);
 		if (operationType === 'subscription')
 			return subscribeSubgraph(

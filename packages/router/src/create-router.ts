@@ -115,13 +115,15 @@ function build<HostCtx extends object>(
 			return (start.swap.active as Active<HostCtx>).generation.info;
 		},
 		reload: () => start.swap.reload(),
-		explain(document, variables, explainOptions) {
+		explain(input) {
 			instanceOf(start, 'explain');
 			const { generation } = start.swap.active as Active<HostCtx>;
-			return start.plan.explain(generation, document, {
-				variables,
-				operationName: explainOptions?.operationName,
-			});
+			return start.plan.explain(
+				generation,
+				typeof input === 'string' || !('document' in input)
+					? { document: input }
+					: input,
+			);
 		},
 		...whileLoading(start),
 		serve: (...args) => {

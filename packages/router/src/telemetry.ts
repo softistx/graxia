@@ -68,12 +68,12 @@ function load(): TelemetryApi | undefined {
 /**
  * The spans of a router, from its `telemetry` option (core's): `undefined`
  * when it is `false` or when `@softistx/telemetry`, an optional peer, is not
- * installed. Without an installed or given `Telemetry` the spans are detached
+ * installed (`api` is `null` then). Without an installed or given `Telemetry` the spans are detached
  * no-ops, as core's are.
  */
 export function createRouterTelemetry(
 	option: unknown,
-	api: TelemetryApi | undefined = load(),
+	api: TelemetryApi | null = load() ?? null,
 ): RouterTelemetry | undefined {
 	if (option === false || !api) return undefined;
 	const instance =

@@ -12,6 +12,9 @@ import { dryContext } from '../plugins/state';
 import { mockInput } from './mock';
 import { openRecorder, type PlanRecord } from './record';
 
+/** The most tokens a document read by a dry run may have: core's default `limits.tokens`. */
+export const MAX_TOKENS = 15_000;
+
 /** The supergraph a dry run plans against. */
 export interface PlanTarget {
 	/** The id of the supergraph. */
@@ -49,7 +52,10 @@ export function checked(
 ): DocumentNode {
 	let document: DocumentNode;
 	try {
-		document = typeof source === 'string' ? parse(source) : source;
+		document =
+			typeof source === 'string'
+				? parse(source, { maxTokens: MAX_TOKENS })
+				: source;
 	} catch (error) {
 		throw new GraxiaConfigError(
 			`router.explain: the document is not valid GraphQL: ${(error as Error).message}`,

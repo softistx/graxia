@@ -1,4 +1,5 @@
 import { GraxiaConfigError, type KeyValueCache } from '@softistx/graxia';
+import { DEFAULT_KEY_PREFIX } from './key';
 
 /** How the router warms its plan cache after a cold start and after a swap. */
 export interface WarmupOptions {
@@ -16,6 +17,12 @@ export interface PlanCacheOptions {
 	 * in front of it always holds the plans this router used.
 	 */
 	store?: KeyValueCache<string>;
+	/**
+	 * What every key written to the store starts with; `graxia:plan:` by default.
+	 * Give routers that share a store but not their traffic a prefix each: the
+	 * hot list is one key under it.
+	 */
+	keyPrefix?: string;
 	/** The most plans the memory cache holds before the least recently used goes; 500 by default. */
 	max?: number;
 	/** How long a plan lives, in milliseconds; one hour by default. */
@@ -27,6 +34,7 @@ export interface PlanCacheOptions {
 /** {@link PlanCacheOptions} with their defaults. */
 export interface ResolvedPlanCache {
 	readonly store: KeyValueCache<string> | undefined;
+	readonly keyPrefix: string;
 	readonly max: number;
 	readonly ttlMs: number;
 	readonly warmup: false | { readonly top: number; readonly budgetMs: number };
@@ -60,10 +68,19 @@ export function resolvePlanCache(
 	const { store, warmup } = given;
 	if (
 		store !== undefined &&
-		(typeof store?.get !== 'function' || typeof store.set !== 'function')
+		(typeof store?.get !== 'function' ||
+			typeof store.set !== 'function' ||
+			typeof store.delete !== 'function')
 	)
 		throw new GraxiaConfigError(
 			'planCache.store must be a KeyValueCache (get, set, delete), such as redisCache from @softistx/graxia-redis.',
+		);
+	if (
+		given.keyPrefix !== undefined &&
+		(typeof given.keyPrefix !== 'string' || given.keyPrefix === '')
+	)
+		throw new GraxiaConfigError(
+			`planCache.keyPrefix must be a non-empty string; got ${JSON.stringify(given.keyPrefix)}.`,
 		);
 	let resolved: ResolvedPlanCache['warmup'] = {
 		top: DEFAULT_WARMUP_TOP,
@@ -81,6 +98,7 @@ export function resolvePlanCache(
 		};
 	return {
 		store,
+		keyPrefix: given.keyPrefix ?? DEFAULT_KEY_PREFIX,
 		max: whole('planCache.max', given.max, DEFAULT_PLAN_CACHE_MAX),
 		ttlMs: whole('planCache.ttlMs', given.ttlMs, DEFAULT_PLAN_CACHE_TTL_MS),
 		warmup: resolved,

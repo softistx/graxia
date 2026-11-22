@@ -8,6 +8,7 @@ import type {
 } from '@softistx/graxia';
 import type { DocumentNode, GraphQLSchema } from 'graphql';
 import type { RouterOptions } from './options';
+import type { ExplainInput } from './plan/explain';
 import type { PlanRecord } from './plan/record';
 import type { SupergraphInfo } from './plugins/types';
 import type { CheckSubgraphs } from './subgraphs';
@@ -52,11 +53,7 @@ export interface Router<HostCtx extends object = Record<never, never>>
 	 * for a document that is invalid against the supergraph, has several
 	 * operations and no `operationName`, or is a subscription.
 	 */
-	explain(
-		document: string | DocumentNode,
-		variables?: Readonly<Record<string, unknown>>,
-		options?: { operationName?: string },
-	): Promise<PlanRecord>;
+	explain(input: string | DocumentNode | ExplainInput): Promise<PlanRecord>;
 }
 
 /** What the `context` factory of a router has to return: nothing the supergraph's schema asks for. */

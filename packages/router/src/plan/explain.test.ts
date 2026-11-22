@@ -77,11 +77,11 @@ describe('router.explain', () => {
 		await using router = await routerWith([]);
 		const document = `query Who($full: Boolean!) { me { id name @include(if: $full) } }
 			query Other { latestReview { body } }`;
-		const record = await router.explain(
+		const record = await router.explain({
 			document,
-			{ full: true },
-			{ operationName: 'Who' },
-		);
+			variables: { full: true },
+			operationName: 'Who',
+		});
 		expect(record.operationName).toBe('Who');
 		expect(record.cache).toBe('off');
 		expect(record.steps.map((s) => s.subgraph)).toEqual(['users']);

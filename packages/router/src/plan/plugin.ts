@@ -30,13 +30,20 @@ export function planPlugin(
 				},
 			});
 			if (runtime.cache) {
-				const { steps } = await runtime.lookup(
+				const found = await runtime.lookup(
 					target,
 					args.document,
 					operationName,
 				);
-				recorder.cache = steps ? 'hit' : 'miss';
-				recorder.planned = steps;
+				recorder.cache = found.steps ? 'hit' : 'miss';
+				recorder.planned = found.steps;
+				// The store answers in the background: the request does not wait for it.
+				void found.shared?.then((steps) => {
+					if (!steps) return;
+					recorder.cache = 'hit';
+					recorder.planned = steps;
+					span?.attribute(ATTR.planCache, 'hit');
+				});
 			}
 			span?.attribute(ATTR.planCache, recorder.cache);
 			if (!span) return;

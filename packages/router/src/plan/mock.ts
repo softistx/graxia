@@ -184,20 +184,29 @@ export function mockResponse(
 	return { data };
 }
 
-/** A value for a variable of `type`: a stand-in of the same kind, the required fields of an input object only. */
+/** How deep a stand-in input object nests: a recursive input type stops here. */
+const MAX_INPUT_DEPTH = 4;
+
+/**
+ * A value for a variable of `type`: a stand-in of the same kind. A list is
+ * empty, an input object holds its required fields only, and one nested past
+ * `MAX_INPUT_DEPTH` (a recursive input type) is empty.
+ */
 export function mockInput(
 	schema: GraphQLSchema,
 	type: GraphQLInputType,
+	depth = 0,
 ): unknown {
-	if (isNonNullType(type)) return mockInput(schema, type.ofType);
-	if (isListType(type)) return [mockInput(schema, type.ofType)];
+	if (isNonNullType(type)) return mockInput(schema, type.ofType, depth);
+	if (isListType(type)) return [];
 	const named = getNamedType(type);
 	if (isEnumType(named)) return named.getValues()[0]?.name ?? null;
 	if (isInputObjectType(named)) {
 		const object: Record<string, unknown> = {};
+		if (depth >= MAX_INPUT_DEPTH) return object;
 		for (const field of Object.values(named.getFields()))
 			if (isNonNullType(field.type) && field.defaultValue === undefined)
-				object[field.name] = mockInput(schema, field.type);
+				object[field.name] = mockInput(schema, field.type, depth + 1);
 		return object;
 	}
 	return isScalarType(named) ? scalar(named.name) : null;

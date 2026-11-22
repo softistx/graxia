@@ -66,9 +66,15 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [forwardSubgraphErrors must be 'coded' or 'verbatim'](#forwardsubgrapherrors-must-be-coded-or-verbatim-got-all)
 - [planCache must be false or an object](#plancache-must-be-false-or-an-object-graxiaconfigerror)
 - [planCache.max must be a whole number of at least 1](#plancachemax-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)
+- [planCache.ttlMs must be a whole number of at least 1](#plancachettlms-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)
+- [planCache.warmup.top must be a whole number of at least 1](#plancachewarmuptop-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)
+- [planCache.warmup.budgetMs must be a whole number of at least 1](#plancachewarmupbudgetms-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)
 - [planCache.store must be a KeyValueCache](#plancachestore-must-be-a-keyvaluecache-graxiaconfigerror)
+- [planCache.keyPrefix must be a non-empty string](#plancachekeyprefix-must-be-a-non-empty-string-graxiaconfigerror)
+- [router.explain: the document is not valid GraphQL](#routerexplain-the-document-is-not-valid-graphql-graxiaconfigerror)
 - [router.explain: the document is not valid against the supergraph](#routerexplain-the-document-is-not-valid-against-the-supergraph-graxiaconfigerror)
 - [router.explain: the document has several operations or none](#routerexplain-the-document-has-several-operations-or-none-graxiaconfigerror)
+- [router.explain: the document has no operation named](#routerexplain-the-document-has-no-operation-named-graxiaconfigerror)
 - [router.explain: a subscription has no plan to explain](#routerexplain-a-subscription-has-no-plan-to-explain-graxiaconfigerror)
 - [plugin "auth" needs context.user, which nothing provides](#graxia-plugin-auth-needs-contextuser-which-nothing-provides)
 
@@ -574,25 +580,57 @@ createRouter({ supergraph, planCache: { max: 1000, ttlMs: 600_000 } });
 
 ### planCache.max must be a whole number of at least 1 (`GraxiaConfigError`)
 
-`max`, `ttlMs`, `warmup.top` or `warmup.budgetMs` was `0`, negative, fractional or not a number; the message
-names the option and the value. Use a whole number of at least 1, or `warmup: false` to turn the warm-up off.
+`max` was `0`, negative, fractional or not a number; the message names the option and the value
+(`planCache.max must be a whole number of at least 1; got 0.`). Use a whole number of at least 1, such as the
+default `500`.
+
+### planCache.ttlMs must be a whole number of at least 1 (`GraxiaConfigError`)
+
+`ttlMs`, the life of a plan in milliseconds, was `0`, negative, fractional or not a number. Pass a whole
+number of milliseconds, such as `600_000` for ten minutes (default `3_600_000`).
+
+### planCache.warmup.top must be a whole number of at least 1 (`GraxiaConfigError`)
+
+`warmup.top`, how many hot documents are planned again, was not a whole number of at least 1. Use `20`, or
+`warmup: false` to turn the warm-up off.
+
+### planCache.warmup.budgetMs must be a whole number of at least 1 (`GraxiaConfigError`)
+
+`warmup.budgetMs`, the most a swap waits for the warm-up, was not a whole number of milliseconds of at least
+1. Use `2000`, or `warmup: false`; there is no way to make a swap wait without a bound.
 
 ### planCache.store must be a KeyValueCache (`GraxiaConfigError`)
 
-`store` lacks `get`, `set` or `delete`. Pass a core `KeyValueCache` such as `redisCache` from
-`@softistx/graxia-redis`; see the [Redis recipe](../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+`store` lacks one of `get`, `set` and `delete`: the router checks all three. Pass a core `KeyValueCache`
+such as `redisCache` from `@softistx/graxia-redis`; see the
+[Redis recipe](../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+
+### planCache.keyPrefix must be a non-empty string (`GraxiaConfigError`)
+
+`keyPrefix`, the start of every key written to the store, was empty or not a string. Leave it out for
+`graxia:plan:`, or give each family of routers that shares a store its own, such as `'billing:plan:'`.
+
+### router.explain: the document is not valid GraphQL (`GraxiaConfigError`)
+
+The text does not parse: `router.explain: the document is not valid GraphQL: <parser message>`, with the
+parser's message and position, or it is longer than core's `maxTokens` allows. Fix the text, or pass a parsed
+`DocumentNode` in `document`.
 
 ### router.explain: the document is not valid against the supergraph (`GraxiaConfigError`)
 
-The document does not parse (`the document is not valid GraphQL`) or does not validate against the
-supergraph's public schema; the message ends with the first validation error. Fix the document, or
+The document parses but does not validate against the supergraph's public schema; the message ends with the
+first validation error. Fix the document, or
 explain it against the router that serves the field. `router.explain` rejects, where a request answers
 `GRAPHQL_VALIDATION_FAILED`.
 
 ### router.explain: the document has several operations or none (`GraxiaConfigError`)
 
-Pass the name of the operation: `router.explain(document, variables, { operationName: 'Reviews' })`. A name
-that the document does not hold gives `the document has no operation named "Reviews"`.
+Pass the name of the operation: `router.explain({ document, operationName: 'Reviews' })`.
+
+### router.explain: the document has no operation named (`GraxiaConfigError`)
+
+`router.explain: the document has no operation named "Reviews".`: the `operationName` is not one the document
+holds. Check its spelling against the `query Reviews { … }` of the document.
 
 ### router.explain: a subscription has no plan to explain (`GraxiaConfigError`)
 

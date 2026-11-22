@@ -9,6 +9,8 @@ the **plan cache** and its warm-up, and the **spans** the router emits on `@soft
 - [The plan cache](#the-plan-cache)
 - [A shared store](#a-shared-store)
 - [Warm-up](#warm-up)
+- [What the cache is for](#what-the-cache-is-for)
+- [What is written to the store](#what-is-written-to-the-store)
 - [Spans and trace context](#spans-and-trace-context)
 - [Options](#options)
 
@@ -23,13 +25,19 @@ A `PlanRecord` is the plan of one operation and, for a real request, the trace o
 | `cache`         | `'hit'`, `'miss'`, or `'off'` (the plan cache is disabled, or an explain with variables of its own)                      |
 | `steps`         | the steps met so far: `index`, `kind` (`'root'` or `'entity'`), `typeName`, `subgraph`, `fields`, `fetches`, `dependsOn` |
 | `fetches`       | the calls made so far, in the order they started: `subgraph`, `transport`, `startedAt`, `durationMs`, `status`, `error?` |
-| `planned`       | on a cache hit, the whole plan, known before the first call                                                              |
+| `planned`       | on a cache hit, the whole plan, known before the first call (see the limit below)                                        |
 
 A step has the meaning of [`onPlan`](./router-plugins.md#onplan): a root step fetches root fields from one
 subgraph, an entity step completes the objects one subgraph returned with fields of others. `dependsOn`
 lists the earlier step whose answer the step needs, found from the subgraph the objects came from; it is
 approximate, since the router plans each object as it meets it. `startedAt` is in milliseconds after the
-operation's first call, and `status` is `'error'` for a call that failed or answered errors.
+operation's first call, and `status` is `'error'` for a call that failed or answered errors. `fetches[].error`
+holds the subgraph's raw message, as the subgraph sent it: log it, but do not show it to a client.
+
+`planned` is made on stand-in data, with placeholder variables and the first possible type of each
+abstract field. A document whose `@include` or `@skip` depends on a variable is planned as if the variable
+were `false`, so for such a document `planned` can differ from what a real request ran; `steps` is always
+what really ran. Read `steps` for what happened and `planned` for a document without conditional parts.
 
 A plugin reads the record with `planRecordOf(state)`, from any hook that runs inside the operation:
 `onPlan`, `onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError`, and the after-hook of `onExecute`.
@@ -57,13 +65,22 @@ export const slowPlans = defineRouterPlugin({
 
 ## `router.explain`
 
-`router.explain(document, variables?, { operationName? })` returns the plan of a query or a mutation
-without sending any request to a subgraph. Use it in a test, a debugging route or a CI check:
+`router.explain({ document, variables?, operationName? })` returns the plan of a query or a mutation
+without sending any request to a subgraph, with the same input as `execute`. `router.explain(text)` is the
+short form for a document with nothing else. Use it in a test, a debugging route or a CI check:
 
 ```ts
 const plan = await router.explain('{ latestReview { body author { name } } }');
 plan.steps.map((s) => `${s.kind} ${s.typeName} -> ${s.fetches.join(',')}`);
 // ['root Query -> reviews', 'entity User -> users']
+
+// The same input as execute: a variable and the operation to plan.
+await router.explain({
+	document:
+		'query Reviews($withAuthor: Boolean!) { latestReview { body author @include(if: $withAuthor) { name } } } query Other { me { id } }',
+	variables: { withAuthor: false },
+	operationName: 'Reviews',
+});
 ```
 
 The router runs the document through the same planner as a request, with stand-in data in place of the
@@ -74,7 +91,13 @@ it, no hook around a call runs, and `fetches` is empty.
 - A conditional part (`@include`, `@skip`) plans with the `variables` you give; a required variable you do
   not give gets a placeholder, so `if: $flag` plans as `false`. A plan made with variables is not cached
   (`cache: 'off'`).
-- With no variables the plan is read from the plan cache, and a plan made is stored in it.
+- With no variables the plan is read from the plan cache, and a plan made is kept in its memory. It goes to
+  the shared store only for a document the router has served twice.
+- `explain` goes through core's parse limits (`maxTokens`), as a request does, so a very large document is
+  refused.
+- **Guard a debugging route.** `explain` plans any text it is given and its answer shows the supergraph's
+  topology (subgraph names, types, fields). Expose it only behind your own authentication, never on a public
+  route.
 - A document that does not validate against the supergraph, one with several operations and no
   `operationName`, and a subscription reject with a `GraxiaConfigError` that starts `router.explain:`.
   See [troubleshooting](../troubleshooting.md#routerexplain-the-document-is-not-valid-against-the-supergraph-graxiaconfigerror).
@@ -82,8 +105,11 @@ it, no hook around a call runs, and `fetches` is empty.
 ## The plan cache
 
 Each request is looked up in the plan cache before it runs; its `PlanRecord` then has `cache: 'hit'` and
-the whole plan in `planned`. A miss runs as it always did, and plans the document again in the background,
-one at a time, so the next request hits. The cache never makes a request wait for a plan.
+the whole plan in `planned`. A miss runs as it always did. The router counts each document it serves and, once
+a document has been seen twice, plans it in the background, one plan at a time, so the next request hits.
+At most 20 plans wait at once: a flood of different documents is not planned. A request never waits for a plan
+nor for the store: it reads the memory cache only, and when the shared store answers later the record is
+updated with the plan it found.
 
 The key holds the supergraph's identity, the hash of the document and the operation name:
 
@@ -96,11 +122,18 @@ graxia:plan:<supergraph id>:<sha256 of the normalized document>:<operation name>
 - A swap changes the supergraph id, so a plan made for the previous supergraph is never read again: there
   is nothing to invalidate. Old plans age out of the memory cache (`max`, `ttlMs`) and the store's `ttlMs`.
 
-A stored plan is the JSON of its steps (`{ "v": 1, "steps": [...] }`). Anything else under a key, such
-as a corrupt value or another version, is a miss.
+A stored plan is the JSON of its steps (`{ "v": 1, "steps": [...] }`). Anything else under a key is a miss:
+a corrupt value, another version, or steps whose shape is wrong (a `kind` other than `root` or `entity`, names
+that are not strings, a `dependsOn` that is not an earlier step). A store is shared, so what it returns is
+checked, not trusted.
 
 The default is an in-memory LRU of 500 plans living one hour. `planCache: false` turns the cache, and the
 warm-up with it, off; the plan record and `explain` still work.
+
+```ts
+// `supergraph` is the SDL of your composed supergraph, or `{ file }` / `{ url }`, as for any router.
+createRouter({ supergraph: { file: './supergraph.graphql' }, planCache: false });
+```
 
 ```ts
 createRouter({
@@ -121,10 +154,13 @@ createRouter({
 	supergraph,
 	planCache: {
 		store: redisCache({ url: process.env.REDIS_URL, prefix: 'router:' }),
+		keyPrefix: 'billing:plan:', // routers of one store but another supergraph family
 	},
 });
 ```
 
+The store needs `get`, `set` and `delete`. `keyPrefix` (default `graxia:plan:`) starts every key the router
+writes, the hot list included; give each family of routers its own when they share one store.
 A store that fails or does not answer within 100 ms costs a miss, never a request: the router goes on
 with its memory cache. See the [Redis recipe](../../../redis/docs/guide/redis.md#plan-cache-for-the-router).
 
@@ -139,8 +175,41 @@ serves and, after a cold start and after each swap, plans the hottest ones again
   finishes in the background; a swap is never held longer.
 - With a shared `store`, the hot list is written to it at each swap (and every 30 seconds), so a router
   that starts cold learns what the others served and plans it in the background, without delaying `ready`.
+  See [what is written to the store](#what-is-written-to-the-store).
 
-`warmup: false` turns it off; `warmup: { top, budgetMs }` sets both.
+`warmup: false` turns it off; `warmup: { top, budgetMs }` sets both. A document is re-planned only if it was
+seen at least twice.
+
+```ts
+createRouter({ supergraph, planCache: { warmup: { top: 50, budgetMs: 1000 } } });
+createRouter({ supergraph, planCache: { warmup: false } });
+```
+
+The budget is checked between two documents: a swap goes ahead as soon as it is spent, and the document being
+planned then finishes in the background.
+
+## What the cache is for
+
+The cache feeds the **plan record** and `router.explain`: a hit gives a plugin `planned` before the first
+call, and `explain` answers without planning again. It does **not** speed up execution: the router still
+plans each step as it meets it, so a request costs the same with a hit as with a miss. Turn the cache on for
+the record, for `explain` and for the warm-up, not as a performance feature.
+
+## What is written to the store
+
+With a `store`, the router writes two kinds of value, both under `keyPrefix`:
+
+| Key                                            | Value                                                                                          | Written                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `<keyPrefix><supergraph id>:<hash>:<name>`     | the steps of one plan, as JSON, with the cache's `ttlMs`; no variables, no document text       | for a document seen at least twice                |
+| `<keyPrefix>hot`                               | the hot list: the normalized text, operation name and hit count of up to 100 documents         | at each swap and every 30 seconds, with `ttlMs`   |
+
+The hot list holds a document's text so that a cold router can plan it. A document with an inline literal
+(a string, a number, a list or an object in the text, such as `user(id: "u1")`) may carry a value of its own,
+so it is **never** put in the hot list: write such values as variables. Plans themselves hold names only, so
+they are keyed by a hash and hold nothing of the request. A document seen once is never written, so a flood
+of different documents does not fill the store. Everything read back from the store is checked and capped
+(a text over 10,000 characters, a count that is not finite and a malformed step are dropped).
 
 ## Spans and trace context
 
@@ -152,12 +221,27 @@ operation, under the operation's own:
 | `graphql.router.plan`      | internal | `graxia.supergraph.id`, `graphql.operation.name`, `graxia.plan.cache` (`hit`, `miss`, `off`), `graxia.plan.steps`                             |
 | `graphql.subgraph.request` | client   | `graxia.subgraph.name`, `graxia.subgraph.status` (`ok`, `error`), `graxia.subgraph.transport`, `graxia.subgraph.attempt`, `graxia.plan.cache` |
 
+Variables, headers and the document text are never span attributes.
+
 A `graphql.subgraph.request` span is a child of its operation's plan span and carries the cache outcome of
 the plan. A retry is a span of its own. The `telemetry` option is core's: `{ instance }` picks the
 `Telemetry`, and `telemetry: false` turns the router's spans off with core's.
 
 The router sets the `traceparent` header of each call from its span, so the subgraph's spans join the
 trace. Nothing is sent for a trace that is not sampled.
+
+```ts
+import { createTelemetry } from '@softistx/telemetry';
+
+const instance = createTelemetry('router', { exporters: [] /* yours */ });
+
+createRouter({ supergraph, telemetry: { instance } }); // spans on this Telemetry
+createRouter({ supergraph, telemetry: false }); // no span, no traceparent
+```
+
+A subgraph that runs graxia with the same `@softistx/telemetry` continues the trace from the `traceparent`
+header on its own. Install **one** copy of `@softistx/telemetry` in the router: with two copies the router's
+spans and its calls do not share a parent.
 
 | Transport | How the context reaches the subgraph                                                                                     |
 | --------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -175,5 +259,7 @@ trace. Nothing is sent for a trace that is not sampled.
 | `max`    | `number`                       | `500`                         | Plans the memory cache holds; the least recently used goes first. |
 | `ttlMs`  | `number`                       | `3_600_000`                   | How long a plan lives, in memory and in the store.                |
 | `warmup` | `false \| { top?, budgetMs? }` | `{ top: 20, budgetMs: 2000 }` | The warm-up after a cold start and a swap.                        |
+| `keyPrefix` | `string`                    | `'graxia:plan:'`              | Starts every key written to the store; non-empty.                 |
 
-Each number is a whole number of at least 1, else `createRouter` throws a `GraxiaConfigError` that names it.
+Each number is a whole number of at least 1, else `createRouter` throws a `GraxiaConfigError` that names it
+(see [troubleshooting](../troubleshooting.md#plancachettlms-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)).
