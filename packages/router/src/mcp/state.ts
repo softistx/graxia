@@ -27,6 +27,10 @@ export interface McpState<HostCtx extends object> {
 	/** Why there are no tools; answered as a 503. */
 	error: RouterMcpError | undefined;
 	disposed: boolean;
+	/** The teardown under way or done: `dispose()` is idempotent. */
+	stopping?: Promise<void>;
+	/** Takes the teardown off the router's dispose chain. */
+	unregister?: () => void;
 }
 
 /** Where a failure goes: `onError`, `console.error` by default, never throwing. */
@@ -99,10 +103,18 @@ export function sync<HostCtx extends object>(
 }
 
 /** Disposes of every tool, the retiring ones included, and stops their timers. */
-export async function stopAll<HostCtx extends object>(
+export function stopAll<HostCtx extends object>(
+	state: McpState<HostCtx>,
+): Promise<void> {
+	state.stopping ??= stop(state);
+	return state.stopping;
+}
+
+async function stop<HostCtx extends object>(
 	state: McpState<HostCtx>,
 ): Promise<void> {
 	state.disposed = true;
+	state.unregister?.();
 	const stopping = [state.current?.mcp, ...state.retiring.keys()];
 	for (const timer of state.retiring.values()) clearTimeout(timer);
 	state.retiring.clear();
