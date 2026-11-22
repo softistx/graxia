@@ -37,8 +37,9 @@ const isUpgrade = (request: Request): boolean =>
  *   socket's first operation and holds for the connection, a refusal
  *   included: a refused socket reconnects with a new token.
  * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
- *   default) and never past its token's expiry plus the skew: then it closes
- *   with 4403, and an operation sent past that moment is refused as expired.
+ *   default) from its first operation, whatever its token's expiry (which
+ *   only gates the acceptance): then it closes with 4403, and an operation
+ *   sent past that moment is refused as expired.
  * - `nonces` makes each token single-use.
  *
  * Put it first in `plugins`.

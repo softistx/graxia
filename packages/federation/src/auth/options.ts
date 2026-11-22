@@ -42,8 +42,9 @@ export interface SubgraphAuthOptions {
 	nonces?: KeyValueCache | undefined;
 	/**
 	 * The longest a WebSocket opened with a router token stays open, in
-	 * seconds: past it the socket closes with 4403, and a socket past its
-	 * token's expiry (plus the skew) closes sooner. `maxTtlSeconds` by default.
+	 * seconds from its first operation: past it the socket closes with 4403.
+	 * The token's own expiry only gates the acceptance of the connection, it
+	 * does not shorten the socket. `maxTtlSeconds` by default.
 	 * A whole number from 1 to 2 147 483.
 	 */
 	maxConnectionAgeSeconds?: number | undefined;

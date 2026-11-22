@@ -12,7 +12,7 @@ import type { Refusal } from './refusal';
 export type Standing =
 	| {
 			signed: true;
-			/** The token's expiry, in seconds since the epoch: a socket's deadline follows it. */
+			/** The token's expiry, in seconds since the epoch; it gates acceptance only, a socket's deadline does not follow it. */
 			exp: number;
 	  }
 	| { signed: false; refusal: Refusal };

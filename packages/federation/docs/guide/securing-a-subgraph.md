@@ -305,14 +305,17 @@ socket.send(
 
 - The token is checked when the socket sends its first operation, and holds for the connection, within
   the age limit below.
-- **A socket does not outlive its token for ever.** From that first operation, the socket lives until
-  the sooner of `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) and the token's expiry
-  plus `skewSeconds`. Then subgraphAuth closes it with `4403` and the reason "The connection outlived its
-  subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
-  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. The router (or any client) reconnects
-  with a new token. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`, and sign tokens with a longer
-  `ttlSeconds`) for sockets that must live longer; a token's own expiry still caps the socket, so a token
-  signed for 30 seconds closes its socket after 35. The timer is cleared when the socket closes.
+- **A socket does not live for ever.** From that first operation, the socket lives for
+  `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default), whatever its token's expiry: the token's
+  expiry gates the acceptance of the connection, not its life, so a router that signs 30-second tokens keeps
+  its subscriptions open. Then subgraphAuth closes it with `4403` and the reason "The connection outlived
+  its subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
+  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. `@softistx/graxia-router` reopens a
+  subscription it holds on that close: it signs a new token, opens a new socket and subscribes the same
+  operation, so its client sees no end (events published between the close and the new acknowledgement are
+  missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
+  itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
+  timer is cleared when the socket closes.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`

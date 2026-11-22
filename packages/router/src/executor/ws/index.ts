@@ -11,6 +11,7 @@ import {
 	shut,
 } from './state';
 
+export { reconnecting } from './reconnect';
 export { MAX_BUFFERED } from './state';
 
 /** The WebSocket subprotocol of graphql-transport-ws. */

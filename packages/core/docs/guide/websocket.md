@@ -116,11 +116,16 @@ timer you started for the socket can be cleared. It is `undefined` over HTTP and
 ```ts
 import { definePlugin, webSocketKey } from '@softistx/graxia';
 
+const seen = new WeakSet<object>();
+
 export const maxAge = definePlugin()({
 	name: 'max-age',
 	onParams: ({ state, connectionParams }) => {
 		const socket = state.get(webSocketKey);
 		if (!connectionParams || !socket) return;
+		// Once per socket: connectionParams is the same object for each of its operations.
+		if (seen.has(connectionParams)) return;
+		seen.add(connectionParams);
 		const timer = setTimeout(() => socket.close(4403, 'Too old'), 60_000);
 		socket.signal.addEventListener('abort', () => clearTimeout(timer), {
 			once: true,
@@ -129,8 +134,8 @@ export const maxAge = definePlugin()({
 });
 ```
 
-Run the setup once per socket (key it on the `connectionParams` object, which is the same for every operation
-of one socket), not once per operation.
+The setup runs once per socket, not once per operation: the `WeakSet` is keyed on the `connectionParams`
+object, which is the same for every operation of one socket (and is collected with it).
 
 Don't skip on the request's `Upgrade: websocket` header: any HTTP client can send it, so the check would be forgeable.
 A socket opened with no payload gets no skip either; refuse such a socket in `onConnect` (`return connectionParams !== undefined`).

@@ -15,16 +15,18 @@ const OVER_AGE: Standing = {
 	signed: false,
 	refusal: {
 		code: 'SUBGRAPH_TOKEN_EXPIRED',
-		fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds, and never past its token expiry plus the skew.',
+		fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after its first operation.',
 	},
 };
 
 /**
  * Bounds the life of the sockets opened with a router token. The first time
  * it sees a connection's standing it starts a timer that closes the socket
- * with 4403 at the deadline, the sooner of `maxConnectionAgeSeconds` after
- * that moment and the token's expiry plus the skew; later it refuses any
- * operation that arrives past the deadline. The timer is cleared when the
+ * with 4403 at the deadline, `maxConnectionAgeSeconds` after that moment;
+ * later it refuses any operation that arrives past the deadline. The token's
+ * own expiry gates the acceptance of the connection (checked before), not the
+ * life of the socket: a router that signs short tokens would otherwise lose
+ * every subscription at the token's expiry. The timer is cleared when the
  * socket closes.
  */
 export function socketAge(config: ResolvedSubgraphAuth) {
@@ -37,10 +39,7 @@ export function socketAge(config: ResolvedSubgraphAuth) {
 		if (!standing.signed) return standing;
 		let deadline = deadlines.get(connectionParams);
 		if (deadline === undefined) {
-			deadline = Math.min(
-				config.now() + config.maxConnectionAgeSeconds * 1000,
-				(standing.exp + config.skewSeconds) * 1000,
-			);
+			deadline = config.now() + config.maxConnectionAgeSeconds * 1000;
 			deadlines.set(connectionParams, deadline);
 			const socket = state.get(webSocketKey);
 			if (socket) schedule(socket, deadline - config.now());

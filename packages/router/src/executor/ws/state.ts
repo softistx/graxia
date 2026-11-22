@@ -19,6 +19,21 @@ export function failure(
 	});
 }
 
+/** The close code of a socket that reached its age limit (graphql-transport-ws "Forbidden"): a subgraph's `maxConnectionAgeSeconds`. */
+export const SOCKET_AGE_CODE = 4403;
+
+/**
+ * What ends a stream whose socket the subgraph closed after the
+ * acknowledgement with {@link SOCKET_AGE_CODE}: it reached its age limit.
+ * {@link reconnecting} reopens the subscription on it; unhandled it reads as
+ * any early close.
+ */
+export class SocketAged extends SubgraphError {
+	constructor(subgraph: string, message: string) {
+		super('SUBGRAPH_UNAVAILABLE', subgraph, message);
+	}
+}
+
 /** The state one socket's handlers share: plain data, changed by the functions below. */
 export interface Socket {
 	readonly target: SubgraphTarget;

@@ -123,6 +123,11 @@ At a package's first publish, drop its "not published yet" wording from README.m
   change the copies (`plugins/lifecycle.test.ts` pins them).
 - `packages/router/src/config/schema*.ts` (the zod schema of the router config) restates the runtime validators of `createRouter` and its helpers (`resolve.ts`, `security/propagate.ts`, `supergraph/source.ts`, ...) instead of calling them: the config is read before any router exists, and every problem must be reported at once with its key path (`router config: <path> ...`), which a validator that throws on the first one cannot do. The keys are what can drift: `config/define.test-d.ts` pins the config's types to `RouterOptions`, and `config/schema-keys.test.ts` pins the schema's keys to it. Change a runtime check, change the schema's.
 - `packages/graphiql/src/options.ts` repeats the `DEV_HINT` key (`'graxia.dev'`) and the hint's shape that `packages/router/src/dev/serve.ts` puts in the server context: graphiql cannot import the router (the router depends on nothing of graphiql, and graphiql must stay usable under core alone). `packages/graphiql/src/explain.test.ts` pins the graphiql side; change one, change the other.
+- `packages/router/src/executor/ws/state.ts` `SOCKET_AGE_CODE` (4403) repeats the close code of
+  `packages/federation/src/auth/socket-age.ts` `AGE_CLOSE_CODE`, which is graphql-transport-ws "Forbidden": core
+  keeps its `CloseCode` internal (do not export it). Federation closes a socket with 4403 at its
+  `maxConnectionAgeSeconds`; the router reads a 4403 before the acknowledgement as a refusal and one after it as
+  the socket's age limit, and reopens the upstream (`ws/reconnect.ts`). Change the code in one, change the other.
 
 ## Divergences from nxgt-data
 
