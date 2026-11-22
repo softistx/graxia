@@ -39,6 +39,29 @@ describe('publish', () => {
 		expect(await isPublished('@a/b', '0.1.0', missing)).toBe(false);
 	});
 
+	test('queries the registry with NPM_TOKEN as a bearer when set', async () => {
+		const seen: unknown[] = [];
+		const spy = (async (_url: string, init?: RequestInit) => {
+			seen.push(new Headers(init?.headers).get('authorization'));
+			return Response.json({ versions: {} });
+		}) as unknown as typeof fetch;
+		const before = process.env.NPM_TOKEN;
+		const beforeRead = process.env.NPM_SOFTISTX_READ_TOKEN;
+		try {
+			delete process.env.NPM_SOFTISTX_READ_TOKEN;
+			process.env.NPM_TOKEN = 't0k';
+			await isPublished('@a/b', '0.1.0', spy);
+			delete process.env.NPM_TOKEN;
+			await isPublished('@a/b', '0.1.0', spy);
+		} finally {
+			if (before === undefined) delete process.env.NPM_TOKEN;
+			else process.env.NPM_TOKEN = before;
+			if (beforeRead === undefined) delete process.env.NPM_SOFTISTX_READ_TOKEN;
+			else process.env.NPM_SOFTISTX_READ_TOKEN = beforeRead;
+		}
+		expect(seen).toEqual(['Bearer t0k', null]);
+	});
+
 	test('refuses pending changesets, and a 0.0.0 package', () => {
 		const versioned = [{ name: 'a', version: '1.2.0' }];
 		expect(releaseBlockers(['README.md', 'config.json'], versioned)).toEqual(

@@ -51,7 +51,7 @@
 		"url": "https://github.com/softistx/graxia/issues"
 	},
 	"publishConfig": {
-		"access": "public"
+		"access": "restricted"
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",

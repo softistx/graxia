@@ -71,20 +71,20 @@ describe('manifestShapeProblems', () => {
 });
 
 describe('accessProblems', () => {
-	test('accepts a public package', () => {
-		expect(
-			accessProblems({
-				name: '@softistx/graxia',
-				publishConfig: { access: 'public' },
-			}),
-		).toEqual([]);
-	});
-
-	test('refuses a restricted package', () => {
+	test('accepts a restricted package', () => {
 		expect(
 			accessProblems({
 				name: '@softistx/graxia',
 				publishConfig: { access: 'restricted' },
+			}),
+		).toEqual([]);
+	});
+
+	test('refuses a public package', () => {
+		expect(
+			accessProblems({
+				name: '@softistx/graxia',
+				publishConfig: { access: 'public' },
 			}),
 		).toHaveLength(1);
 	});
@@ -95,7 +95,7 @@ describe('accessProblems', () => {
 				name: '@softistx/graxia',
 				publishConfig: {
 					registry: 'https://npm.softistx.com',
-					access: 'public',
+					access: 'restricted',
 				},
 			}),
 		).toHaveLength(1);

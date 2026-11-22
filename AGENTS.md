@@ -26,7 +26,7 @@ roadmap `docs/roadmap.md`, the slices are the GitHub issues `S0`..`S51` (M7 is `
 | `@softistx/graxia-router`     | Federation v2 router: `createRouter` over a supergraph (queries and mutations over HTTP subgraphs on `@graphql-tools/federation`), a graxia instance with core's edge options and plugin-context check, `SUBGRAPH_*` errors and `forwardSubgraphErrors` (subgraph errors masked in production by default), in-process subgraphs and composition at start (`subgraphs` as apps, urls or a mix, `keys`), router plugins (`defineRouterPlugin`: `onSupergraph`, `onPlan`, `onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError`), headers by allow-list (`propagate`) and signed calls with a nonce and a ttl (`keys`, `signing`), both as built-ins around the host plugins, the supergraph from a file or a url with hot reload (`supergraph: { file }` or `{ url }`, `router.reload()`, drained generations; a typed config `defineRouterConfig` checked by a zod schema, `loadRouterConfig`, the `graxia-router` bin with `start`, `compose [--out] [--check]` and `check`, and the `health` option for `/healthz` and `/readyz`; subpath `./mcp`: `routerMcp` over the supergraph, optional peer `@softistx/graxia-mcp`; M7, private until S51) |
 
 `@graxia/core` is public since S8 (first publish 0.1.0) and `@graxia/redis` since S13 (first
-publish 0.1.0, released with core 0.2.0), `@graxia/graphiql` is public from 0.4 (M4, first publish 0.1.0), `@graxia/mcp` is public since S23 (first publish 0.1.0, in 0.5), and `@graxia/envelop` is public since S27 (first publish 0.1.0, in 0.6); the other packages stay `"private": true` until their own slice, and removing it is
+publish 0.1.0, released with core 0.2.0), `@graxia/graphiql` is published from 0.4 (M4, first publish 0.1.0), `@graxia/mcp` is public since S23 (first publish 0.1.0, in 0.5), and `@graxia/envelop` is public since S27 (first publish 0.1.0, in 0.6); the other packages stay `"private": true` until their own slice, and removing it is
 a deliberate change, named in its PR. Up to 0.14 the packages were published as `@graxia/*`; they moved to `@softistx/graxia*` (core without the `-core` suffix) in the next minor, and the history above keeps the names of its day.
 
 ## Scripts
@@ -131,11 +131,11 @@ Skeleton copied from nxgt-data (`lay-out-a-library-monorepo`); declared differen
   or a package is 0.0.0, and it never tags: after the Version PR merges, from an
   up-to-date `develop`, run `bunx changeset git-tag && git push --follow-tags`.
   `bun run publish:dry-run` packs and asserts only. `publishConfig` is
-  `{ "access": "public" }`, and `scripts/artifacts/manifest.ts` `accessProblems` checks
-  that instead of `npm.softistx.com` + `restricted`; `verify:artifacts` also fails on a
+  `{ "access": "restricted" }` (the org is on npm Teams; `npm publish --access restricted`), and `scripts/artifacts/manifest.ts` `accessProblems` checks
+  that; `verify:artifacts` also fails on a
   `workspace:` range in any packed manifest.
 - **`publish.yml` instead of `release.yml`**: runs `scripts/publish.ts` on tags `v*` and `**@*` (also `release: published` and
-  `workflow_dispatch`), org secret `NPM_TOKEN`. The "Version packages" PR is made
+  `workflow_dispatch`), org secret `NPM_TOKEN` (installs read `NPM_SOFTISTX_READ_TOKEN` through `bunfig.toml`). The "Version packages" PR is made
   locally (`bun run changeset:version`); nothing opens it in CI. The token's npm user
   must be a member of the `graxia` npm org.
 - **`typecheck` is `bun check`** (package and root), with `typecheck:scripts` kept on

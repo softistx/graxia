@@ -32,7 +32,7 @@
 		"directory": "packages/envelop"
 	},
 	"publishConfig": {
-		"access": "public"
+		"access": "restricted"
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",
