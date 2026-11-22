@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.17.0
+
+### Minor Changes
+
+- aaf0347: A plugin can close the WebSocket its operation runs on: `state.get(webSocketKey)` in a hook of a socket operation (`onParams`, `onExecute`, ...) gives a `WebSocketHandle` with `close(code, reason)` and a `signal` that aborts when the socket closes, so a timer started for the socket can be cleared. It is `undefined` over HTTP and SSE. `webSocketKey` and the `WebSocketHandle` type are exported. See the WebSocket guide, "Closing a socket from a plugin".
+
 ## 0.16.0
 
 ### Minor Changes
