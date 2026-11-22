@@ -513,13 +513,17 @@ A schema built outside `createSchema` (stitched or federated) gets the two direc
 
 ## Federation
 
+```sh
+bun add @softistx/graxia-router @softistx/graxia-federation
+```
+
 To split a graph into services, `@softistx/graxia-federation` turns a graxia schema into a Federation 2
 subgraph (`createSubgraphSchema`, entities, `subgraphAuth`) and `@softistx/graxia-router` serves the
 composed supergraph as one API, with the edge options of `createGraxia`. The
 [production guide](./docs/guide/production.md#federation-the-router-in-production) covers the router
 behind a proxy, signing keys, the plan cache, probes and drain, and the
-[federation example](https://github.com/softistx/graxia/tree/develop/examples/federation) runs three
-subgraphs and a router.
+worked example (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`, on
+[npm](https://www.npmjs.com/package/@softistx/graxia-router)) runs three subgraphs and a router.
 
 ## Exports
 
@@ -3001,6 +3005,7 @@ endpoint, the registered queries:
 
 ```ts
 import { redisCache } from '@softistx/graxia-redis';
+import { createRouter } from '@softistx/graxia-router';
 
 export const apqStore = redisCache({ prefix: 'graxia:pq:' });
 // createGraxia({ schema, trustedDocuments: { mode: 'mixed', store: apqStore } })
@@ -3101,7 +3106,7 @@ const server = Bun.serve({
 
 A router (`@softistx/graxia-router`) is a graxia instance, so everything above applies to it: set
 `NODE_ENV=production`, size the limits, use trusted documents. This section is what a router adds.
-The [federation example](https://github.com/softistx/graxia/tree/develop/examples/federation) runs all of it in one process.
+The worked example, `node_modules/@softistx/graxia-router/docs/guide/federation-example.md` (on [npm](https://www.npmjs.com/package/@softistx/graxia-router)), runs all of it in one process.
 
 ### What production changes in the router
 
@@ -3112,12 +3117,13 @@ With `NODE_ENV=production`, read once when `createRouter` runs:
   masked like any unexpected error and reported to `onUnexpected`). An error a subgraph returned reaches
   the client only when it carries an `extensions.code` of its own, reduced to `message`, `path`, `code` and
   `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'` opts out: use it only when
-  every subgraph masks its own errors. See [router errors](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/errors.md).
+  every subgraph masks its own errors. The planner's own errors (a field no subgraph can resolve) are not
+  masked yet: their wording, with the field's name, reaches the client (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
 - **Explain is off.** `explain: true` and `x-graxia-explain: 1` add no `extensions.queryPlan`. Monitor
-  with the [spans](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#spans-and-trace-context), not with explain.
+  with the spans (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
 - **Introspection and suggestions are off**, and trusted documents are `strict`, as for any instance.
 - **`graxia-router dev` is not production.** Its event stream, its explain and the GraphiQL overlay exist
-  only there; run [`graxia-router start`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/cli.md) or your own `Bun.serve`.
+  only there; run `graxia-router start` (`node_modules/@softistx/graxia-router/docs/guide/cli.md`) or your own `Bun.serve`.
 
 ### Behind a proxy
 
@@ -3129,7 +3135,7 @@ the subgraphs: its limits, CSRF, `allowedOrigins` and rate limit apply once, the
 - **Client headers do not cross by default.** Name the ones a subgraph needs in `propagate.headers`
   (`authorization`, `accept-language`), per subgraph with `propagate.perSubgraph`. The client's address is
   not forwarded: put the header your proxy sets in the list if a subgraph needs it. See
-  [router security](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md).
+  router security (`node_modules/@softistx/graxia-router/docs/guide/router-security.md`).
 - **Subgraph timeouts below the proxy's.** `subgraphTimeoutMs` (30 s) must stay under the proxy's request
   timeout, or the client sees a gateway timeout in place of `SUBGRAPH_TIMEOUT`. A federated subscription
   holds one upstream connection per client: raise the proxy's idle timeout as for any SSE or WebSocket
@@ -3141,6 +3147,8 @@ Give the router `keys` and each subgraph `subgraphAuth` with the same key, so a 
 router did not sign (and a signed `{ _service { sdl } }`, the only way to read its schema, is answered).
 
 ```ts
+import { createRouter } from '@softistx/graxia-router';
+
 // router
 const secret = process.env['SUBGRAPH_SECRET'];
 if (!secret) throw new Error('Set SUBGRAPH_SECRET (openssl rand -base64 48).');
@@ -3156,7 +3164,7 @@ const router = createRouter({
   key as `current` and the old one as `previous`, and accepts both; (2) the router signs with the new key;
   (3) the subgraphs drop `previous`. The token's `kid` picks the key, so old and new router processes
   can run side by side. See
-  [rotate the key](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md#rotate-the-key).
+  rotate the key (`node_modules/@softistx/graxia-router/docs/guide/router-security.md#rotate-the-key`).
 - Give each subgraph a `nonces` cache (Redis through `@softistx/graxia-redis`, not memory, when a subgraph
   runs several instances) so a captured token cannot be sent again, and keep the router's
   `signing.ttlSeconds` (30 s) under the subgraphs' `maxTtlSeconds` (300 s).
@@ -3168,6 +3176,7 @@ keep the plans across a deploy, give the router a shared store:
 
 ```ts
 import { redisCache } from '@softistx/graxia-redis';
+import { createRouter } from '@softistx/graxia-router';
 
 const router = createRouter({
 	supergraph: { file: 'supergraph.graphql' },
@@ -3181,7 +3190,7 @@ const router = createRouter({
 The store holds plan shapes and the list of the most used documents, never data or variables. Plans are
 keyed by the supergraph's id, so a new supergraph never reads the old one's plans, and `warmup` re-plans
 the most used documents after a cold start and a swap. A store that fails or is slow (100 ms) costs a
-miss, not a request. See [plan cache](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#a-shared-store).
+miss, not a request. See plan cache (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#a-shared-store`).
 
 ### Health probes
 
@@ -6586,9 +6595,10 @@ resolve entities for `_entities`, one by one or in one batched call per type, co
 a supergraph with errors that say where and what to fix, and check a supergraph against the one it
 replaces for breaking changes.
 
-> Status: ready for its first release (0.1.0, restricted access like the other packages); follow the
-> [roadmap](./docs/roadmap.md). A worked example is in [`examples/federation`](../../examples/federation). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, refuses the calls its router did not sign, 
+> Status: 0.x, the API may change in a minor; follow the
+> [roadmap](./docs/roadmap.md). A worked example is in the
+> [router's guide](https://www.npmjs.com/package/@softistx/graxia-router). It builds the subgraph schema, serves `_service` and
+> `_entities` with references typed from the keys, refuses the calls its router did not sign,
 > composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
 > one.
 
@@ -11326,10 +11336,10 @@ Source: packages/router/README.md
 
 # @softistx/graxia-router
 
-A federation router on [graxia](../core): `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that owns it. What it returns is a graxia instance, so the limits, the cost analysis, CSRF, trusted documents, the introspection policy, plugins and telemetry of `createGraxia` all apply at the router, with the same options. In production the router masks what goes wrong in a subgraph: a client reads only the errors a subgraph gave a code, reduced to their message, path, code and fix.
+A federation router on [graxia](https://www.npmjs.com/package/@softistx/graxia): `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that owns it. What it returns is a graxia instance, so the limits, the cost analysis, CSRF, trusted documents, the introspection policy, plugins and telemetry of `createGraxia` all apply at the router, with the same options. In production the router masks what goes wrong in a subgraph: a client reads only the errors a subgraph gave a code, reduced to their message, path, code and fix.
 
-> Status: ready for its first release (0.1.0, restricted access like the other packages); follow the
-> [roadmap](./docs/roadmap.md). A worked example is in [`examples/federation`](../../examples/federation). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process, with `@defer` and `@stream`
+> Status: 0.x, the API may change in a minor; follow the
+> [roadmap](./docs/roadmap.md). A worked example is in the [federation example guide](./docs/guide/federation-example.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process, with `@defer` and `@stream`
 > across entity boundaries; subscriptions work over server-sent events and `graphql-transport-ws`.
 
 ## Install
@@ -11620,6 +11630,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 - [Guide: the graxia-router CLI](./docs/guide/cli.md)
 - [Guide: graxia-router dev](./docs/guide/dev.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
+- [Guide: a worked example](./docs/guide/federation-example.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)
 
@@ -12300,6 +12311,69 @@ subscription {
 - One upstream connection per subscription. Sharing a socket across subscriptions is on the
   [roadmap](../roadmap.md).
 - `@defer` and `@stream` do not apply to subscriptions.
+
+# @softistx/graxia-router — A worked example: three subgraphs and a router
+
+Source: packages/router/docs/guide/federation-example.md
+
+# A worked example: three subgraphs and a router
+
+The repository's `examples/federation` is a small shop run as one federated API. It is private and
+never published; this page says what it holds, so you can rebuild each part in your own project.
+
+## Layout
+
+| Part     | What it is                                                                                                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| users    | `User` with `@key(fields: "id")`, `Query.me`, `Query.user`                                                                               |
+| products | `Product` with `@key(fields: "id")`, `Query.product`, `Query.products`                                                                   |
+| reviews  | `Review`, `Query.latestReview`, `Mutation.addReview`, `Subscription.reviewAdded(productId)`, and `reviews` added to `User` and `Product` |
+| the shop | `createRouter({ subgraphs, keys, health: true })` over the three apps, plus `routerMcp` with persisted operations                        |
+
+Each subgraph is an SDL file and a factory that returns a graxia instance: `createSubgraphSchema(sdl, { resolvers })`
+with `__resolveReferences` for its entities, and `subgraphAuth` when a key is given. The router takes the
+three instances as `subgraphs`, composes them at start and calls each through its own `fetch`, with no
+port. See [in-process subgraphs](./in-process-subgraphs.md).
+
+## What it shows
+
+- **A query across all three**: `product { price reviews { author { name } } }` reads products, reviews and
+  users in one operation, one `_entities` call per type.
+- **A subscription**: `reviewAdded` belongs to reviews; each event is completed by users (`author`) and
+  products (`product`). See [federated subscriptions](./federated-subscriptions.md).
+- **Signed calls**: the router signs with `keys`, each subgraph checks with `subgraphAuth`, and a call
+  the router did not sign is refused. See [router security](./router-security.md).
+- **MCP**: `routerMcp` serves the supergraph to an agent; each persisted operation is a typed tool. See
+  [MCP over the supergraph](./mcp.md).
+- **A config and `dev`**: `graxia-router.config.ts` names the subgraph urls and their SDL files, and
+  `graxia-router dev` runs the three subgraphs as processes and the router in watch. See [the CLI](./cli.md),
+  [dev](./dev.md) and [the config file](./config.md).
+
+## Run it
+
+From a checkout of the repository, build once, then:
+
+```sh
+bun install && bun run build
+cd examples/federation
+bun run test     # the spec: no port, no process
+bun run start    # API on :4000 with /healthz and /readyz, MCP on :4010
+bun run dev      # graxia-router dev: subgraphs on :4001 to :4003, router on :4000
+```
+
+## The production profile
+
+With `NODE_ENV=production`, read once when `createRouter` runs, the router masks errors, turns explain
+off, hides suggestions and refuses introspection; `/healthz` and `/readyz` answer on the router's own
+`serve`. The router's spec runs the same router in both profiles side by side. See
+[errors and masking](./errors.md) and the federation section of core's production guide
+(`node_modules/@softistx/graxia/docs/guide/production.md`).
+
+## The key rule
+
+The example signs calls with a public key outside production, so it runs with no setup. That key is not a
+secret: a deployment sets `SUBGRAPH_SECRET` (32 bytes or more, `openssl rand -base64 48`), and with
+`NODE_ENV=production` the example refuses to start without it. Never reuse the example key.
 
 # @softistx/graxia-router — In-process subgraphs and composition at start
 

@@ -4,8 +4,9 @@ import { keyFromEnv } from './subgraphs/keys';
 /**
  * Serves the shop: the API at `PORT` (4000) with the probes `/healthz` and
  * `/readyz`, and MCP on its own port, `MCP_PORT` (4010), at `/mcp`. (The
- * router's `serve` owns the first server; a host that wants one port mounts
- * both in its own `Bun.serve`, as the router's MCP guide shows.)
+ * router's `serve` owns the first server and has no route option, so MCP gets
+ * its own. One port needs your own `Bun.serve` with the router's `websocket`
+ * handler for subscriptions.)
  */
 const shop = await createShop({ key: keyFromEnv() });
 const api = shop.router.serve({

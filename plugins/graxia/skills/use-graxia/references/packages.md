@@ -140,6 +140,7 @@ Federation router on graxia: a supergraph served through graxia's own lifecycle,
   - `node_modules/@softistx/graxia-router/docs/guide/dev.md`: graxia-router dev
   - `node_modules/@softistx/graxia-router/docs/guide/errors.md`: Errors and masking
   - `node_modules/@softistx/graxia-router/docs/guide/federated-subscriptions.md`: Federated subscriptions
+  - `node_modules/@softistx/graxia-router/docs/guide/federation-example.md`: A worked example: three subgraphs and a router
   - `node_modules/@softistx/graxia-router/docs/guide/in-process-subgraphs.md`: In-process subgraphs and composition at start
   - `node_modules/@softistx/graxia-router/docs/guide/mcp.md`: MCP over the supergraph
   - `node_modules/@softistx/graxia-router/docs/guide/plan-cache.md`: Plan record, plan cache and spans

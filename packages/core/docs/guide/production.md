@@ -132,6 +132,7 @@ endpoint, the registered queries:
 
 ```ts
 import { redisCache } from '@softistx/graxia-redis';
+import { createRouter } from '@softistx/graxia-router';
 
 export const apqStore = redisCache({ prefix: 'graxia:pq:' });
 // createGraxia({ schema, trustedDocuments: { mode: 'mixed', store: apqStore } })
@@ -232,7 +233,7 @@ const server = Bun.serve({
 
 A router (`@softistx/graxia-router`) is a graxia instance, so everything above applies to it: set
 `NODE_ENV=production`, size the limits, use trusted documents. This section is what a router adds.
-The [federation example](https://github.com/softistx/graxia/tree/develop/examples/federation) runs all of it in one process.
+The worked example, `node_modules/@softistx/graxia-router/docs/guide/federation-example.md` (on [npm](https://www.npmjs.com/package/@softistx/graxia-router)), runs all of it in one process.
 
 ### What production changes in the router
 
@@ -243,12 +244,13 @@ With `NODE_ENV=production`, read once when `createRouter` runs:
   masked like any unexpected error and reported to `onUnexpected`). An error a subgraph returned reaches
   the client only when it carries an `extensions.code` of its own, reduced to `message`, `path`, `code` and
   `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'` opts out: use it only when
-  every subgraph masks its own errors. See [router errors](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/errors.md).
+  every subgraph masks its own errors. The planner's own errors (a field no subgraph can resolve) are not
+  masked yet: their wording, with the field's name, reaches the client (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
 - **Explain is off.** `explain: true` and `x-graxia-explain: 1` add no `extensions.queryPlan`. Monitor
-  with the [spans](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#spans-and-trace-context), not with explain.
+  with the spans (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
 - **Introspection and suggestions are off**, and trusted documents are `strict`, as for any instance.
 - **`graxia-router dev` is not production.** Its event stream, its explain and the GraphiQL overlay exist
-  only there; run [`graxia-router start`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/cli.md) or your own `Bun.serve`.
+  only there; run `graxia-router start` (`node_modules/@softistx/graxia-router/docs/guide/cli.md`) or your own `Bun.serve`.
 
 ### Behind a proxy
 
@@ -260,7 +262,7 @@ the subgraphs: its limits, CSRF, `allowedOrigins` and rate limit apply once, the
 - **Client headers do not cross by default.** Name the ones a subgraph needs in `propagate.headers`
   (`authorization`, `accept-language`), per subgraph with `propagate.perSubgraph`. The client's address is
   not forwarded: put the header your proxy sets in the list if a subgraph needs it. See
-  [router security](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md).
+  router security (`node_modules/@softistx/graxia-router/docs/guide/router-security.md`).
 - **Subgraph timeouts below the proxy's.** `subgraphTimeoutMs` (30 s) must stay under the proxy's request
   timeout, or the client sees a gateway timeout in place of `SUBGRAPH_TIMEOUT`. A federated subscription
   holds one upstream connection per client: raise the proxy's idle timeout as for any SSE or WebSocket
@@ -272,6 +274,8 @@ Give the router `keys` and each subgraph `subgraphAuth` with the same key, so a 
 router did not sign (and a signed `{ _service { sdl } }`, the only way to read its schema, is answered).
 
 ```ts
+import { createRouter } from '@softistx/graxia-router';
+
 // router
 const secret = process.env['SUBGRAPH_SECRET'];
 if (!secret) throw new Error('Set SUBGRAPH_SECRET (openssl rand -base64 48).');
@@ -287,7 +291,7 @@ const router = createRouter({
   key as `current` and the old one as `previous`, and accepts both; (2) the router signs with the new key;
   (3) the subgraphs drop `previous`. The token's `kid` picks the key, so old and new router processes
   can run side by side. See
-  [rotate the key](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md#rotate-the-key).
+  rotate the key (`node_modules/@softistx/graxia-router/docs/guide/router-security.md#rotate-the-key`).
 - Give each subgraph a `nonces` cache (Redis through `@softistx/graxia-redis`, not memory, when a subgraph
   runs several instances) so a captured token cannot be sent again, and keep the router's
   `signing.ttlSeconds` (30 s) under the subgraphs' `maxTtlSeconds` (300 s).
@@ -299,6 +303,7 @@ keep the plans across a deploy, give the router a shared store:
 
 ```ts
 import { redisCache } from '@softistx/graxia-redis';
+import { createRouter } from '@softistx/graxia-router';
 
 const router = createRouter({
 	supergraph: { file: 'supergraph.graphql' },
@@ -312,7 +317,7 @@ const router = createRouter({
 The store holds plan shapes and the list of the most used documents, never data or variables. Plans are
 keyed by the supergraph's id, so a new supergraph never reads the old one's plans, and `warmup` re-plans
 the most used documents after a cold start and a swap. A store that fails or is slow (100 ms) costs a
-miss, not a request. See [plan cache](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#a-shared-store).
+miss, not a request. See plan cache (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#a-shared-store`).
 
 ### Health probes
 

@@ -1,9 +1,9 @@
 # @softistx/graxia-router
 
-A federation router on [graxia](../core): `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that owns it. What it returns is a graxia instance, so the limits, the cost analysis, CSRF, trusted documents, the introspection policy, plugins and telemetry of `createGraxia` all apply at the router, with the same options. In production the router masks what goes wrong in a subgraph: a client reads only the errors a subgraph gave a code, reduced to their message, path, code and fix.
+A federation router on [graxia](https://www.npmjs.com/package/@softistx/graxia): `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that owns it. What it returns is a graxia instance, so the limits, the cost analysis, CSRF, trusted documents, the introspection policy, plugins and telemetry of `createGraxia` all apply at the router, with the same options. In production the router masks what goes wrong in a subgraph: a client reads only the errors a subgraph gave a code, reduced to their message, path, code and fix.
 
-> Status: ready for its first release (0.1.0, restricted access like the other packages); follow the
-> [roadmap](./docs/roadmap.md). A worked example is in [`examples/federation`](../../examples/federation). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process, with `@defer` and `@stream`
+> Status: 0.x, the API may change in a minor; follow the
+> [roadmap](./docs/roadmap.md). A worked example is in the [federation example guide](./docs/guide/federation-example.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process, with `@defer` and `@stream`
 > across entity boundaries; subscriptions work over server-sent events and `graphql-transport-ws`.
 
 ## Install
@@ -294,5 +294,6 @@ The [documentation index](./docs/README.md) says which page to read when.
 - [Guide: the graxia-router CLI](./docs/guide/cli.md)
 - [Guide: graxia-router dev](./docs/guide/dev.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
+- [Guide: a worked example](./docs/guide/federation-example.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)

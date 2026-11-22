@@ -507,13 +507,17 @@ A schema built outside `createSchema` (stitched or federated) gets the two direc
 
 ## Federation
 
+```sh
+bun add @softistx/graxia-router @softistx/graxia-federation
+```
+
 To split a graph into services, `@softistx/graxia-federation` turns a graxia schema into a Federation 2
 subgraph (`createSubgraphSchema`, entities, `subgraphAuth`) and `@softistx/graxia-router` serves the
 composed supergraph as one API, with the edge options of `createGraxia`. The
 [production guide](./docs/guide/production.md#federation-the-router-in-production) covers the router
 behind a proxy, signing keys, the plan cache, probes and drain, and the
-[federation example](https://github.com/softistx/graxia/tree/develop/examples/federation) runs three
-subgraphs and a router.
+worked example (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`, on
+[npm](https://www.npmjs.com/package/@softistx/graxia-router)) runs three subgraphs and a router.
 
 ## Exports
 

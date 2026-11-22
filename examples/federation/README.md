@@ -65,6 +65,10 @@ key (`EXAMPLE_KEY` in `src/subgraphs/keys.ts`); set `SUBGRAPH_SECRET` (32 bytes 
 [production guide](../../packages/core/docs/guide/production.md#federation-the-router-in-production) has
 rotation, probes and drain.
 
+Outside `NODE_ENV=production` the signing key is public (`EXAMPLE_KEY`): anyone can sign a call. The example
+binds every interface; an `/mcp` endpoint outside the example needs `auth` or `can`, since it lets an agent
+run queries.
+
 ## Files
 
 - `src/subgraphs/` the three subgraphs, their SDL, and the signing key helper.

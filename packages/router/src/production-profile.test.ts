@@ -112,6 +112,16 @@ describe('NODE_ENV=production', () => {
 		expect(body.extensions?.['queryPlan']).toBeDefined();
 	});
 
+	test('serve() answers carry no dev hint', async () => {
+		await using prod = await serveAs('production');
+		const response = await prod.post('{ me { name } }', {
+			'x-graxia-explain': '1',
+		});
+		const text = await response.text();
+		expect(text).not.toContain('graxia.dev');
+		expect(JSON.stringify([...response.headers])).not.toContain('graxia.dev');
+	});
+
 	test('introspection and suggestions are off, so a typo teaches nothing', async () => {
 		await using prod = await serveAs('production');
 		const typo = (await (await prod.post('{ mee { name } }')).json()) as {
