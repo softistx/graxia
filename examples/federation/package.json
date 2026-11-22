@@ -1,0 +1,20 @@
+{
+	"name": "@softistx/graxia-example-federation",
+	"private": true,
+	"type": "module",
+	"description": "A federated shop: users, products and reviews subgraphs behind a router, in process in the spec, as processes under graxia-router dev: signed calls, a subscription with a field of another subgraph, MCP over the supergraph",
+	"scripts": {
+		"start": "bun src/main.ts",
+		"dev": "graxia-router dev",
+		"test": "bun test src",
+		"typecheck": "bun check"
+	},
+	"dependencies": {
+		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-federation": "workspace:^",
+		"@softistx/graxia-mcp": "workspace:^",
+		"@softistx/graxia-router": "workspace:^",
+		"@theguild/federation-composition": "0.27.2",
+		"graphql": "17.1.0"
+	}
+}

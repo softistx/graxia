@@ -138,7 +138,7 @@ Integration branch `feat/federation` off `develop`; one PR per slice into it (`C
 - The Redis plan cache is a shared plan record plus a warm-up list after cold start or hot reload; it does not skip planning.
 - The dev command is `graxia-router dev`; core gets no bin.
 - The Apollo subgraph compatibility suite is ported to `bun:test` for the bar; the official suite runs locally with `bun run conformance:subgraph`.
-- Both packages stay `"private": true` until S51.
+- Both packages lose `"private": true` in S51 and are ready for their first release (0.1.0, from the minor changesets); nothing is published from `feat/federation`.
 
 #### Architecture
 
@@ -242,7 +242,7 @@ Taken in S41, additive: core exports `sortByEnforce`, the order it gives a plugi
 
 Each entry: scope · files · API · tests · docs · size · depends on.
 
-Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so changesets accumulate on `feat/federation` and both packages stay private until then.
+Nothing publishes before the PR from `feat/federation` lands: `publish.yml` runs from tags on `develop`, so changesets accumulate on `feat/federation`; S51 makes both packages publishable (no `"private": true`, `publishConfig.access: "restricted"`), and the release follows the Version PR.
 
 - **S30** `chore(router): spike @graphql-tools/federation on graphql 17 under Bun`
   - Scope: private `packages/router` skeleton with one spec. A fixture supergraph goes through `getStitchedSchemaFromSupergraphSdl` into `createGraxia`, with fake executors, on graphql 17.1. It covers a query with an entity hop, a mutation, `@defer` across an entity boundary, a subscription with a cross-subgraph field, and abort propagation. It also runs five audit suites, wraps `delegationPlanBuilder`, checks that `buildASTSchema` accepts `extend schema @link`, checks codegen 7's `federation: true` output, and dispatches sockets across two generations.
@@ -460,6 +460,7 @@ R7 to R15 and the open unknowns for S30 are in [6. Risks](#6-risks).
 - **R13 token replay within the TTL and cost of hashing the body twice.** Short TTL, optional nonce cache, TLS between router and subgraphs documented; `rawBody` in core only if measured.
 - **R14 subgraph limits against router-built queries.** Entity batches can exceed depth, alias or cost defaults; the guide gives subgraph settings. A per-request relaxation for signed calls would be the additive core change.
 - **R15 dependency weight.** `@graphql-tools/federation` pulls about 15 packages, including `@whatwg-node/fetch` and `dataloader`. Only the router carries them, and `verify:artifacts` checks the packed install.
+- **R16 first release of two packages at once.** S51 removes `"private": true` from router and federation. `npm pack --dry-run` on both ships `dist`, `docs`, `README.md`, `LICENSE` and `package.json` only (no test, no example, no secret, no app name), and `verify:artifacts` installs both from their tarballs as a consumer. `publish.ts` refuses while a changeset is pending or a version is 0.0.0, so the first release is the Version PR (0.1.0 for each), then `changeset git-tag`. Access stays `restricted` like every other package; opening it is a later, deliberate change.
 - **Unknowns closed by S30:** socket dispatch across generations works (R9). graphql 17's `buildASTSchema` refuses `extend schema @link` while the directive is undefined (`Unknown directive "@link"`) and accepts it once the federation definitions are appended, keeping the application in `extensionASTNodes` and `@key` on the type's `astNode`. Codegen 7 with `federation: true` emits `FederationTypes`, `FederationReferenceTypes` (one `GraphQLRecursivePick` per `@key`, in a union) and a `__resolveReference` typed with them, and no batched variant, so `SubgraphResolvers` adds `__resolveReferences` itself. The audit's `serve` runs on Bun and its `@apollo/subgraph` subgraphs run on the single graphql 17.1 copy; it brings `@apollo/composition` (Elastic-2.0) as a devDependency only.
 
 ## Reference files

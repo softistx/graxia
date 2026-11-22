@@ -6,8 +6,8 @@ import {
 	callTool,
 	DOCUMENTS as documents,
 	rpc,
-	startSubgraphs,
 	type Subgraphs,
+	startSubgraphs,
 } from './fixtures.test-util';
 import { routerMcp } from './router-mcp';
 

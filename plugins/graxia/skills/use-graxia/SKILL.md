@@ -82,3 +82,13 @@ To run Envelop plugins (depth-limit, generic-auth, response-cache, ...), `@softi
 optional OAuth resource server (`auth`) and persisted operations as typed tools (`operations`). Read
 `node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`, `node_modules/@softistx/graxia-mcp/docs/guide/auth.md` and
 `node_modules/@softistx/graxia-mcp/docs/guide/operations.md`.
+
+To split a graph into services, `@softistx/graxia-federation` (from 0.1.0) builds a Federation 2 subgraph with
+`createSubgraphSchema(sdl, { resolvers })`, resolves entities with `__resolveReference(s)`, refuses unsigned calls
+with `subgraphAuth`, and composes subgraphs with `composeSupergraph` (`@softistx/graxia-federation/compose`, optional
+peer `@theguild/federation-composition`). `@softistx/graxia-router` (from 0.1.0) serves the supergraph:
+`createRouter({ subgraphs, keys })` takes subgraphs as apps run in process, urls or a mix, and returns a graxia
+instance with core's edge options; `graxia-router dev` runs subgraphs and router in watch. Read
+`node_modules/@softistx/graxia-federation/docs/guide/subgraph.md`, `node_modules/@softistx/graxia-router/docs/guide/router.md`,
+`node_modules/@softistx/graxia-router/docs/guide/router-security.md` and the federation section of
+`node_modules/@softistx/graxia/docs/guide/production.md` before shipping a router.

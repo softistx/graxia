@@ -88,10 +88,7 @@ export function accessProblems(manifest: Record<string, unknown>): string[] {
 	return config?.access === 'restricted' &&
 		(registry === undefined || registry === 'https://registry.npmjs.org')
 		? []
-		: [
-				`${name}: publishConfig must be { access: "public" } (npmjs); ` +
-					'graxia is open source',
-			];
+		: [`${name}: publishConfig must be { access: "restricted" } (npmjs)`];
 }
 
 /**

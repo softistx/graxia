@@ -6,9 +6,10 @@ resolve entities for `_entities`, one by one or in one batched call per type, co
 a supergraph with errors that say where and what to fix, and check a supergraph against the one it
 replaces for breaking changes.
 
-> Status: not published yet. This package is private while the federation work lands; follow the
-> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
-> `_entities` with references typed from the keys, refuses the calls its router did not sign, 
+> Status: 0.x, the API may change in a minor; follow the
+> [roadmap](./docs/roadmap.md). A worked example is in the
+> [router's guide](https://www.npmjs.com/package/@softistx/graxia-router). It builds the subgraph schema, serves `_service` and
+> `_entities` with references typed from the keys, refuses the calls its router did not sign,
 > composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
 > one.
 

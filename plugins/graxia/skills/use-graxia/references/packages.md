@@ -60,6 +60,25 @@ Run Envelop plugins inside graxia with one adapter (0.2.0)
   - `node_modules/@softistx/graxia-envelop/docs/guide/envelop.md`: Running Envelop plugins
   - `node_modules/@softistx/graxia-envelop/docs/troubleshooting.md`: Troubleshooting
 
+## @softistx/graxia-federation
+
+Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph (not published yet)
+
+- Not on npm yet.
+- Peers: `@softistx/graxia` `^0.15.0`, `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Entry points and their public names:
+  - `@softistx/graxia-federation`: `EntityKey`, `EntityReference`, `EntityResolvers`, `FEDERATION_ERROR_CODES`, `FEDERATION_VERSIONS`, `FederationErrorCode`, `FederationVersion`, `LATEST_FEDERATION_VERSION`, `ReferenceResolver`, `ReferenceResult`, `ReferencesResolver`, `SubgraphAuthOptions`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`, `SubgraphResolvers`, `SubgraphSchemaOptions`, `SubgraphTypeDefs`, `SubgraphTypeResolvers`, `createSubgraphSchema`, `entity`, `federationDirectives`, `subgraphAuth`
+  - `@softistx/graxia-federation/compose`: `ApiSchemaError`, `ApiSchemaResult`, `CompositionError`, `CompositionErrorLocation`, `SupergraphChange`, `SupergraphChangeSeverity`, `SupergraphCheckError`, `SupergraphCheckFailure`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphFailure`, `SupergraphResult`, `SupergraphSubgraph`, `SupergraphSuccess`, `apiSchemaFromSupergraph`, `checkSupergraph`, `composeSupergraph`, `formatCompositionErrors`
+  - `@softistx/graxia-federation/token`: `DEFAULT_MAX_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_TOKEN_TTL_SECONDS`, `FEDERATION_ERROR_CODES`, `FederationErrorCode`, `SUBGRAPH_TOKEN_HEADER`, `SUBGRAPH_TOKEN_PARAM`, `SignSubgraphTokenOptions`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`, `SubgraphTokenRefusalCode`, `SubgraphTokenSubject`, `SubgraphTokenVerdict`, `VerifySubgraphTokenOptions`, `assertSigningKey`, `signSubgraphToken`, `verifySubgraphToken`
+- Docs, in the installed package:
+  - `node_modules/@softistx/graxia-federation/README.md`: @softistx/graxia-federation
+  - `node_modules/@softistx/graxia-federation/docs/guide/composition.md`: Composition
+  - `node_modules/@softistx/graxia-federation/docs/guide/entities.md`: Entities
+  - `node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md`: Securing a subgraph
+  - `node_modules/@softistx/graxia-federation/docs/guide/subgraph.md`: Subgraph schema
+  - `node_modules/@softistx/graxia-federation/docs/guide/typed-entities.md`: Typed entities
+  - `node_modules/@softistx/graxia-federation/docs/troubleshooting.md`: Troubleshooting
+
 ## @softistx/graxia-graphiql
 
 GraphiQL 4 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.3.0)
@@ -104,3 +123,29 @@ Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis
   - `node_modules/@softistx/graxia-redis/README.md`: @softistx/graxia-redis
   - `node_modules/@softistx/graxia-redis/docs/guide/redis.md`: Redis PubSub, cache and field rate limit
   - `node_modules/@softistx/graxia-redis/docs/troubleshooting.md`: Troubleshooting
+
+## @softistx/graxia-router
+
+Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (not published yet)
+
+- Not on npm yet.
+- Peers: `@softistx/graxia` `^0.15.0`, `@softistx/graxia-mcp` `^0.2.0` (optional), `@softistx/telemetry` `^0.5.0` (optional), `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
+- Entry points and their public names:
+  - `@softistx/graxia-router`: `CheckSubgraphs`, `CheckedRouterOptions`, `DEFAULT_SUBGRAPH_TIMEOUT_MS`, `DevCommand`, `DevConfig`, `EXPLAIN_HEADER`, `ExplainInput`, `FileSupergraph`, `ForwardSubgraphErrors`, `HealthOptions`, `InProcessSubgraph`, `MAX_SUBGRAPH_ATTEMPTS`, `MAX_SUBGRAPH_TIMEOUT_MS`, `OnPlanDone`, `OnPlanPayload`, `OnSubgraphErrorPayload`, `OnSubgraphRequestDone`, `OnSubgraphRequestPayload`, `OnSubgraphResponsePayload`, `OnSupergraphPayload`, `PlanCacheOptions`, `PlanCall`, `PlanFetch`, `PlanField`, `PlanRecord`, `PlanStep`, `PropagateOptions`, `PropagateSubgraph`, `QueryPlan`, `ROUTER_ERROR_CODES`, `ReloadOptions`, `ReloadResult`, `Router`, `RouterConfig`, `RouterErrorCode`, `RouterOptions`, `RouterOwnOptions`, `RouterPhase`, `RouterPlugin`, `RouterSharedOptions`, `RouterSource`, `ServerConfig`, `SigningOptions`, `SubgraphApp`, `SubgraphEntry`, `SubgraphError`, `SubgraphFetch`, `SubgraphFetchInit`, `SubgraphOverride`, `SubgraphResult`, `SubscriptionTransport`, `SupergraphInfo`, `SupergraphSource`, `UrlSubgraph`, `UrlSupergraph`, `WarmupOptions`, `createRouter`, `defineRouterConfig`, `defineRouterPlugin`, `loadRouterConfig`, `parseRouterConfig`, `planRecordOf`
+  - `@softistx/graxia-router/mcp`: `DEFAULT_MCP_DRAIN_MS`, `ROUTER_MCP_ERROR_CODES`, `RouterMcp`, `RouterMcpError`, `RouterMcpErrorCode`, `RouterMcpOptions`, `RouterMcpRefresh`, `TagPermission`, `routerMcp`
+- Docs, in the installed package:
+  - `node_modules/@softistx/graxia-router/README.md`: @softistx/graxia-router
+  - `node_modules/@softistx/graxia-router/docs/guide/cli.md`: The graxia-router CLI
+  - `node_modules/@softistx/graxia-router/docs/guide/config.md`: The router config
+  - `node_modules/@softistx/graxia-router/docs/guide/dev.md`: graxia-router dev
+  - `node_modules/@softistx/graxia-router/docs/guide/errors.md`: Errors and masking
+  - `node_modules/@softistx/graxia-router/docs/guide/federated-subscriptions.md`: Federated subscriptions
+  - `node_modules/@softistx/graxia-router/docs/guide/federation-example.md`: A worked example: three subgraphs and a router
+  - `node_modules/@softistx/graxia-router/docs/guide/in-process-subgraphs.md`: In-process subgraphs and composition at start
+  - `node_modules/@softistx/graxia-router/docs/guide/mcp.md`: MCP over the supergraph
+  - `node_modules/@softistx/graxia-router/docs/guide/plan-cache.md`: Plan record, plan cache and spans
+  - `node_modules/@softistx/graxia-router/docs/guide/router-plugins.md`: Router plugins
+  - `node_modules/@softistx/graxia-router/docs/guide/router-security.md`: Router security: headers and signed calls
+  - `node_modules/@softistx/graxia-router/docs/guide/router.md`: The router
+  - `node_modules/@softistx/graxia-router/docs/guide/supergraph-and-hot-reload.md`: The supergraph from a file or a url, and hot reload
+  - `node_modules/@softistx/graxia-router/docs/troubleshooting.md`: Troubleshooting
