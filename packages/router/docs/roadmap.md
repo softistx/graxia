@@ -20,7 +20,6 @@ Nothing is in progress.
 ## Shipped
 
 - **0.1.0, the first release**
-
   - **A router over a supergraph** — `createRouter({ supergraph })` serves a Federation 2 supergraph as one
     API: queries and mutations resolved by calling the subgraphs over HTTP, the entities of a type fetched in
     one call, mutations in order. It is a graxia instance: limits, cost, CSRF, trusted documents, the

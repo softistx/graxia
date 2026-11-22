@@ -13,7 +13,6 @@ Nothing is in progress.
 ## Shipped
 
 - **0.1.0, the first release**
-
   - **Subgraph schema** — `createSubgraphSchema` builds a federation v2 subgraph from SDL with its `@link`
     (v2.0 to v2.9, imports, `as:` renames), and serves `_service { sdl }`. `federationDirectives` gives the
     directives for a hand-built schema. See [the guide](./guide/subgraph.md). - **Entities** — `_entities`, with `__resolveReference` per item or one batched `__resolveReferences` per
