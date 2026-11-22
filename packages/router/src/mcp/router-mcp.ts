@@ -1,3 +1,4 @@
+import { onRouterDispose } from '../dispose-hooks';
 import type { Router } from '../router-types';
 import type { RouterMcpError } from './errors';
 import {
@@ -63,6 +64,7 @@ export function routerMcp<HostCtx extends object>(
 		error: undefined,
 		disposed: false,
 	};
+	state.unregister = onRouterDispose(router, () => stopAll(state));
 	const ready = router.ready.then(() => {
 		sync(state);
 		if (!state.current) throw state.error;
