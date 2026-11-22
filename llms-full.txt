@@ -1512,7 +1512,10 @@ const graxia = createGraxia({ schema, path: '/api/graphql', context });
 
 const server = Bun.serve({
 	routes: {
-		'/ready': () => new Response(stopping ? 'stopping' : 'ready', { status: stopping ? 503 : 200 }),
+		'/ready': () =>
+			new Response(stopping ? 'stopping' : 'ready', {
+				status: stopping ? 503 : 200,
+			}),
 		'/api/graphql': (request, server) =>
 			graxia.isUpgrade(request)
 				? graxia.upgrade(request, server, host(request))
@@ -2148,7 +2151,7 @@ example adds a typed host context, headers and cookies, CORS and a graceful shut
 | `parseCache`                           | `caches: { parse, validation }`, or `caches: false`                                                                                                                                                              |
 | `bodyLimit`                            | `limits: { bodyBytes }`                                                                                                                                                                                          |
 | `ws: true \| { path?, keepAlive? }`    | `subscriptions: { ws: true \| { keepAliveMs, maxPayloadBytes, onConnect, … } }` and `graxia.upgrade` (same path); `keepAlive: false` is `keepAliveMs: 0`                                                         |
-| `ide`, `graphiql`, `sandbox`           | the `@softistx/graxia-graphiql` plugin (`node_modules/@softistx/graxia-graphiql/README.md`), see [Explorer](#explorer)                                                                    |
+| `ide`, `graphiql`, `sandbox`           | the `@softistx/graxia-graphiql` plugin (`node_modules/@softistx/graxia-graphiql/README.md`), see [Explorer](#explorer)                                                                                           |
 | `plugins` (Envelop, Yoga)              | graxia `plugins` ([Plugins](./plugins.md)); Envelop plugins through `fromEnvelop` from `@softistx/graxia-envelop`                                                                                                |
 | Yoga `maskedErrors`                    | `maskErrors`, `maskError`, `onUnexpected` ([Errors](./errors.md))                                                                                                                                                |
 | Yoga `batching`                        | `batching: true \| { limit }` (`true` is 10)                                                                                                                                                                     |
@@ -11632,8 +11635,8 @@ An AI agent reads the supergraph's public schema (never an `@inaccessible` field
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
 
-| suite                   | cases failing | why                                                                                                                                                                                                               |
-| ----------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| suite                   | cases failing | why                                                                                                                                                                    |
+| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into (graxia#222) |
 
 When a field cannot be planned at all (the supergraph gives no subgraph that can resolve it), the router answers `data: null` for the whole response, with the error, as the audit expects: see [errors that null the whole response](./docs/guide/errors.md#errors-that-null-the-whole-response).
