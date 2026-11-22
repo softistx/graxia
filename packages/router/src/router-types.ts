@@ -1,0 +1,69 @@
+import type {
+	CoreContext,
+	Graxia,
+	GraxiaOptions,
+	NeededContext,
+	RequireContext,
+	RequirePluginContext,
+} from '@softistx/graxia';
+import type { GraphQLSchema } from 'graphql';
+import type { RouterOptions } from './options';
+import type { SupergraphInfo } from './plugins/types';
+import type { CheckSubgraphs } from './subgraphs';
+import type { ReloadResult } from './supergraph/swap';
+
+export type PluginList = NonNullable<GraxiaOptions['plugins']>;
+
+/**
+ * A federation router: what `createGraxia` returns, over a supergraph. Mount
+ * it, serve it, test it and dispose of it like any graxia instance.
+ */
+export interface Router<HostCtx extends object = Record<never, never>>
+	extends Graxia<HostCtx> {
+	/**
+	 * The public API schema of the supergraph: what clients query, without the
+	 * federation machinery. A router that composes its subgraphs at start has
+	 * it once `ready` resolved; reading it before throws a `GraxiaConfigError`.
+	 */
+	readonly schema: GraphQLSchema;
+	/**
+	 * The supergraph that serves now: its id (the SHA-256 of the SDL), SDL,
+	 * public schema and subgraphs. It changes when a reload swaps in a new
+	 * one. Before `ready` it throws a `GraxiaConfigError`, as `schema` does.
+	 */
+	readonly supergraph: SupergraphInfo;
+	/**
+	 * Reads the supergraph source again (the file or the url) and, when its SDL
+	 * is not the one served, builds the next generation, awaits it and swaps
+	 * it in: requests that started on the old supergraph finish on it, and it
+	 * is disposed of after `reload.drainMs`. Resolves when the swap is done.
+	 * Rejects, the old supergraph still serving, when the source cannot be
+	 * read or its SDL cannot be served; rejects with a `GraxiaConfigError`
+	 * when the supergraph is not a `{ file }` or a `{ url }`.
+	 */
+	reload(): Promise<ReloadResult>;
+}
+
+/** What the `context` factory of a router has to return: nothing the supergraph's schema asks for. */
+export type Needed<HostCtx, Plugins extends PluginList> = NeededContext<
+	GraphQLSchema,
+	HostCtx,
+	Plugins
+>;
+
+/**
+ * The options `createRouter` takes: {@link RouterOptions}, with every plugin's
+ * required context checked against the host, the `context` factory and the
+ * plugins before it, by the checks `createGraxia` runs, and the host context
+ * of every in-process subgraph checked against its app.
+ */
+export type CheckedRouterOptions<
+	HostCtx extends object,
+	Plugins extends PluginList,
+	Made extends Needed<HostCtx, Plugins>,
+	Subgraphs = unknown,
+> = RouterOptions<HostCtx, Plugins, Made> &
+	RequireContext<Needed<HostCtx, Plugins>, HostCtx> &
+	RequirePluginContext<Plugins, HostCtx & CoreContext & Made> & {
+		subgraphs?: Subgraphs & CheckSubgraphs<Subgraphs>;
+	};
