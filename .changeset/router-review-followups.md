@@ -9,4 +9,4 @@ Router review follow-ups.
 - An unknown `forwardSubgraphErrors` value throws from `createRouter` with `subgraphs` too, instead of rejecting `router.ready`.
 - The body of a redirect answer from a subgraph is cancelled before the call is refused, so its connection is released.
 - The `timeout` refusal quotes a string value (`got "30"`), so it does not read as the number.
-- Docs: the troubleshooting pages list the plain-POST subscription refusal and the missing headingsand the errors guide says what `'coded'` shows outside production.
+- Docs: the troubleshooting pages list the plain-POST subscription refusal and the missing headings, and the errors guide says what `'coded'` shows outside production.
