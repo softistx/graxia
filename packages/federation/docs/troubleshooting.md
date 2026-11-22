@@ -357,6 +357,29 @@ A `401` with the code `SUBGRAPH_TOKEN_EXPIRED`: the signature is good, and the t
 call rather than reusing one. If fresh tokens expire, the two machines' clocks differ: synchronize them
 (NTP), or raise `skewSeconds` on the subgraph.
 
+## The connection outlived its subgraph token: reconnect with a new one.
+
+A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
+lives until the sooner of `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by
+default) and the token's expiry plus the skew, so a leaked token cannot keep a socket for ever. Reconnect
+with a new token: a client that reconnects on close resubscribes, but events published while it is disconnected are not replayed. To keep sockets longer, raise
+`maxConnectionAgeSeconds` and sign the tokens with a longer `ttlSeconds` (up to `maxTtlSeconds`).
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	maxTtlSeconds: 3600,
+	maxConnectionAgeSeconds: 3600,
+});
+```
+
+## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
+
+A `GraxiaConfigError` from `subgraphAuth`: the option is zero, negative, fractional, not a number or too
+large for a timer (about 24.8 days). Leave it out to follow `maxTtlSeconds`.
+
 ## The secret of the subgraph key "2026-11" must be at least 32 bytes
 
 A `GraxiaConfigError` from `subgraphAuth`, `signSubgraphToken`, `verifySubgraphToken` or `assertSigningKey`

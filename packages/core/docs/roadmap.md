@@ -6,6 +6,8 @@ Where `@softistx/graxia` is going, as what you get. A direction, not a commitmen
 
 - **Moving to the `@softistx` scope** — the package is now `@softistx/graxia` (it was `@graxia/core`). Same code and API; replace the dependency and the imports ([migration guide](./guide/migrating-from-graxia-scope.md)). The old name is deprecated.
 
+- **Plugins can close a WebSocket** — `webSocketKey` gives a plugin's hook the socket of its operation: `close(code, reason)` and a `signal` that aborts when it closes.
+
 ## Later
 
 - **Streaming uploads** — hand each file part to the resolver as it arrives, so a large file is

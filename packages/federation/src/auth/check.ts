@@ -9,9 +9,14 @@ import type { ResolvedSubgraphAuth } from './options';
 import type { Refusal } from './refusal';
 
 /** How a call stands: signed by the router, or refused for a reason. */
-export type Standing = { signed: true } | { signed: false; refusal: Refusal };
+export type Standing =
+	| {
+			signed: true;
+			/** The token's expiry, in seconds since the epoch: a socket's deadline follows it. */
+			exp: number;
+	  }
+	| { signed: false; refusal: Refusal };
 
-const SIGNED: Standing = { signed: true };
 const refused = (refusal: Refusal): Standing => ({ signed: false, refusal });
 
 /** Spends the token's nonce: a refusal when it has none or was seen before. */
@@ -20,7 +25,8 @@ async function spendNonce(
 	verdict: Extract<SubgraphTokenVerdict, { ok: true }>,
 ): Promise<Standing> {
 	const { nonces } = config;
-	if (!nonces) return SIGNED;
+	const signed: Standing = { signed: true, exp: verdict.exp };
+	if (!nonces) return signed;
 	if (verdict.nonce === undefined) {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
@@ -38,7 +44,7 @@ async function spendNonce(
 	await nonces.set(key, '1', {
 		ttlMs: Math.ceil(Math.max(1, left + 1) * 1000),
 	});
-	return SIGNED;
+	return signed;
 }
 
 const standingOf = (
