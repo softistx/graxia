@@ -83,8 +83,9 @@ public API.
 
 A router created without `supergraph` [composes it from its subgraphs](./in-process-subgraphs.md#composition-at-start-and-ready)
 in the background. `ready` then also waits for the composition, and rejects with its errors; until it
-resolves, `fetch`, `execute` and `dispose` wait, and `schema`, `limits`, `trustedDocuments`, `websocket`,
-`serve`, `upgrade` and `isUpgrade` throw a `GraxiaConfigError` that says to await `ready` first.
+resolves, `fetch` and `execute` wait, and `schema`, `limits`, `trustedDocuments`, `websocket`, `serve`,
+`upgrade` and `isUpgrade` throw a `GraxiaConfigError` that says to await `ready` first. `dispose` does not
+wait: it [gives the start up](./in-process-subgraphs.md#composition-at-start-and-ready).
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';

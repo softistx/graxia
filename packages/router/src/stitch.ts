@@ -19,6 +19,7 @@ import {
 	type RouterSubgraph,
 	resolveSubgraphs,
 	type SubgraphOptions,
+	shown,
 } from './resolve';
 
 export type { RouterSubgraph } from './resolve';
@@ -94,15 +95,15 @@ function readJoinGraphs(
 	return graphs;
 }
 
-/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. */
-function forwardOf(
+/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. Throws a `GraxiaConfigError` for another value. */
+export function forwardOf(
 	value: ForwardSubgraphErrors | undefined,
 	exposeErrors: boolean,
 ): ForwardSubgraphErrors {
 	if (value === undefined) return exposeErrors ? 'verbatim' : 'coded';
 	if (value === 'coded' || value === 'verbatim') return value;
 	throw new GraxiaConfigError(
-		`forwardSubgraphErrors must be 'coded' or 'verbatim'; got ${JSON.stringify(value)}.`,
+		`forwardSubgraphErrors must be 'coded' or 'verbatim'; got ${shown(value)}.`,
 	);
 }
 

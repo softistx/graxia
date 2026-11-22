@@ -23,7 +23,7 @@ const graxia = createGraxia({
 		subgraphAuth({
 			name: 'products',
 			keys: {
-				current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+				current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 			},
 		}),
 	],
@@ -112,7 +112,7 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
-const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
 const body = JSON.stringify({ query: '{ _service { sdl } }' });
 
 const response = await fetch('https://products.internal/graphql', {
@@ -140,7 +140,7 @@ signing anything. Of a key set it checks `current`, the key that signs.
 ```ts
 import { assertSigningKey } from '@softistx/graxia-federation/token';
 
-const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET ?? '' };
+const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET'] ?? '' };
 assertSigningKey(key); // throws here, not at the first call
 ```
 
@@ -189,7 +189,7 @@ import {
 } from '@softistx/graxia-federation/token';
 
 const keys = {
-	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+	current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 };
 
 async function isFromTheRouter(request: Request): Promise<boolean> {
@@ -222,8 +222,8 @@ Two keys are accepted at a time, picked by the token's `kid`, so no request is r
 subgraphAuth({
 	name: 'products',
 	keys: {
-		current: { kid: '2026-12', secret: process.env.SUBGRAPH_SECRET_NEXT! },
-		previous: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+		current: { kid: '2026-12', secret: process.env['SUBGRAPH_SECRET_NEXT']! },
+		previous: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 	},
 });
 ```
@@ -262,7 +262,7 @@ import { createMemoryCache } from '@softistx/graxia';
 import { subgraphAuth } from '@softistx/graxia-federation';
 
 const keys = {
-	current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! },
+	current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 };
 
 subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
@@ -285,7 +285,7 @@ import {
 	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
 
-const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
 const socket = new WebSocket(
 	'wss://products.internal/graphql',
 	'graphql-transport-ws',
@@ -327,7 +327,7 @@ socket.send(
   	signSubgraphToken,
   } from '@softistx/graxia-federation/token';
 
-  const key = { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! };
+  const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
   const document = 'query Product($id: ID!) { product(id: $id) { name } }';
   const variables = { id: '1' };
 

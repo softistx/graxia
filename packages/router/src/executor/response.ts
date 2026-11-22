@@ -43,13 +43,16 @@ export async function readResult(
 ): Promise<SubgraphResult> {
 	const { status } = response;
 	// Redirects are not followed: the body of another address is not this subgraph's answer.
-	if (status >= 300 && status < 400)
+	if (status >= 300 && status < 400) {
+		// Its body is never read: cancelled, so the connection is not held for it.
+		response.body?.cancel().catch(() => {});
 		throw new SubgraphError(
 			'SUBGRAPH_BAD_RESPONSE',
 			subgraph,
 			`The ${subgraph} subgraph answered ${status}, a redirect, which the router does not follow.`,
 			{ status },
 		);
+	}
 	const text = await response.text();
 	let body: unknown;
 	try {

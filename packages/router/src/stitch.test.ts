@@ -123,6 +123,16 @@ describe('createRouter refuses what it cannot serve, with a GraxiaConfigError', 
 			'subgraphs.users.timeoutMs must be a whole number of milliseconds',
 		],
 		[
+			'a timeout given as a string, shown in quotes',
+			{ subgraphTimeoutMs: '30' },
+			'subgraphTimeoutMs must be a whole number of milliseconds from 1 to 2147483647; got "30".',
+		],
+		[
+			'a timeout that is not a number',
+			{ subgraphs: { users: { timeoutMs: Number.NaN } } },
+			'subgraphs.users.timeoutMs must be a whole number of milliseconds from 1 to 2147483647; got NaN.',
+		],
+		[
 			'a forwardSubgraphErrors it does not know',
 			{ forwardSubgraphErrors: 'all' },
 			"forwardSubgraphErrors must be 'coded' or 'verbatim'; got \"all\".",
@@ -202,10 +212,9 @@ describe('the HTTP executor', () => {
 				operationType: 'subscription' as never,
 			}),
 		);
-		expect(call).rejects.toMatchObject({
+		await expect(call).rejects.toMatchObject({
 			extensions: { code: 'SUBSCRIPTION_NOT_SUPPORTED' },
 		});
-		await call.catch(() => {});
 		expect(fx.calls.length).toBe(before);
 	});
 

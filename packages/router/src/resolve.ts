@@ -38,11 +38,22 @@ function urlProblem(url: string): string | undefined {
 	return `(${JSON.stringify(parsed.href)}, credentials removed): a url must not carry a user name or a password`;
 }
 
+/** A refused value, as a message shows it: a string in quotes (`"30"` is not `30`), a number as it is written. */
+export function shown(value: unknown): string {
+	if (typeof value === 'number' || typeof value === 'bigint')
+		return String(value);
+	try {
+		return JSON.stringify(value) ?? String(value);
+	} catch {
+		return String(value);
+	}
+}
+
 function timeoutOf(value: number | undefined, option: string): number {
 	if (value === undefined) return DEFAULT_SUBGRAPH_TIMEOUT_MS;
 	if (!Number.isInteger(value) || value < 1 || value > MAX_SUBGRAPH_TIMEOUT_MS)
 		throw new GraxiaConfigError(
-			`${option} must be a whole number of milliseconds from 1 to ${MAX_SUBGRAPH_TIMEOUT_MS}; got ${value}.`,
+			`${option} must be a whole number of milliseconds from 1 to ${MAX_SUBGRAPH_TIMEOUT_MS}; got ${shown(value)}.`,
 		);
 	return value;
 }
