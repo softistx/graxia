@@ -17,6 +17,7 @@ import { openSse } from './sse-client';
 import { type Fail, iterate, single } from './subscribe-iterate';
 import type { Upstream } from './upstream';
 import { openWs, reconnecting, type WsRequest } from './ws';
+import type { SocketAged } from './ws/state';
 
 /** How the router reaches a subgraph for a subscription. */
 export type SubscribeVia =
@@ -114,7 +115,7 @@ async function openUpstream(
 	request: SubscribeRequest,
 	headers: Headers,
 	send: SubgraphFetch,
-	reopen: () => Promise<Upstream | undefined>,
+	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 ): Promise<Upstream> {
 	if (options.via.kind === 'sse')
 		return openSse(options, {
@@ -197,8 +198,9 @@ export async function subscribeSubgraph(
 		// A socket that reached its age limit is reopened with a new token: the
 		// after-hooks of the socket it replaces run with its end, then the request
 		// hooks run again (they sign) and their after-hooks stand for the new one.
-		const reopen = async (aged: unknown) => {
+		const reopen = async (aged: SocketAged) => {
 			await runAfters(afters.splice(0), {
+				result: undefined,
 				error: aged,
 				retried: false,
 			}).catch(() => {});
