@@ -78,7 +78,10 @@ export function devHintOf(
 	if (typeof hint !== 'object' || hint === null) return undefined;
 	return {
 		explain: hint.explain === true,
-		events: typeof hint.events === 'string' ? hint.events : false,
+		events:
+			typeof hint.events === 'string' && SAME_ORIGIN_PATH.test(hint.events)
+				? hint.events
+				: false,
 	};
 }
 

@@ -1,5 +1,6 @@
 import { definePlugin, type GraxiaPlugin } from '@softistx/graxia';
 import { isSingle } from '../critical';
+import type { ForwardSubgraphErrors } from '../options';
 import { type PlanRecord, recorderOf } from '../plan/record';
 
 /** The request header that asks for `extensions.queryPlan`. */
@@ -40,10 +41,23 @@ export interface QueryPlan {
 	readonly totalMs: number;
 }
 
+/** A failed call's error: its message when errors are forwarded `verbatim`, only its code when they are `coded` (a message can name an internal URL). */
+function errorOf(
+	call: PlanRecord['fetches'][number],
+	forward: ForwardSubgraphErrors,
+): { error?: string } {
+	if (call.error === undefined) return {};
+	if (forward === 'verbatim') return { error: call.error };
+	return { error: call.errorCode ?? 'SUBGRAPH_ERROR' };
+}
+
 const round = (ms: number) => Math.round(ms * 100) / 100;
 
 /** The `queryPlan` extension of a plan record: the subgraph per field, the fetch order and the durations. */
-export function queryPlanOf(record: PlanRecord): QueryPlan {
+export function queryPlanOf(
+	record: PlanRecord,
+	forward: ForwardSubgraphErrors = 'verbatim',
+): QueryPlan {
 	const fields = (record.planned ?? record.steps).flatMap((step) =>
 		step.fields.map(
 			(field): PlanField => ({
@@ -64,7 +78,7 @@ export function queryPlanOf(record: PlanRecord): QueryPlan {
 				startMs: round(call.startedAt),
 				durationMs: round(call.durationMs),
 				status: call.status,
-				...(call.error === undefined ? {} : { error: call.error }),
+				...errorOf(call, forward),
 			}),
 		);
 	const end = Math.max(0, ...fetches.map((c) => c.startMs + c.durationMs));
@@ -84,7 +98,9 @@ export function queryPlanOf(record: PlanRecord): QueryPlan {
  * on and `NODE_ENV` is not `production`; a streamed result (`@defer`,
  * `@stream`) and a subscription get none. An internal plugin of the router.
  */
-export function explainPlugin(): GraxiaPlugin<any, any> {
+export function explainPlugin(
+	forward: ForwardSubgraphErrors = 'verbatim',
+): GraxiaPlugin<any, any> {
 	return definePlugin({
 		name: 'router:explain',
 		onExecute({ request, state }) {
@@ -94,7 +110,10 @@ export function explainPlugin(): GraxiaPlugin<any, any> {
 				if (!record || !result || !isSingle(result)) return;
 				setResult({
 					...result,
-					extensions: { ...result.extensions, queryPlan: queryPlanOf(record) },
+					extensions: {
+						...result.extensions,
+						queryPlan: queryPlanOf(record, forward),
+					},
 				});
 			};
 		},

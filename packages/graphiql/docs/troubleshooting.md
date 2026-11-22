@@ -58,7 +58,7 @@ The tab shows the plan the endpoint returns in `extensions.queryPlan`. A core en
 
 ### `graphiql: devEvents must be a path on the same origin`
 
-A `GraxiaConfigError` at startup: `devEvents` was a URL, started with `//`, or did not start with `/`. The stream must be on the page's own origin (the CSP allows no other). Pass a path such as `'/__graxia/dev/events'`, or `false`.
+A `GraxiaConfigError` at startup: `devEvents` was a URL, started with `//`, did not start with `/`, or contained whitespace. The stream must be on the page's own origin (the CSP allows no other). Pass a path such as `'/__graxia/dev/events'`, or `false`.
 
 ## Apollo Sandbox
 

@@ -68,6 +68,22 @@ describe('page config: explain and devEvents', () => {
 		expect('devEvents' in config).toBe(false);
 	});
 
+	test('the key is the literal the router writes, and events must be a same-origin path', () => {
+		expect(DEV_HINT).toBe('graxia.dev');
+		for (const events of [
+			'//evil.test/x',
+			'https://evil.test/x',
+			'a b',
+			'events',
+		])
+			expect(devHintOf({ [DEV_HINT]: { explain: true, events } })?.events).toBe(
+				false,
+			);
+		expect(
+			devHintOf({ [DEV_HINT]: { explain: true, events: '/x/y' } })?.events,
+		).toBe('/x/y');
+	});
+
 	test('a malformed hint is ignored', () => {
 		expect(devHintOf({})).toBeUndefined();
 		expect(devHintOf({ [DEV_HINT]: 'yes' })).toBeUndefined();

@@ -14,7 +14,7 @@ import { carryState } from './plugins/state';
 import { supergraphPlugins } from './plugins/supergraph';
 import type { SupergraphInfo } from './plugins/types';
 import type { Propagation } from './security/propagate';
-import { type RouterSubgraph, stitchSupergraph } from './stitch';
+import { forwardOf, type RouterSubgraph, stitchSupergraph } from './stitch';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
 export type AnyRouterOptions<HostCtx extends object> = RouterOptions<
@@ -104,7 +104,9 @@ export function createGeneration<HostCtx extends object>(
 			...(parts.plan
 				? [planPlugin(parts.plan, { id: info.id, schema: stitched.schema })]
 				: []),
-			...(explain && exposeErrors ? [explainPlugin()] : []),
+			...(explain && exposeErrors
+				? [explainPlugin(forwardOf(_forward, exposeErrors))]
+				: []),
 			...phases.internal,
 			...supergraphPlugins(
 				phases.hooks.onSupergraph,

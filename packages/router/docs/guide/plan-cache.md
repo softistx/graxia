@@ -257,7 +257,12 @@ curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-
 
 `fields` lists each field of the plan with the subgraphs fetched for it and its plan `step`; `fetches` lists the
 calls in the order they started (`startMs` counts from the first call; a failed call has `status: "error"` and an
-`error`). It is built from the [plan record](#the-plan-record), so `cache` and `steps` mean what they mean there.
+`error`). It is built from the [plan record](#the-plan-record), so `cache` and `step` mean what they mean there.
+
+A failed call's `error` follows [`forwardSubgraphErrors`](./router.md): `verbatim` (the default outside production)
+carries the failure's message, `coded` only its error code
+(`SUBGRAPH_TIMEOUT`, `SUBGRAPH_UNAVAILABLE`, the code the subgraph answered, or `SUBGRAPH_ERROR`), since a message can
+name an internal subgraph URL.
 
 The extension is added only when all three hold: the `explain` option is on, `NODE_ENV` is not `production`, and
 the request has the header `x-graxia-explain: 1`. A result that streams (`@defer`, `@stream`) and a subscription

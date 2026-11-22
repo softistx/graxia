@@ -1,6 +1,12 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { openRecorder } from '../plan/record';
 import { phaseHarness } from '../plugins/harness.test-util';
-import { EXPLAIN_HEADER, type QueryPlan, queryPlanOf } from './explain';
+import {
+	EXPLAIN_HEADER,
+	explainPlugin,
+	type QueryPlan,
+	queryPlanOf,
+} from './explain';
 
 const { fx, routerWith, stop } = phaseHarness();
 beforeEach(() => fx.reset());
@@ -144,5 +150,76 @@ describe('queryPlanOf', () => {
 			[2, 'b', 1.23],
 		]);
 		expect(plan.totalMs).toBe(6.23);
+	});
+});
+
+describe('queryPlanOf errors', () => {
+	const record = {
+		supergraph: 's',
+		operationName: null,
+		cache: 'off',
+		steps: [],
+		fetches: [
+			{
+				subgraph: 'users',
+				transport: 'http',
+				startedAt: 0,
+				durationMs: 1,
+				status: 'error',
+				error: 'fetch failed: http://10.0.0.5:4001/graphql',
+				errorCode: 'SUBGRAPH_UNAVAILABLE',
+			},
+			{
+				subgraph: 'reviews',
+				transport: 'http',
+				startedAt: 1,
+				durationMs: 1,
+				status: 'error',
+				error: 'boom at http://10.0.0.6/graphql',
+			},
+		],
+	} as never;
+
+	test('verbatim carries the message, coded only the code', () => {
+		expect(queryPlanOf(record, 'verbatim').fetches[0]?.error).toContain(
+			'10.0.0.5',
+		);
+		const coded = queryPlanOf(record, 'coded').fetches;
+		expect(coded[0]?.error).toBe('SUBGRAPH_UNAVAILABLE');
+		expect(coded[1]?.error).toBe('SUBGRAPH_ERROR');
+		expect(JSON.stringify(coded)).not.toContain('10.0.0');
+	});
+});
+
+describe('a streamed result', () => {
+	function run(result: unknown): unknown {
+		const state = new Map();
+		openRecorder(state as never, 's', null);
+		const hook = explainPlugin().onExecute as (input: never) => unknown;
+		const after = hook({
+			request: new Request('http://x/graphql', {
+				headers: { [EXPLAIN_HEADER]: '1' },
+			}),
+			state,
+		} as never) as (input: never) => void;
+		let set: unknown;
+		after({
+			result,
+			setResult: (value: unknown) => {
+				set = value;
+			},
+		} as never);
+		return set;
+	}
+
+	test('gets no queryPlan, a single result does (same hook, same state)', () => {
+		expect(run({ data: {} })).toBeDefined();
+		expect(
+			run({
+				initialResult: { data: {}, hasNext: true },
+				subsequentResults: (async function* () {})(),
+			}),
+		).toBeUndefined();
+		expect(run((async function* () {})())).toBeUndefined();
 	});
 });
