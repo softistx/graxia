@@ -191,9 +191,9 @@ export const announce = defineRouterPlugin({
 | `subgraphs` | `{ name, url }` per subgraph; an in-process app has the url the router calls it on, `http://graxia.local<path>` (`http://graxia.local/graphql` by default) |
 | `previous`  | the supergraph this one replaces; absent at the first load, so always absent today (see below)                                                             |
 
-A router serves one supergraph in its life today, so the hook runs once and `previous` is always absent.
-Replacing the supergraph of a running router comes later (see the [roadmap](../roadmap.md), Next): the
-hook will then run again for the new supergraph, with the one it replaces as `previous`.
+The hook runs at the first load, with no `previous`, and again for each supergraph that replaces it
+([hot reload](./supergraph-and-hot-reload.md)), with the one it replaces as `previous`. It runs while the
+new supergraph is built, before it serves: a hook that throws refuses it and the old one keeps serving.
 
 A hook that throws fails the start: `router.ready` rejects with a `GraxiaPluginError` that names the
 plugin, and requests answer a 500, as for a `setup` that throws. See
@@ -417,7 +417,7 @@ export const quota = defineRouterPlugin({
 
 A plugin's `setup` runs once, when the router starts, and its `onDispose` once, when the router is
 disposed of (`router.dispose()`, or `await using`), after the requests in flight have drained. A router
-serves one supergraph in its life today; once it can replace it (roadmap, Next), this will still hold:
+may serve several supergraphs in its life ([hot reload](./supergraph-and-hot-reload.md)); this still holds:
 only `onSupergraph` runs again for a new one.
 `onDispose` runs in reverse plugin order, for the plugins whose `setup` completed.
 

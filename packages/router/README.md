@@ -4,7 +4,7 @@ A federation router on [graxia](../core): `createRouter` serves a Federation 2 s
 
 > Status: not published yet. The package is private until the router effort is complete; follow the
 > [roadmap](./docs/roadmap.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process; subscriptions,
-> `@defer` and hot reload come next.
+> `@defer` comes next.
 
 ## Install
 
@@ -208,6 +208,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 
 - [Guide: the router](./docs/guide/router.md)
 - [Guide: in-process subgraphs and composition at start](./docs/guide/in-process-subgraphs.md)
+- [Guide: the supergraph from a file or a url, and hot reload](./docs/guide/supergraph-and-hot-reload.md)
 - [Guide: router security, headers and signed calls](./docs/guide/router-security.md)
 - [Guide: router plugins](./docs/guide/router-plugins.md)
 - [Guide: errors and masking](./docs/guide/errors.md)

@@ -7,6 +7,7 @@ import type { GraphQLSchema } from 'graphql';
 import type { PropagateOptions } from './security/propagate';
 import type { SigningOptions } from './security/sign';
 import type { SubgraphEntry } from './subgraphs';
+import type { ReloadOptions, SupergraphSource } from './supergraph/source';
 
 /** The plugin list type core's options take. */
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
@@ -43,9 +44,13 @@ export type RouterSource =
 			/**
 			 * The supergraph SDL: the output of `composeSupergraph` from
 			 * `@softistx/graxia-federation/compose`, or of any Federation 2 composition.
-			 * It names each subgraph and its url.
+			 * It names each subgraph and its url. Given as a string it is served
+			 * for the life of the router; `{ file }` and `{ url }` read it at start
+			 * and again when it changes (hot reload): the router then starts like
+			 * one that composes its subgraphs, and `router.ready` resolves once the
+			 * supergraph is served or rejects with why it could not be read.
 			 */
-			supergraph: string;
+			supergraph: SupergraphSource;
 			/**
 			 * Per-subgraph changes, keyed by the subgraph's name as composed: another
 			 * url or timeout, or the app that serves it in this process. A name the
@@ -68,6 +73,8 @@ export type RouterSource =
 
 /** What only the router reads, whatever its supergraph comes from. */
 export interface RouterSharedOptions {
+	/** How a supergraph that a reload replaces is retired: `drainMs`, 30 000 by default. */
+	reload?: ReloadOptions;
 	/**
 	 * The key the router signs its calls to the subgraphs with: `{ kid, secret }`,
 	 * or a key set whose `current` signs. Each call then carries the

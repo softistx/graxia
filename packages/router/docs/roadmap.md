@@ -41,11 +41,17 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   (`signing.ttlSeconds`), so subgraphs that keep a nonce cache accept the router and refuse a replayed or
   direct call; the key rotates with no refused request. Every router now needs the operation's state for each call, so a plugin that runs an operation with a context of its own fails, with or without router plugins. See [router security](./guide/router-security.md).
 
+- **The supergraph from a file or a url, reloaded without dropping requests** — `supergraph` takes the SDL,
+  `{ file }` (watched) or `{ url }` (polled with `If-None-Match`). A new supergraph is built and made ready
+  before it takes over: requests in flight finish on the schema they started on, a bad one is kept out and
+  reported, and a WebSocket stays on the generation that upgraded it until the drain ends (`1001`).
+  `router.reload()` and `router.supergraph` ask for or read it. See
+  [supergraph and hot reload](./guide/supergraph-and-hot-reload.md).
+
 Not published yet.
 
 ## Next
 
-- The supergraph read from a file or a url, reloaded without dropping requests.
 - `@defer` across subgraphs, and subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.
 

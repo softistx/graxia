@@ -45,6 +45,11 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [propagate.perSubgraph names "billing"](#propagatepersubgraph-names-billing-which-the-supergraph-does-not-have-its-subgraphs-are-users-products)
 - [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
 - [The router has not composed its subgraphs yet](#the-router-has-not-composed-its-subgraphs-yet-await-routerready-before-using-routerschema)
+- [supergraph must be the SDL as a string, { file } or { url }](#supergraph-from-a-file-or-a-url)
+- [The router could not read the supergraph file or url](#the-router-could-not-read-the-supergraph-file-or-url)
+- [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
+- [The router was disposed while it reloaded](#the-router-was-disposed-while-it-reloaded)
+- [A reload reports could not reload its supergraph](#a-reload-reports-could-not-reload-its-supergraph)
 - [The router was disposed before it composed its subgraphs](#the-router-was-disposed-before-it-composed-its-subgraphs-create-it-again)
 - [The subgraphs do not compose (1 error).](#the-subgraphs-do-not-compose-1-error)
 - [composeSupergraph needs the optional peer "@theguild/federation-composition"](#composesupergraph-needs-the-optional-peer-theguildfederation-composition-which-is-not-installed-run-bun-add-theguildfederation-composition)
@@ -492,6 +497,50 @@ const router = createRouter({ subgraphs: { users } });
 await router.ready;
 router.serve({ port: 4000 });
 ```
+
+## Supergraph from a file or a url
+
+### supergraph must be the SDL as a string, { file } or { url }: exactly one of file and url.
+
+Also: `supergraph.file must be the path of the SDL file`, `supergraph.url must be an absolute http or
+https url`, and `supergraph.watch.debounceMs`, `supergraph.pollMs` or `reload.drainMs must be a whole
+number of milliseconds`. The option has a shape or a value the router cannot use. Give one source:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+createRouter({
+	supergraph: { file: 'supergraph.graphql', watch: { debounceMs: 200 } },
+});
+createRouter({
+	supergraph: { url: 'https://registry.example.com/sdl', pollMs: 30_000 },
+});
+```
+
+### The router could not read the supergraph file or url
+
+Also `… is empty`, `… it answered 503`, `… answered an empty body`. The path is wrong, the process cannot
+read it, the file is empty (a deploy that truncates then writes), or the registry answered an error or
+nothing. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and
+reports it once to `onUnexpected`. Write the file in one step (write beside it, then rename), and check the
+url and `headers`.
+
+### This router has no file or url to read again
+
+`router.reload()` was called on a router whose `supergraph` is an SDL string, or that composes its
+subgraphs. Only `{ file }` and `{ url }` can be read again; create a new router for another SDL.
+
+### The router was disposed while it reloaded
+
+`router.reload()` was running when `dispose()` was called. Nothing is served by the router any more;
+create a new one.
+
+### A reload reports could not reload its supergraph
+
+`onUnexpected` received the failure of a reload nobody awaited (the watcher or the poll): the cause is
+the error itself (an unreadable source, an SDL that is not a supergraph, a composition the router cannot
+build, an `onSupergraph` hook that threw). The previous supergraph keeps serving. Fix the source; the
+next change or poll tries again, and the same message is reported once.
 
 ### The router was disposed before it composed its subgraphs: create it again.
 

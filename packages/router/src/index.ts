@@ -40,3 +40,10 @@ export type {
 	SubgraphEntry,
 	UrlSubgraph,
 } from './subgraphs';
+export type {
+	FileSupergraph,
+	ReloadOptions,
+	SupergraphSource,
+	UrlSupergraph,
+} from './supergraph/source';
+export type { ReloadResult } from './supergraph/swap';

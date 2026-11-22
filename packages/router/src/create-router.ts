@@ -12,8 +12,11 @@ import {
 import type { GraphQLSchema } from 'graphql';
 import type { AnyRouterOptions } from './generation';
 import type { RouterOptions } from './options';
+import type { SupergraphInfo } from './plugins/types';
 import { type Start, startRouter, thenDisposePlugins } from './start';
 import type { CheckSubgraphs } from './subgraphs';
+import type { Active } from './supergraph/active';
+import type { ReloadResult } from './supergraph/swap';
 
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
 
@@ -32,6 +35,22 @@ export interface Router<HostCtx extends object = Record<never, never>>
 	 * it once `ready` resolved; reading it before throws a `GraxiaConfigError`.
 	 */
 	readonly schema: GraphQLSchema;
+	/**
+	 * The supergraph that serves now: its id (the SHA-256 of the SDL), SDL,
+	 * public schema and subgraphs. It changes when a reload swaps in a new
+	 * one. Before `ready` it throws a `GraxiaConfigError`, as `schema` does.
+	 */
+	readonly supergraph: SupergraphInfo;
+	/**
+	 * Reads the supergraph source again (the file or the url) and, when its SDL
+	 * is not the one served, builds the next generation, awaits it and swaps
+	 * it in: requests that started on the old supergraph finish on it, and it
+	 * is disposed of after `reload.drainMs`. Resolves when the swap is done.
+	 * Rejects, the old supergraph still serving, when the source cannot be
+	 * read or its SDL cannot be served; rejects with a `GraxiaConfigError`
+	 * when the supergraph is not a `{ file }` or a `{ url }`.
+	 */
+	reload(): Promise<ReloadResult>;
 }
 
 /** What the `context` factory of a router has to return: nothing the supergraph's schema asks for. */
@@ -163,7 +182,7 @@ function instanceOf<HostCtx extends object>(
 	start: Start<HostCtx>,
 	member: string,
 ): Graxia<HostCtx> {
-	if (start.graxia) return start.graxia;
+	if (start.active) return start.active.graxia;
 	if (start.failure !== undefined) throw start.failure;
 	throw new GraxiaConfigError(
 		`The router has not composed its subgraphs yet: await router.ready before using router.${member}.`,
@@ -190,19 +209,25 @@ function build<HostCtx extends object>(
 			return start.ready;
 		},
 		get websocket() {
-			return instanceOf(start, 'websocket').websocket;
+			instanceOf(start, 'websocket');
+			return start.swap.websocket;
 		},
+		get supergraph() {
+			instanceOf(start, 'supergraph');
+			return (start.swap.active as Active<HostCtx>).generation.info;
+		},
+		reload: () => start.swap.reload(),
 		// Requests wait for the composition, as core's wait for `ready`.
 		fetch: (...args) =>
-			start.graxia?.fetch(...args) ??
+			start.active?.fetch(...args) ??
 			start.loaded.then(
-				(graxia) => graxia.fetch(...args),
+				(active) => active.fetch(...args),
 				() => (start.cancelled ? shuttingDown() : notStarted()),
 			),
 		execute: (args) =>
-			start.graxia?.execute(args) ??
+			start.active?.execute(args) ??
 			start.loaded.then(
-				(graxia) => graxia.execute(args),
+				(active) => active.execute(args),
 				(failure: unknown) => {
 					if (!start.cancelled) throw failure;
 					throw new GraxiaExecuteError(
@@ -212,20 +237,26 @@ function build<HostCtx extends object>(
 					);
 				},
 			),
-		serve: (...args) => instanceOf(start, 'serve').serve(...args),
-		upgrade: (...args) => instanceOf(start, 'upgrade').upgrade(...args),
+		serve: (...args) => {
+			instanceOf(start, 'serve');
+			return start.swap.serve(...args);
+		},
+		upgrade: (...args) => {
+			instanceOf(start, 'upgrade');
+			return start.swap.upgrade(...args);
+		},
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
 		dispose: (disposeOptions) => {
-			if (start.graxia) {
-				return thenDisposePlugins(start, start.graxia.dispose(disposeOptions));
+			if (start.active) {
+				return thenDisposePlugins(start, start.swap.close(disposeOptions));
 			}
 			// Still composing: the SDL reads are given up, not waited for.
 			start.cancel();
 			return thenDisposePlugins(
 				start,
 				start.loaded.then(
-					(graxia) => graxia.dispose(disposeOptions),
-					() => {},
+					() => start.swap.close(disposeOptions),
+					() => start.swap.close(disposeOptions),
 				),
 			);
 		},
@@ -234,7 +265,9 @@ function build<HostCtx extends object>(
 	// `createTestClient(router)` reads it as it would on the instance itself.
 	Object.defineProperty(router, CSRF_HEADER, {
 		get: () =>
-			(start.graxia as { [CSRF_HEADER]?: string } | undefined)?.[CSRF_HEADER],
+			(start.active?.graxia as { [CSRF_HEADER]?: string } | undefined)?.[
+				CSRF_HEADER
+			],
 	});
 	return router;
 }
