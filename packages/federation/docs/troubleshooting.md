@@ -363,7 +363,7 @@ A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
 lives until the sooner of `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by
 default) and the token's expiry plus the skew, so a leaked token cannot keep a socket for ever. Reconnect
-with a new token: a client that resubscribes on close does it with no loss. To keep sockets longer, raise
+with a new token: a client that reconnects on close resubscribes, but events published while it is disconnected are not replayed. To keep sockets longer, raise
 `maxConnectionAgeSeconds` and sign the tokens with a longer `ttlSeconds` (up to `maxTtlSeconds`).
 
 ```ts
