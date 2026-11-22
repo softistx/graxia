@@ -126,7 +126,7 @@ Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis
 
 ## @softistx/graxia-router
 
-Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (0.2.0)
+Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (0.2.1)
 
 - Install: `bun add @softistx/graxia-router @softistx/graxia graphql`
 - Peers: `@softistx/graxia` `^0.17.0`, `@softistx/graxia-mcp` `^0.2.2` (optional), `@softistx/telemetry` `^0.5.0` (optional), `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
