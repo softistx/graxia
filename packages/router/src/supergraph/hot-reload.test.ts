@@ -130,7 +130,7 @@ describe('a swap under traffic', () => {
 		await dir.remove();
 	});
 
-	test('a request in flight at drainMs is aborted, and dispose does not wait for the drain', async () => {
+	test('dispose does not wait for the drain, and aborts a request still in flight', async () => {
 		const slow = await startVersion('old');
 		const dir = await supergraphFile(slow.sdl);
 		const router = createRouter({
@@ -203,5 +203,33 @@ describe('a supergraph that cannot be served', () => {
 	test('reload without a file or a url is a GraxiaConfigError', async () => {
 		await using router = createRouter({ supergraph: v1.sdl });
 		await expect(router.reload()).rejects.toBeInstanceOf(GraxiaConfigError);
+	});
+
+	test('reload before the router is ready rejects with a clear message, and with the start failure when the first read failed', async () => {
+		const dir = await supergraphFile(v1.sdl);
+		const router = createRouter({
+			supergraph: { file: dir.file, watch: false },
+			onUnexpected: false,
+		});
+		await expect(router.reload()).rejects.toThrow(/not started yet/);
+		await router.ready;
+		await dir.remove();
+		const broken = createRouter({
+			supergraph: { file: `${dir.file}.missing`, watch: false },
+			onUnexpected: false,
+		});
+		await broken.ready.catch(() => {});
+		await expect(broken.reload()).rejects.toThrow(/could not read/);
+		await router.dispose();
+		await broken.dispose();
+	});
+
+	test('a router that composes has no source whatever its state', async () => {
+		const router = createRouter({
+			subgraphs: { users: { url: 'http://127.0.0.1:1/graphql' } },
+			onUnexpected: false,
+		});
+		await expect(router.reload()).rejects.toThrow(/no file or url/);
+		await router.dispose();
 	});
 });

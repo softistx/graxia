@@ -19,14 +19,18 @@ export function watchFile(
 	const name = basename(absolute);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stopped = false;
-	const watcher: FSWatcher = watch(dirname(absolute), (_event, changed) => {
-		// `changed` is not given on every platform: then any change counts.
-		if (stopped || (changed != null && changed.toString() !== name)) return;
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			if (!stopped) onChange();
-		}, debounceMs);
-	});
+	const watcher: FSWatcher = watch(
+		dirname(absolute),
+		{ persistent: false },
+		(_event, changed) => {
+			// `changed` is not given on every platform: then any change counts.
+			if (stopped || (changed != null && changed.toString() !== name)) return;
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				if (!stopped) onChange();
+			}, debounceMs);
+		},
+	);
 	watcher.on('error', (error) => {
 		if (!stopped) onError(error);
 	});

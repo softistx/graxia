@@ -136,7 +136,10 @@ function fileSource(source: FileSupergraph): Source {
 	};
 }
 
-function urlSource(source: UrlSupergraph): Source {
+function urlSource(
+	source: UrlSupergraph,
+	timeoutMs: number = URL_TIMEOUT_MS,
+): Source {
 	const { url, pollMs, headers } = source;
 	if (typeof url !== 'string' || !URL.canParse(url))
 		throw new GraxiaConfigError(
@@ -147,6 +150,17 @@ function urlSource(source: UrlSupergraph): Source {
 		throw new GraxiaConfigError(
 			`supergraph.url must be an http or https url; got ${shown(parsed.protocol)}.`,
 		);
+	if (headers !== undefined) {
+		try {
+			if (typeof headers !== 'object' || headers === null)
+				throw new TypeError();
+			new Headers(headers);
+		} catch {
+			throw new GraxiaConfigError(
+				'supergraph.headers must be an object of header names and string values the url is sent with.',
+			);
+		}
+	}
 	// Never quoted with its credentials: they are not for a log.
 	parsed.username = '';
 	parsed.password = '';
@@ -162,28 +176,29 @@ function urlSource(source: UrlSupergraph): Source {
 		async read(cancelled) {
 			const sent = new Headers(headers);
 			if (etag !== undefined) sent.set('if-none-match', etag);
-			let response: Response;
-			try {
-				response = await fetch(url, {
-					headers: sent,
-					signal: AbortSignal.any([
-						cancelled,
-						AbortSignal.timeout(URL_TIMEOUT_MS),
-					]),
-				});
-			} catch (cause) {
-				if (cancelled.aborted) throw cancelled.reason;
-				throw new GraxiaConfigError(
+			const unreadable = (cause: unknown) =>
+				new GraxiaConfigError(
 					`The router could not read ${label}: ${(cause as Error).message} Check that it is reachable from the router.`,
 					{ cause },
 				);
+			let response: Response;
+			let sdl: string;
+			try {
+				response = await fetch(url, {
+					headers: sent,
+					signal: AbortSignal.any([cancelled, AbortSignal.timeout(timeoutMs)]),
+				});
+				// The timeout and the abort cover the body too.
+				sdl = response.status === 304 ? '' : await response.text();
+			} catch (cause) {
+				if (cancelled.aborted) throw cancelled.reason;
+				throw unreadable(cause);
 			}
 			if (response.status === 304) return undefined;
 			if (!response.ok)
 				throw new GraxiaConfigError(
 					`The router could not read ${label}: it answered ${response.status}. Check the url and the headers option; the router keeps serving the supergraph it has.`,
 				);
-			const sdl = await response.text();
 			if (sdl.trim() === '')
 				throw new GraxiaConfigError(
 					`${label} answered an empty body: the router keeps serving the supergraph it has.`,
@@ -206,19 +221,18 @@ function urlSource(source: UrlSupergraph): Source {
  */
 export function resolveSource(
 	supergraph: SupergraphSource | undefined,
+	urlTimeoutMs: number = URL_TIMEOUT_MS,
 ): Source | undefined {
 	if (supergraph === undefined || typeof supergraph === 'string')
 		return undefined;
+	const shape =
+		'supergraph must be the SDL as a string, { file } or { url }: exactly one of file and url.';
+	if (typeof supergraph !== 'object' || supergraph === null)
+		throw new GraxiaConfigError(shape);
 	const { file, url } = supergraph as Partial<FileSupergraph & UrlSupergraph>;
-	if (
-		typeof supergraph !== 'object' ||
-		supergraph === null ||
-		(file === undefined) === (url === undefined)
-	)
-		throw new GraxiaConfigError(
-			'supergraph must be the SDL as a string, { file } or { url }: exactly one of file and url.',
-		);
+	if ((file === undefined) === (url === undefined))
+		throw new GraxiaConfigError(shape);
 	return file !== undefined
 		? fileSource(supergraph as FileSupergraph)
-		: urlSource(supergraph as UrlSupergraph);
+		: urlSource(supergraph as UrlSupergraph, urlTimeoutMs);
 }

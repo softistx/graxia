@@ -59,14 +59,15 @@ never quoted with its credentials in a message.
    whichever comes first. A request in flight finishes on the schema it started on.
 
 A plugin's `setup` and `onDispose` run once in the life of the router; only `onSupergraph` runs for each
-generation. `router.dispose()` does not wait for the drain: it stops every generation at once.
+generation. A request that is still running at `drainMs` is aborted after a 1 second grace, so a request lives `drainMs` plus one second at the most. `router.dispose()` does not wait for the drain: it stops every generation at once.
 
 ## A supergraph that does not build
 
 The old generation keeps serving. The failure goes to `onUnexpected` (once for the same message, until it
 changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, an SDL that
 is not a supergraph, an `onSupergraph` hook that throws. A hook that throws refuses the new supergraph
-before it serves anything.
+before it serves anything. The hook runs while the next generation is built, before the swap, so it can see a
+supergraph that never serves when `dispose()` abandons the reload.
 
 ```ts
 const router = createRouter({
@@ -76,6 +77,10 @@ const router = createRouter({
 	},
 });
 ```
+
+A failed reload reaches `onUnexpected` with phase `"setup"`: core's phases have no `reload`, so tell it from
+a failed start by the router's message (`the router could not reload its supergraph`, in the default log) or by
+the error itself.
 
 ## WebSockets
 
@@ -107,4 +112,4 @@ before `router.ready`.
 | `reload: { drainMs }`                    | 30 000  | longest wait before an old generation is disposed of        |
 
 A value that is not a whole number of milliseconds from its minimum to 2147483647 is a
-`GraxiaConfigError` at `createRouter`. See [Troubleshooting](../troubleshooting.md#supergraph-from-a-file-or-a-url).
+`GraxiaConfigError` at `createRouter` (`supergraph.pollMs must be a whole number of milliseconds from 0 to 2147483647; got 1.5.`), and so are headers that are not valid. See [Troubleshooting](../troubleshooting.md#supergraph-from-a-file-or-a-url).

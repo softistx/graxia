@@ -1,0 +1,67 @@
+import type { GraxiaServeOptions, GraxiaSocketData } from '@softistx/graxia';
+import { stableWebsocket, upgradedBy } from '../dispatch';
+import { type Swap, type SwapState, servingOf } from './state';
+
+/** The `websocket` handler of the router, made once. */
+export function websocketOf<HostCtx extends object>(
+	state: SwapState<HostCtx>,
+): Bun.WebSocketHandler<GraxiaSocketData> {
+	const first = servingOf(state, 'websocket');
+	state.websocket ??= stableWebsocket(
+		first.graxia.websocket,
+		() => state.active,
+	);
+	return state.websocket;
+}
+
+/**
+ * `upgrade` on the generation that serves. The socket counts on that
+ * generation's drain from now, not from its `open`: a swap between the two
+ * cannot dispose of it before it opens. A refused upgrade ends the count.
+ */
+export function upgradeOf<HostCtx extends object>(
+	state: SwapState<HostCtx>,
+): Swap<HostCtx>['upgrade'] {
+	return async (request, server, ...[serverContext]) => {
+		const active = servingOf(state, 'upgrade');
+		const end = active.drain.enter();
+		try {
+			const refusal = await active.graxia.upgrade(
+				request,
+				server,
+				upgradedBy(serverContext, { active, end }),
+			);
+			if (refusal) end();
+			return refusal;
+		} catch (error) {
+			end();
+			throw error;
+		}
+	};
+}
+
+/** The router's own `serve`: one `Bun.serve` whose fetch and sockets follow the swaps. */
+export function serveOf<HostCtx extends object>(
+	state: SwapState<HostCtx>,
+	upgrade: Swap<HostCtx>['upgrade'],
+): Swap<HostCtx>['serve'] {
+	return (...[serveOptions]) => {
+		const { serverContext, ...bunOptions } = (serveOptions ??
+			{}) as GraxiaServeOptions & { serverContext?: Record<string, unknown> };
+		const websocket = websocketOf(state);
+		const server = Bun.serve<GraxiaSocketData>({
+			...(bunOptions as GraxiaServeOptions),
+			websocket,
+			fetch: (request, bun) => {
+				const current = state.active;
+				if (!current) return new Response(null, { status: 503 });
+				const context = { ...serverContext, server: bun };
+				return current.graxia.isUpgrade(request)
+					? upgrade(request, bun, context as never)
+					: current.fetch(request, context as never);
+			},
+		});
+		state.servers.add(server);
+		return server;
+	};
+}

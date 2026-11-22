@@ -34,6 +34,26 @@ router.serve({ port: 4000 });
 
 `supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
 
+### Read it from a file or a url, and reload it
+
+```ts
+// Watched: a new supergraph.graphql is served without dropping a request.
+const fromFile = createRouter({ supergraph: { file: 'supergraph.graphql' } });
+
+// Polled with If-None-Match every 30 s (10 s by default).
+const fromRegistry = createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/supergraph.graphql',
+		pollMs: 30_000,
+	},
+	reload: { drainMs: 10_000 }, // how long the replaced supergraph finishes its requests (30 s by default)
+});
+
+await fromFile.reload(); // read it now: { id, changed }
+```
+
+A new supergraph is built and ready before it takes over, requests in flight finish on the schema they started on, and a bad one is kept out and reported to `onUnexpected`. See [the guide](./docs/guide/supergraph-and-hot-reload.md).
+
 ## Edge options
 
 Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. The operation is checked once, at the router, before any subgraph is called:

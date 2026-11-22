@@ -4,33 +4,37 @@ import type { Active, SocketHandler } from './active';
 /** Where the router records, in the `serverContext` of an upgrade, the generation that upgraded the socket (core's `SocketData` keeps it). */
 const UPGRADED_BY = Symbol.for('graxia.router.upgradedBy');
 
-/** A socket's generation, and the function that ends its count on that generation's drain. */
-interface Owner {
-	readonly handler: SocketHandler;
+/** The generation that upgrades a socket, and the function that ends the socket's count on its drain. */
+export interface Upgrade<HostCtx extends object> {
+	readonly active: Active<HostCtx>;
 	readonly end: () => void;
 }
 
-/** `serverContext` with the generation that upgrades the socket recorded in it. */
-export function upgradedBy<Context extends object>(
+/** `serverContext` with the upgrade recorded in it. */
+export function upgradedBy<HostCtx extends object, Context extends object>(
 	serverContext: Context | undefined,
-	active: Active<object>,
+	upgrade: Upgrade<HostCtx>,
 ): Context {
-	return { ...serverContext, [UPGRADED_BY]: active } as Context;
+	return { ...serverContext, [UPGRADED_BY]: upgrade } as Context;
 }
 
 /**
  * The one `websocket` handler of a router, whatever generation serves: each
  * socket goes to the generation that upgraded it, from `open` to `close`, so
  * its subscription keeps its schema across a swap and ends with `1001` when
- * that generation is disposed. The sockets count on their generation's drain.
- * Bun's static options (`maxPayloadLength`, …) are the first generation's and
- * do not change at a swap.
+ * that generation is disposed. A socket counts on its generation's drain from
+ * its upgrade (see `upgradedBy`) to its close. Bun's static options
+ * (`maxPayloadLength`, ...) are the first generation's and do not change at a
+ * swap.
  */
-export function stableWebsocket(
+export function stableWebsocket<HostCtx extends object>(
 	first: SocketHandler,
-	current: () => Active<object> | undefined,
+	current: () => Active<HostCtx> | undefined,
 ): SocketHandler {
-	const owners = new WeakMap<GraxiaSocketData, Owner>();
+	const owners = new WeakMap<
+		GraxiaSocketData,
+		{ handler: SocketHandler; end: () => void }
+	>();
 	const {
 		open: _open,
 		message: _message,
@@ -41,14 +45,14 @@ export function stableWebsocket(
 	return {
 		...fixed,
 		open(ws) {
-			const upgraded = (ws.data.serverContext as Record<symbol, unknown>)[
+			const upgrade = (ws.data.serverContext as Record<symbol, unknown>)[
 				UPGRADED_BY
-			] as Active<object> | undefined;
-			const active = upgraded ?? current();
+			] as Upgrade<HostCtx> | undefined;
+			const active = upgrade?.active ?? current();
 			if (!active) return ws.close(1013, 'The router is not ready');
 			const owner = {
-				handler: active.graxia.websocket as SocketHandler,
-				end: active.drain.enter(),
+				handler: active.graxia.websocket,
+				end: upgrade?.end ?? active.drain.enter(),
 			};
 			owners.set(ws.data, owner);
 			owner.handler.open?.(ws);

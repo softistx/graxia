@@ -85,7 +85,7 @@ describe('before the supergraph is composed', () => {
 		for (const member of ['schema', 'limits', 'websocket'] as const)
 			expect(() => router[member]).toThrow(
 				new GraxiaConfigError(
-					`The router has not composed its subgraphs yet: await router.ready before using router.${member}.`,
+					`The router has not started yet: await router.ready before using router.${member}.`,
 				),
 			);
 		expect(() => router.serve({ port: 0 })).toThrow(/router\.serve\.$/);

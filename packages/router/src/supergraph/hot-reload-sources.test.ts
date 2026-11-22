@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '@softistx/graxia';
 import { createRouter } from '../create-router';
+import { resolveSource } from './source';
 import {
 	startVersion,
 	until,
@@ -112,6 +113,11 @@ describe('the supergraph option', () => {
 		['a url that is not http', { url: 'ftp://x.local/s' }],
 		['a url that is not a url', { url: 'nowhere' }],
 		['a pollMs that is not whole', { url: 'http://x.local/s', pollMs: 1.5 }],
+		['null', null],
+		[
+			'a header that is not valid',
+			{ url: 'http://x.local/s', headers: { 'bad name': 'x' } },
+		],
 		['a negative debounce', { file: 'a', watch: { debounceMs: -1 } }],
 	])('%s is a GraxiaConfigError', (_name, supergraph) => {
 		expect(() => createRouter({ supergraph: supergraph as never })).toThrow(
@@ -135,5 +141,68 @@ describe('the supergraph option', () => {
 		)) as Error;
 		expect(reason.message).not.toContain('hunter2');
 		await router.dispose();
+	});
+});
+
+describe('the url source', () => {
+	test('a read that takes too long is a GraxiaConfigError that names the url', async () => {
+		const slow = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			fetch: () => new Promise<Response>(() => {}),
+		});
+		const source = resolveSource(
+			{ url: `http://127.0.0.1:${slow.port}/s` },
+			50,
+		);
+		await expect(source?.read(new AbortController().signal)).rejects.toThrow(
+			/could not read the supergraph url/,
+		);
+		await slow.stop(true);
+	});
+
+	test('a body that takes too long is a GraxiaConfigError that names the url', async () => {
+		const slow = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			fetch: () =>
+				new Response(
+					new ReadableStream({
+						start(controller) {
+							controller.enqueue(new TextEncoder().encode('type Query'));
+						},
+					}),
+				),
+		});
+		const source = resolveSource(
+			{ url: `http://127.0.0.1:${slow.port}/s` },
+			80,
+		);
+		await expect(source?.read(new AbortController().signal)).rejects.toThrow(
+			/could not read the supergraph url/,
+		);
+		await slow.stop(true);
+	});
+
+	test('dispose gives up a read that is pending', async () => {
+		let hang = false;
+		const remote = Bun.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			fetch: () =>
+				hang ? new Promise<Response>(() => {}) : new Response(v1.sdl),
+		});
+		const router = createRouter({
+			supergraph: { url: `http://127.0.0.1:${remote.port}/s`, pollMs: 0 },
+			onUnexpected: false,
+		});
+		await router.ready;
+		hang = true;
+		const pending = router.reload();
+		const settled = pending.catch((error: Error) => error.message);
+		await Bun.sleep(50);
+		await router.dispose();
+		expect(await settled).toMatch(/disposed while it reloaded/);
+		await remote.stop(true);
 	});
 });

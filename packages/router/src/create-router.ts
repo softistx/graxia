@@ -1,19 +1,19 @@
-import {
-	type Graxia,
-	GraxiaConfigError,
-	GraxiaExecuteError,
-	type NoPlugins,
-} from '@softistx/graxia';
+import type { Graxia, NoPlugins } from '@softistx/graxia';
 import type { AnyRouterOptions } from './generation';
-import { notStarted, shuttingDown } from './responses';
 import type {
 	CheckedRouterOptions,
 	Needed,
 	PluginList,
 	Router,
 } from './router-types';
-import { type Start, startRouter, thenDisposePlugins } from './start';
+import {
+	notStartedError,
+	type Start,
+	startRouter,
+	thenDisposePlugins,
+} from './start';
 import type { Active } from './supergraph/active';
+import { whileLoading } from './while-loading';
 
 export type { CheckedRouterOptions, Router } from './router-types';
 
@@ -84,10 +84,7 @@ function instanceOf<HostCtx extends object>(
 	member: string,
 ): Graxia<HostCtx> {
 	if (start.active) return start.active.graxia;
-	if (start.failure !== undefined) throw start.failure;
-	throw new GraxiaConfigError(
-		`The router has not composed its subgraphs yet: await router.ready before using router.${member}.`,
-	);
+	throw notStartedError(start.failure, member);
 }
 
 function build<HostCtx extends object>(
@@ -118,26 +115,7 @@ function build<HostCtx extends object>(
 			return (start.swap.active as Active<HostCtx>).generation.info;
 		},
 		reload: () => start.swap.reload(),
-		// Requests wait for the composition, as core's wait for `ready`.
-		fetch: (...args) =>
-			start.active?.fetch(...args) ??
-			start.loaded.then(
-				(active) => active.fetch(...args),
-				() => (start.cancelled ? shuttingDown() : notStarted()),
-			),
-		execute: (args) =>
-			start.active?.execute(args) ??
-			start.loaded.then(
-				(active) => active.execute(args),
-				(failure: unknown) => {
-					if (!start.cancelled) throw failure;
-					throw new GraxiaExecuteError(
-						'Server is shutting down.',
-						shuttingDown(),
-						{ cause: failure },
-					);
-				},
-			),
+		...whileLoading(start),
 		serve: (...args) => {
 			instanceOf(start, 'serve');
 			return start.swap.serve(...args);

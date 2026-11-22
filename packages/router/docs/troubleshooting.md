@@ -44,7 +44,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [propagate.responseHeaders cannot send back "content-length"](#propagateresponseheaders-cannot-send-back-content-length-the-router-sets-it-itself-on-its-response)
 - [propagate.perSubgraph names "billing"](#propagatepersubgraph-names-billing-which-the-supergraph-does-not-have-its-subgraphs-are-users-products)
 - [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
-- [The router has not composed its subgraphs yet](#the-router-has-not-composed-its-subgraphs-yet-await-routerready-before-using-routerschema)
+- [The router has not started yet](#the-router-has-not-started-yet-await-routerready-before-using-routerschema)
 - [supergraph must be the SDL as a string, { file } or { url }](#supergraph-from-a-file-or-a-url)
 - [The router could not read the supergraph file or url](#the-router-could-not-read-the-supergraph-file-or-url)
 - [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
@@ -482,9 +482,9 @@ An entry is one or the other: an app (`users`, or `{ app, path?, serverContext?,
 through its `fetch`, or `{ url, sdl?, timeoutMs? }`, called over HTTP. The same message names `sdl` for
 `{ app, sdl }`. Remove the field that does not belong.
 
-### The router has not composed its subgraphs yet: await router.ready before using router.schema
+### The router has not started yet: await router.ready before using router.schema
 
-A router created without `supergraph` composes it in the background. `schema`, `limits`,
+A router created without a `supergraph` string composes or reads it in the background. `schema`, `limits`,
 `trustedDocuments`, `websocket`, `serve`, `upgrade` and `isUpgrade` need the result and cannot wait for it;
 `fetch` and `execute` can. Await `ready` first:
 
@@ -503,8 +503,9 @@ router.serve({ port: 4000 });
 ### supergraph must be the SDL as a string, { file } or { url }: exactly one of file and url.
 
 Also: `supergraph.file must be the path of the SDL file`, `supergraph.url must be an absolute http or
-https url`, and `supergraph.watch.debounceMs`, `supergraph.pollMs` or `reload.drainMs must be a whole
-number of milliseconds`. The option has a shape or a value the router cannot use. Give one source:
+https url`, and `supergraph.watch.debounceMs`, `supergraph.pollMs` or `reload.drainMs` must be a whole number of milliseconds (for example
+`supergraph.pollMs must be a whole number of milliseconds from 0 to 2147483647; got 1.5.`; the minimum is 0
+for all three) and `supergraph.headers must be an object of header names and string values`. The option has a shape or a value the router cannot use. Give one source:
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';

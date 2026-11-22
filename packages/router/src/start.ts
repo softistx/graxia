@@ -9,7 +9,12 @@ import { propagation, resolvePropagate } from './security/propagate';
 import { signerOf, signing } from './security/sign';
 import { forwardOf } from './stitch';
 import type { Active } from './supergraph/active';
-import { drainOf, resolveSource } from './supergraph/source';
+import {
+	drainOf,
+	type Fetched,
+	resolveSource,
+	type Source,
+} from './supergraph/source';
 import { createSwap, type Swap } from './supergraph/swap';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
@@ -19,7 +24,7 @@ export interface Start<HostCtx extends object> {
 	/** The generation that serves; `undefined` while the supergraph is being read or composed, and when that failed. */
 	readonly active: Active<HostCtx> | undefined;
 	/** Why the router could not start, once it is known. */
-	failure: unknown;
+	readonly failure: unknown;
 	/** Resolves to the first generation; rejects with {@link Start.failure}. */
 	readonly loaded: Promise<Active<HostCtx>>;
 	/** What `router.ready` is. */
@@ -86,6 +91,52 @@ export async function thenDisposePlugins(
 	if (failed) throw error;
 }
 
+/** What a member that needs the supergraph throws before it is served: why the start failed, or that it has not started. */
+export function notStartedError(failure: unknown, member: string): unknown {
+	return (
+		failure ??
+		new GraxiaConfigError(
+			`The router has not started yet: await router.ready before using router.${member}.`,
+		)
+	);
+}
+
+/** A router whose supergraph is its first generation already: nothing to wait for or to give up. */
+function served<HostCtx extends object>(
+	swap: Swap<HostCtx>,
+	active: Active<HostCtx>,
+	disposePlugins: () => Promise<void>,
+): Start<HostCtx> {
+	return {
+		swap,
+		active,
+		failure: undefined,
+		loaded: Promise.resolve(active),
+		ready: active.graxia.ready,
+		disposePlugins,
+		cancel() {},
+		cancelled: false,
+	};
+}
+
+/** The first read of the supergraph: its source, or the composition of the subgraphs. */
+function firstRead<HostCtx extends object>(
+	options: AnyRouterOptions<HostCtx>,
+	source: Source | undefined,
+	sign: ReturnType<typeof signerOf>,
+	reads: AbortController,
+): Promise<Fetched> {
+	if (!source)
+		return composeAtStart(options, sign, reads).then((sdl) => ({
+			sdl,
+			confirm() {},
+		}));
+	return source.read(reads.signal).then((read) => {
+		if (!read) throw new GraxiaConfigError(`${source.label} answered nothing.`);
+		return read;
+	});
+}
+
 /**
  * Starts a router. Over a `supergraph` string the instance exists when this
  * returns. Over a file or a url, or over `subgraphs` alone, the options are
@@ -110,7 +161,6 @@ export function startRouter<HostCtx extends object>(
 		last: sign ? [signing(sign)] : [],
 	});
 	const lifecycle = createPluginLifecycle(hostPlugins);
-	const disposePlugins = () => lifecycle.dispose();
 	const onUnexpected = reporterOf(options.onUnexpected);
 	const generate = (supergraph: string, previous?: SupergraphInfo) =>
 		createGeneration(
@@ -122,45 +172,31 @@ export function startRouter<HostCtx extends object>(
 			exposeErrors,
 			{ phases, propagation: lists, plugins: lifecycle.next(), previous },
 		);
+	let failure: unknown;
 	const swap = createSwap<HostCtx>({
 		build: generate,
 		source,
 		drainMs,
 		report: (error) =>
 			report(options.onUnexpected, error, 'could not reload its supergraph'),
+		notStarted: (member) => notStartedError(failure, member),
 	});
-	if (typeof options.supergraph === 'string') {
-		const active = swap.adopt(generate(options.supergraph));
-		return {
-			swap,
-			active,
-			failure: undefined,
-			loaded: Promise.resolve(active),
-			ready: active.graxia.ready,
-			disposePlugins,
-			cancel() {},
-			cancelled: false,
-		};
-	}
+	if (typeof options.supergraph === 'string')
+		return served(swap, swap.adopt(generate(options.supergraph)), () =>
+			lifecycle.dispose(),
+		);
 	// Checked here, not when the composed supergraph is stitched: a wrong value is thrown, not left to `ready`.
 	forwardOf(options.forwardSubgraphErrors, exposeErrors);
 	const reads = new AbortController();
-	const first = source
-		? source.read(reads.signal).then((read) => {
-				if (!read)
-					throw new GraxiaConfigError(`${source.label} answered nothing.`);
-				return read;
-			})
-		: composeAtStart(options, sign, reads).then((sdl) => ({
-				sdl,
-				confirm() {},
-			}));
+	const first = firstRead(options, source, sign, reads);
 	const start: Start<HostCtx> = {
 		swap,
 		get active() {
 			return swap.active;
 		},
-		failure: undefined,
+		get failure() {
+			return failure;
+		},
 		loaded: first.then((read) => {
 			const active = swap.adopt(generate(read.sdl));
 			read.confirm();
@@ -169,20 +205,20 @@ export function startRouter<HostCtx extends object>(
 		get ready() {
 			return ready;
 		},
-		disposePlugins,
+		disposePlugins: () => lifecycle.dispose(),
 		cancel() {
-			if (swap.active || start.failure !== undefined) return;
+			if (swap.active || failure !== undefined) return;
 			reads.abort(new GraxiaConfigError(DISPOSED));
 		},
 		get cancelled() {
-			return reads.signal.aborted && start.failure === reads.signal.reason;
+			return reads.signal.aborted && failure === reads.signal.reason;
 		},
 	};
 	const ready = start.loaded.then((active) => active.graxia.ready);
 	// Watched once the first generation is served: a router that failed to start never swaps.
 	ready.then(swap.watch, () => {});
 	start.loaded.catch((error: unknown) => {
-		start.failure = error;
+		failure = error;
 		// A start its owner gave up did not fail: there is nothing to report.
 		if (error !== reads.signal.reason) report(options.onUnexpected, error);
 	});

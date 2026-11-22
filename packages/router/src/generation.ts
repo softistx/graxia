@@ -71,6 +71,7 @@ export function createGeneration<HostCtx extends object>(
 		keys: _keys,
 		signing: _signing,
 		propagate: _propagate,
+		reload: _reload,
 		...edge
 	} = options;
 	const phases = parts.phases ?? NO_PHASES;
