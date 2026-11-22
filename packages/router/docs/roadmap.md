@@ -4,7 +4,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Now
 
-Nothing is in progress.
+- **Router hardening** — a supergraph `url` is read over https outside localhost (`allowInsecure` opts out) and its body is capped (`maxBytes`, 10 MiB), with the supergraph documented as a trust root.
 
 ## Later
 

@@ -703,6 +703,36 @@ createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
 createRouter({ supergraph: { file: 'supergraph.graphql' } });
 ```
 
+### supergraph.url is plain http on "registry.example.com": the supergraph decides where signed calls go, so it is read over https.
+
+A `GraxiaConfigError` at `createRouter`, or the same text naming `the supergraph url "…"` when a redirect leads to plain http. The hop is refused before it is requested, so no header is sent to it. A `supergraph.url` on `http:` is accepted only for `localhost`, `127.0.0.1` and `::1`. Use https, or opt in for a network you trust:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({
+	supergraph: { url: 'http://registry.internal/sdl', allowInsecure: true },
+});
+```
+
+### The router could not read the supergraph url "…": the body is over supergraph.maxBytes (10485760 bytes)
+
+The url answered a `Content-Length`, or a stream, longer than `maxBytes` (10 MiB by default). The read is cancelled; at start `router.ready` rejects with it, later the router keeps serving its current supergraph and reports it once to `onUnexpected`. Check that the url answers the SDL (and not a page or a download), or raise the cap:
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/sdl',
+		maxBytes: 50 * 1024 * 1024,
+	},
+});
+```
+
+Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`.
+
+### The router could not read the supergraph url "…": it redirected more than 5 times
+
+The url answered a chain of more than five redirects (or a loop). The router follows redirects by hand, checking each hop against the https rule before requesting it, and sends the `headers` option only to the origin it was given. Put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
+
 ### The router could not read the supergraph file or url
 
 Also `… is empty`, `… it answered 503`, `… answered an empty body`. The path is wrong, the process cannot

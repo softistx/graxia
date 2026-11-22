@@ -48,6 +48,24 @@ only once the new supergraph is serving: a build that failed is tried again at t
 takes 30 seconds at most, polls never overlap, and the timer does not keep the process alive. The url is
 never quoted with its credentials in a message.
 
+The url is read over https. A plain `http:` url is refused at `createRouter` unless its host is `localhost`,
+`127.0.0.1` or `::1`, or `allowInsecure: true` is set (for a network you trust, such as a private mesh):
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'http://registry.internal/supergraph.graphql',
+		allowInsecure: true,
+	},
+});
+```
+
+The router follows redirects itself, up to 5: a hop to plain http outside localhost is refused the same way before it is requested (so https to http to https is refused too), and the `headers` option is sent only to the origin you gave, never to another one a redirect leads to. The body is read as a stream
+and capped at `maxBytes` (10 MiB by default): a `Content-Length` over it fails before the body is read, and a
+body that grows past it is cancelled. Either way the read fails like any other, so the router keeps serving
+the supergraph it has and reports the failure once to `onUnexpected`. The supergraph is a
+[trust root](./router-security.md#the-supergraph-is-a-trust-root).
+
 ## What happens at a swap
 
 1. The new SDL is built as a whole new generation (its schema, its plugins' `onSupergraph` with the one it
@@ -64,7 +82,7 @@ generation. A request that is still running at `drainMs` is aborted after a 1 se
 ## A supergraph that does not build
 
 The old generation keeps serving. The failure goes to `onUnexpected` (once for the same message, until it
-changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, an SDL that
+changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, a body over `maxBytes`, an SDL that
 is not a supergraph, an `onSupergraph` hook that throws. A hook that throws refuses the new supergraph
 before it serves anything. The hook runs while the next generation is built, before the swap, so it can see a
 supergraph that never serves when `dispose()` abandons the reload.
@@ -109,6 +127,8 @@ before `router.ready`.
 | ---------------------------------------- | ------- | ----------------------------------------------------------- |
 | `supergraph: { file, watch? }`           | watched | `watch: false`, or `{ debounceMs }` (whole ms, default 100) |
 | `supergraph: { url, pollMs?, headers? }` | 10 000  | `pollMs: 0` stops polling                                   |
+| `supergraph: { url, allowInsecure? }`    | `false` | plain http outside localhost is refused unless `true`       |
+| `supergraph: { url, maxBytes? }`         | 10 MiB  | whole bytes from 1; a longer body is refused                |
 | `reload: { drainMs }`                    | 30 000  | longest wait before an old generation is disposed of        |
 
 A value that is not a whole number of milliseconds from its minimum to 2147483647 is a

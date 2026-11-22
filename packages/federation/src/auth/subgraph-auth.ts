@@ -8,6 +8,7 @@ import { checkHttp, type Standing, socketChecker } from './check';
 import { selectsFederationField } from './federation-fields';
 import { resolveSubgraphAuth, type SubgraphAuthOptions } from './options';
 import { type Refusal, refusalError, refusalResponse } from './refusal';
+import { socketAge } from './socket-age';
 
 const standingKey = createStateKey<Standing>('subgraphAuth');
 
@@ -35,6 +36,9 @@ const isUpgrade = (request: Request): boolean =>
  *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
  *   socket's first operation and holds for the connection, a refusal
  *   included: a refused socket reconnects with a new token.
+ * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
+ *   default) and never past its token's expiry plus the skew: then it closes
+ *   with 4403, and an operation sent past that moment is refused as expired.
  * - `nonces` makes each token single-use.
  *
  * Put it first in `plugins`.
@@ -57,6 +61,7 @@ export function subgraphAuth(
 ): GraxiaPlugin<unknown, Record<never, never>, 'subgraph-auth'> {
 	const config = resolveSubgraphAuth(options);
 	const checkSocket = socketChecker(config);
+	const watchAge = socketAge(config);
 	const everything = config.protect === 'all';
 
 	return definePlugin<unknown>()({
@@ -77,7 +82,8 @@ export function subgraphAuth(
 		async onParams({ state, connectionParams }) {
 			// Set for a socket operation only, and never forgeable over HTTP.
 			if (connectionParams) {
-				state.set(standingKey, await checkSocket(connectionParams));
+				const standing = await checkSocket(connectionParams);
+				state.set(standingKey, watchAge(connectionParams, standing, state));
 			}
 		},
 		// A socket is refused here, not in onParams: over a socket, core

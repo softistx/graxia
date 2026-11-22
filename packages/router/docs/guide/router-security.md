@@ -286,6 +286,21 @@ export const readOnlyCredential = defineRouterPlugin({
 
 The payload of `onSubgraphRequest` has `body`, the JSON text the call sends and the token covers.
 
+## The supergraph is a trust root
+
+The supergraph decides which URL each subgraph is called at, so whoever can change it decides where the
+signed calls, the `keys`-signed tokens and the propagated headers go. Treat its source like a deploy key:
+
+- Read it over https. A `supergraph: { url }` on plain http outside localhost is refused unless
+  `allowInsecure: true`, and even then anyone on the path can rewrite it.
+- Give a registry its own credentials (`headers: { authorization }`) and keep the url private to the
+  deploy; a `{ file }` should be writable only by the deploy.
+- `maxBytes` (10 MiB by default) bounds what a url can make the router hold in memory.
+- Keep `subgraphs` addresses on a network the router alone reaches, and give the subgraphs
+  [`nonces`](#refuse-direct-calls-to-a-subgraph).
+
+See [supergraph and hot reload](./supergraph-and-hot-reload.md).
+
 ## Limits
 
 - **The token covers the body, not the headers.** A forwarded `authorization` is not signed. Whoever can

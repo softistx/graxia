@@ -4,6 +4,7 @@ import { paramsFromJson } from '../http/params';
 import { isRecord } from '../http/record';
 import type { StateBag } from '../plugins/state';
 import type { Runtime } from '../server/runtime';
+import { webSocketKey } from './handle';
 import { runSubscribe } from './operation';
 import type { ResolvedWebSocket, WebSocketContext } from './options';
 import { type ClientMessage, CloseCode, parseMessage } from './protocol';
@@ -161,6 +162,7 @@ export function createConnection(
 		config.keepAliveMs > 0
 			? setInterval(() => void io.send({ type: 'ping' }), config.keepAliveMs)
 			: undefined;
+	ws.data.state.set(webSocketKey, { close: io.close, signal: c.gone.signal });
 	const unregister = rt.lifecycle.register(io);
 	if (rt.lifecycle.closing) io.close(CloseCode.GoingAway, 'Going away');
 	return {

@@ -4968,6 +4968,31 @@ export const requireClientHeader = definePlugin()({
 });
 ```
 
+### Closing a socket from a plugin
+
+For a socket's operation, `state.get(webSocketKey)` holds a `WebSocketHandle`: `close(code, reason)` closes
+the socket (idempotent, reason cut to 123 bytes) and `signal` aborts when it closes, whoever closed it, so a
+timer you started for the socket can be cleared. It is `undefined` over HTTP and SSE.
+
+```ts
+import { definePlugin, webSocketKey } from '@softistx/graxia';
+
+export const maxAge = definePlugin()({
+	name: 'max-age',
+	onParams: ({ state, connectionParams }) => {
+		const socket = state.get(webSocketKey);
+		if (!connectionParams || !socket) return;
+		const timer = setTimeout(() => socket.close(4403, 'Too old'), 60_000);
+		socket.signal.addEventListener('abort', () => clearTimeout(timer), {
+			once: true,
+		});
+	},
+});
+```
+
+Run the setup once per socket (key it on the `connectionParams` object, which is the same for every operation
+of one socket), not once per operation.
+
 Don't skip on the request's `Upgrade: websocket` header: any HTTP client can send it, so the check would be forgeable.
 A socket opened with no payload gets no skip either; refuse such a socket in `onConnect` (`return connectionParams !== undefined`).
 
@@ -5040,17 +5065,17 @@ You need it only to annotate your own server or `websocket` handler.
 
 ## Close codes
 
-| code | reason                               | when                                                          |
-| ---- | ------------------------------------ | ------------------------------------------------------------- |
-| 1001 | `Going away`                         | `dispose()` closes every open socket                          |
-| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                    |
-| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed  |
-| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload |
-| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                           |
-| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error        |
-| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`       |
-| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                |
-| 4429 | `Too many initialisation requests`   | a second `connection_init`                                    |
+| code | reason                               | when                                                                                                                                                 |
+| ---- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1001 | `Going away`                         | `dispose()` closes every open socket                                                                                                                 |
+| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                                                                                                           |
+| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed                                                                                         |
+| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload                                                                                        |
+| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                                                                                                                  |
+| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error, or a plugin closed the socket with this code (`subgraphAuth`: a socket past its token's age) |
+| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`                                                                                              |
+| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                                                                                                       |
+| 4429 | `Too many initialisation requests`   | a second `connection_init`                                                                                                                           |
 
 ## Observe each socket operation
 
@@ -7562,16 +7587,17 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option          | Type                                       | Default    | Effect                                                                                                  |
-| --------------- | ------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------- |
-| `name`          | `string`                                   | required   | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
-| `keys`          | `{ current, previous? }` or a list of keys | required   | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
-| `protect`       | `'all'` or `'federation'`                  | `'all'`    | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
-| `skewSeconds`   | `number`, zero or more                     | `5`        | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
-| `maxTtlSeconds` | `number`, above zero                       | `300`      | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
-| `nonces`        | `KeyValueCache`                            | none       | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
-| `maxBodyBytes`  | whole `number`, above zero                 | `1048576`  | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
-| `now`           | `() => number`                             | `Date.now` | The clock, in milliseconds. For tests.                                                                  |
+| Option                    | Type                                       | Default         | Effect                                                                                                  |
+| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------- |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket opened with a token stays open. See [WebSocket](#websocket).                    |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                  |
 
 ## What `protect` refuses
 
@@ -7598,7 +7624,7 @@ Each is a `401` with `cache-control: no-store`, `www-authenticate: GraxiaSubgrap
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                                                                                                                                    |
 | `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice or without a nonce (with `nonces`), sent with a `GET`, over a body larger than `maxBodyBytes`, or set to expire later than `maxTtlSeconds` allows. |
-| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew.                                                                                                                                                                                   |
+| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew, or a socket sends an operation after its age limit (see [WebSocket](#websocket)).                                                                                                 |
 
 ```json
 {
@@ -7825,8 +7851,16 @@ socket.send(
 );
 ```
 
-- The token is checked when the socket sends its first operation, and holds for the connection: a
-  long-lived subscription is not cut when the token expires.
+- The token is checked when the socket sends its first operation, and holds for the connection, within
+  the age limit below.
+- **A socket does not outlive its token for ever.** From that first operation, the socket lives until
+  the sooner of `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) and the token's expiry
+  plus `skewSeconds`. Then subgraphAuth closes it with `4403` and the reason "The connection outlived its
+  subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
+  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. The router (or any client) reconnects
+  with a new token. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`, and sign tokens with a longer
+  `ttlSeconds`) for sockets that must live longer; a token's own expiry still caps the socket, so a token
+  signed for 30 seconds closes its socket after 35. The timer is cleared when the socket closes.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`
@@ -8726,6 +8760,29 @@ A `401` with the code `SUBGRAPH_TOKEN_EXPIRED`: the signature is good, and the t
 (30 seconds after signing by default) plus the subgraph's `skewSeconds` (5). Sign a new token for each
 call rather than reusing one. If fresh tokens expire, the two machines' clocks differ: synchronize them
 (NTP), or raise `skewSeconds` on the subgraph.
+
+## The connection outlived its subgraph token: reconnect with a new one.
+
+A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
+lives until the sooner of `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by
+default) and the token's expiry plus the skew, so a leaked token cannot keep a socket for ever. Reconnect
+with a new token: a client that reconnects on close resubscribes, but events published while it is disconnected are not replayed. To keep sockets longer, raise
+`maxConnectionAgeSeconds` and sign the tokens with a longer `ttlSeconds` (up to `maxTtlSeconds`).
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	maxTtlSeconds: 3600,
+	maxConnectionAgeSeconds: 3600,
+});
+```
+
+## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
+
+A `GraxiaConfigError` from `subgraphAuth`: the option is zero, negative, fractional, not a number or too
+large for a timer (about 24.8 days). Leave it out to follow `maxTtlSeconds`.
 
 ## The secret of the subgraph key "2026-11" must be at least 32 bytes
 
@@ -11794,20 +11851,20 @@ Everything `createRouter` takes as data is accepted; the options below are the r
 core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`, `shutdownTimeout`,
 `plugins`, …) keep the meaning they have in `createGraxia` (`node_modules/@softistx/graxia/docs/README.md`).
 
-| Key                                          | Notes                                                                                                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers? }`. Needed unless `subgraphs` is what the router composes.                                                                                                 |
-| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                |
-| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                 |
-| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                                                                                                       |
-| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                     |
-| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                                                                                                      |
-| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                                                                                                |
-| `explain`                                    | `true` or `false`: `extensions.queryPlan` for a request with `x-graxia-explain: 1`, outside production. **On in `dev`** unless the config says `false`. See [explain over HTTP](./plan-cache.md#explain-over-http). |
-| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                                                                                                                     |
-| `health`                                     | `true`, `false` or `{ livePath?, readyPath?, drainDelayMs? }`. **On in the CLI** unless the config says `false`; off in `createRouter`.                                                                             |
-| `dev`                                        | `{ sdl?, watch?, debounceMs?, events?, commands? }` of `graxia-router dev`; ignored by the other commands. See [dev](./dev.md#the-dev-block).                                                                       |
-| `server`                                     | `{ port?, hostname? }` of `start` and `dev` (`dev` listens on `127.0.0.1` when `hostname` is unset). `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.                                       |
+| Key                                          | Notes                                                                                                                                                                                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers?, allowInsecure?, maxBytes? }` (https outside localhost unless `allowInsecure`; body capped at `maxBytes`, 10 MiB). Needed unless `subgraphs` is what the router composes. |
+| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                               |
+| `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                                |
+| `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                                                                                                                      |
+| `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                                    |
+| `planCache`                                  | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                                                                                                                     |
+| `subscriptions`                              | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                                                                                                               |
+| `explain`                                    | `true` or `false`: `extensions.queryPlan` for a request with `x-graxia-explain: 1`, outside production. **On in `dev`** unless the config says `false`. See [explain over HTTP](./plan-cache.md#explain-over-http).                |
+| `subgraphTimeoutMs`, `forwardSubgraphErrors` | As in the [options table](./router.md#options).                                                                                                                                                                                    |
+| `health`                                     | `true`, `false` or `{ livePath?, readyPath?, drainDelayMs? }`. **On in the CLI** unless the config says `false`; off in `createRouter`.                                                                                            |
+| `dev`                                        | `{ sdl?, watch?, debounceMs?, events?, commands? }` of `graxia-router dev`; ignored by the other commands. See [dev](./dev.md#the-dev-block).                                                                                      |
+| `server`                                     | `{ port?, hostname? }` of `start` and `dev` (`dev` listens on `127.0.0.1` when `hostname` is unset). `port` is the config's, else `PORT`, else `4000`; `0` picks a free port.                                                      |
 
 ## How a config is checked
 
@@ -14037,6 +14094,21 @@ export const readOnlyCredential = defineRouterPlugin({
 
 The payload of `onSubgraphRequest` has `body`, the JSON text the call sends and the token covers.
 
+## The supergraph is a trust root
+
+The supergraph decides which URL each subgraph is called at, so whoever can change it decides where the
+signed calls, the `keys`-signed tokens and the propagated headers go. Treat its source like a deploy key:
+
+- Read it over https. A `supergraph: { url }` on plain http outside localhost is refused unless
+  `allowInsecure: true`, and even then anyone on the path can rewrite it.
+- Give a registry its own credentials (`headers: { authorization }`) and keep the url private to the
+  deploy; a `{ file }` should be writable only by the deploy.
+- `maxBytes` (10 MiB by default) bounds what a url can make the router hold in memory.
+- Keep `subgraphs` addresses on a network the router alone reaches, and give the subgraphs
+  [`nonces`](#refuse-direct-calls-to-a-subgraph).
+
+See [supergraph and hot reload](./supergraph-and-hot-reload.md).
+
 ## Limits
 
 - **The token covers the body, not the headers.** A forwarded `authorization` is not signed. Whoever can
@@ -14544,6 +14616,24 @@ only once the new supergraph is serving: a build that failed is tried again at t
 takes 30 seconds at most, polls never overlap, and the timer does not keep the process alive. The url is
 never quoted with its credentials in a message.
 
+The url is read over https. A plain `http:` url is refused at `createRouter` unless its host is `localhost`,
+`127.0.0.1` or `::1`, or `allowInsecure: true` is set (for a network you trust, such as a private mesh):
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'http://registry.internal/supergraph.graphql',
+		allowInsecure: true,
+	},
+});
+```
+
+The router follows redirects itself, up to 5: a hop to plain http outside localhost is refused the same way before it is requested (so https to http to https is refused too), and the `headers` option is sent only to the origin you gave, never to another one a redirect leads to. The body is read as a stream
+and capped at `maxBytes` (10 MiB by default): a `Content-Length` over it fails before the body is read, and a
+body that grows past it is cancelled. Either way the read fails like any other, so the router keeps serving
+the supergraph it has and reports the failure once to `onUnexpected`. The supergraph is a
+[trust root](./router-security.md#the-supergraph-is-a-trust-root).
+
 ## What happens at a swap
 
 1. The new SDL is built as a whole new generation (its schema, its plugins' `onSupergraph` with the one it
@@ -14560,7 +14650,7 @@ generation. A request that is still running at `drainMs` is aborted after a 1 se
 ## A supergraph that does not build
 
 The old generation keeps serving. The failure goes to `onUnexpected` (once for the same message, until it
-changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, an SDL that
+changes or a reload succeeds): an unreadable or empty file, a registry that answers an error, a body over `maxBytes`, an SDL that
 is not a supergraph, an `onSupergraph` hook that throws. A hook that throws refuses the new supergraph
 before it serves anything. The hook runs while the next generation is built, before the swap, so it can see a
 supergraph that never serves when `dispose()` abandons the reload.
@@ -14605,6 +14695,8 @@ before `router.ready`.
 | ---------------------------------------- | ------- | ----------------------------------------------------------- |
 | `supergraph: { file, watch? }`           | watched | `watch: false`, or `{ debounceMs }` (whole ms, default 100) |
 | `supergraph: { url, pollMs?, headers? }` | 10 000  | `pollMs: 0` stops polling                                   |
+| `supergraph: { url, allowInsecure? }`    | `false` | plain http outside localhost is refused unless `true`       |
+| `supergraph: { url, maxBytes? }`         | 10 MiB  | whole bytes from 1; a longer body is refused                |
 | `reload: { drainMs }`                    | 30 000  | longest wait before an old generation is disposed of        |
 
 A value that is not a whole number of milliseconds from its minimum to 2147483647 is a
@@ -15318,6 +15410,36 @@ A `GraxiaConfigError` at `createRouter` (or in the config check): the url parses
 createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
 createRouter({ supergraph: { file: 'supergraph.graphql' } });
 ```
+
+### supergraph.url is plain http on "registry.example.com": the supergraph decides where signed calls go, so it is read over https.
+
+A `GraxiaConfigError` at `createRouter`, or the same text naming `the supergraph url "…"` when a redirect leads to plain http. The hop is refused before it is requested, so no header is sent to it. A `supergraph.url` on `http:` is accepted only for `localhost`, `127.0.0.1` and `::1`. Use https, or opt in for a network you trust:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({
+	supergraph: { url: 'http://registry.internal/sdl', allowInsecure: true },
+});
+```
+
+### The router could not read the supergraph url "…": the body is over supergraph.maxBytes (10485760 bytes)
+
+The url answered a `Content-Length`, or a stream, longer than `maxBytes` (10 MiB by default). The read is cancelled; at start `router.ready` rejects with it, later the router keeps serving its current supergraph and reports it once to `onUnexpected`. Check that the url answers the SDL (and not a page or a download), or raise the cap:
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/sdl',
+		maxBytes: 50 * 1024 * 1024,
+	},
+});
+```
+
+Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`.
+
+### The router could not read the supergraph url "…": it redirected more than 5 times
+
+The url answered a chain of more than five redirects (or a loop). The router follows redirects by hand, checking each hop against the https rule before requesting it, and sends the `headers` option only to the origin it was given. Put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
 
 ### The router could not read the supergraph file or url
 
