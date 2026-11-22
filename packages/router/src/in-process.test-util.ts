@@ -26,6 +26,8 @@ export interface InProcessFixture {
 	/** The url of each request, in arrival order. */
 	readonly urls: string[];
 	readonly log: string[];
+	/** The abort signal of every request an app received, in arrival order. */
+	readonly signals: AbortSignal[];
 	readonly knobs: Knobs;
 	reset(): void;
 	dispose(): Promise<void>;
@@ -46,7 +48,8 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 	const calls: SubgraphCall[] = [];
 	const urls: string[] = [];
 	const log: string[] = [];
-	const knobs: Knobs = { renameDelayMs: 0, slowMs: 0 };
+	const signals: AbortSignal[] = [];
+	const knobs: Knobs = { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 };
 	const state = initialState();
 	const app = (name: string, schema: GraphQLSchema): RecordedApp => {
 		const auth = options.auth?.[name];
@@ -63,6 +66,7 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 					variables?: Record<string, unknown>;
 				};
 				urls.push(request.url);
+				signals.push(request.signal);
 				calls.push({
 					subgraph: name,
 					query: body.query,
@@ -84,12 +88,14 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 		calls,
 		urls,
 		log,
+		signals,
 		knobs,
 		reset() {
 			calls.length = 0;
 			urls.length = 0;
 			log.length = 0;
-			Object.assign(knobs, { renameDelayMs: 0, slowMs: 0 });
+			signals.length = 0;
+			Object.assign(knobs, { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 });
 			Object.assign(state, initialState());
 		},
 		async dispose() {

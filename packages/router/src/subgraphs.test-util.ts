@@ -14,6 +14,8 @@ export interface Knobs {
 	renameDelayMs: number;
 	/** Milliseconds `Query.slow` waits before it answers. */
 	slowMs: number;
+	/** Milliseconds a `User.name` read waits before it answers: the slow entity fetch. */
+	nameDelayMs: number;
 }
 
 export const USERS = `${LINK}
@@ -118,7 +120,10 @@ export function usersSchema(state: State, knobs: Knobs, log: string[]) {
 			User: {
 				__resolveReferences: (refs: readonly Ref[]) =>
 					refs.map((ref) => ({ id: ref.id })),
-				name: (user: Ref) => state.names[user.id],
+				name: async (user: Ref) => {
+					await sleep(knobs.nameDelayMs);
+					return state.names[user.id];
+				},
 			},
 		},
 	});

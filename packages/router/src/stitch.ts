@@ -1,5 +1,5 @@
 import { getStitchedSchemaFromSupergraphSdl } from '@graphql-tools/federation';
-import { GraxiaConfigError } from '@softistx/graxia';
+import { GraxiaConfigError, withIncrementalDirectives } from '@softistx/graxia';
 import {
 	type ConstDirectiveNode,
 	type DocumentNode,
@@ -171,5 +171,9 @@ export function stitchSupergraph(
 			options.phases.hooks.onPlan,
 			(graph) => graphs.get(graph)?.name ?? graph,
 		);
-	return { schema, subgraphs: [...subgraphs.values()] };
+	// The stitched schema lacks `@defer` and `@stream`; core's executor serves them.
+	return {
+		schema: withIncrementalDirectives(schema),
+		subgraphs: [...subgraphs.values()],
+	};
 }

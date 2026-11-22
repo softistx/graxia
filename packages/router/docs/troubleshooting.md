@@ -21,7 +21,9 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [A subgraph does not receive a header of the client](#a-subgraph-does-not-receive-a-header-of-the-client)
 - [A subgraph refuses the router: SUBGRAPH_TOKEN_REQUIRED or SUBGRAPH_TOKEN_INVALID](#a-subgraph-refuses-the-router-subgraph_token_required-or-subgraph_token_invalid)
-- [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
+- [A deferred part arrives with the rest](#a-deferred-part-arrives-with-the-rest)
+- [@stream on a root field answers INCREMENTAL_NOT_SUPPORTED](#stream-on-a-root-field-answers-incremental_not_supported)
+- [A deferred field is null](#a-deferred-field-is-null)
 
 **`createRouter`**
 
@@ -283,12 +285,26 @@ The subgraph uses `subgraphAuth` and answered `401`. At start, `router.ready` re
 
 A subgraph with `nonces` accepts the router's calls: each token carries its own nonce, retries included.
 
-### Unknown directive "@defer". (`GRAPHQL_VALIDATION_FAILED`)
+### A deferred part arrives with the rest
 
-A client used `@defer` (or `@stream`). The router's schema does not define them yet, so validation refuses
-the operation: incremental delivery across subgraphs is on the [roadmap](./roadmap.md). Remove the
-directive from the operation, or turn it off in the client (in Relay and Apollo Client it is opt-in per
-fragment).
+A query with `@defer` answers in one payload, or its deferred part comes at once after the first. The
+router defers across subgraph fetches, not inside one: fields owned by the subgraph that answers the root
+field come in the same answer, so deferring them gains nothing. Defer a fragment on an entity whose
+fields another subgraph owns (`author { id ... @defer { name } }`), and ask with
+`Accept: multipart/mixed` or `text/event-stream`. Before this release the router refused `@defer` as an
+unknown directive; that error is gone, and an `Accept` with neither format gets `INCREMENTAL_NOT_SUPPORTED`
+from core.
+
+### `@stream` on a root field answers `INCREMENTAL_NOT_SUPPORTED`
+
+`{ products @stream(initialCount: 1) { id } }` is forwarded to the subgraph, which answers JSON only. Put
+`@stream` on a list below the root field, or read the root list whole.
+
+### A deferred field is `null`
+
+`... @defer { author { name } }` on a value type (a type without `@key`) answers `author: null`: the
+router cannot fetch the field later without a key. Defer fields of an entity (`author { id ... @defer {
+name } }`), or remove the `@defer`.
 
 ## `createRouter`
 

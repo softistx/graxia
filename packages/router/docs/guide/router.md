@@ -295,6 +295,50 @@ of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
 | `subgraphTimeoutMs`     | `number`                                       | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                     |
 | `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                        | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                         |
 
+## `@defer` and `@stream`
+
+The router serves incremental delivery with core's executor over the stitched schema, in the same
+formats as any graxia endpoint: `multipart/mixed` and server-sent events (see
+[`@defer` and `@stream`](../../../core/docs/guide/incremental.md)). A client that sends `@defer` and an
+`Accept` for one of them gets the initial payload first and the deferred ones as they are ready.
+
+```graphql
+query {
+	latestReview {
+		body
+		author {
+			id
+			... @defer {
+				name # a field of an entity another subgraph owns
+			}
+		}
+	}
+}
+```
+
+Here the initial payload carries the review's `body` and the author's `id`; the router then fetches the
+author's `name` from the subgraph that owns it and sends it as the deferred payload. The initial payload does not wait for that
+fetch.
+
+- **The gain is across entity boundaries.** The router defers its own steps, not the subgraphs': the
+  fields of one subgraph fetch arrive together, in one answer, so a deferred fragment gains only when it
+  needs a fetch of another subgraph (or of the same one, for an entity). Subgraph-level `@defer` is on the
+  [roadmap](../roadmap.md).
+- **A deferred fragment needs an entity to refetch.** The router can fetch a deferred field later only
+  from a parent it can address by key (an entity). Deferring fields of a value type (one without `@key`)
+  answers those fields `null`.
+- **`@stream`** works on a list below a root field: the subgraph returns the list whole and the router
+  streams what it holds, `initialCount` items first. On a root field the directive reaches the subgraph,
+  which refuses it with `INCREMENTAL_NOT_SUPPORTED`; streaming from a subgraph is on the
+  [roadmap](../roadmap.md).
+- **Leaving cancels.** When the client disconnects, or `dispose()` runs past its drain, the operation's
+  signal aborts and the router aborts its pending subgraph fetches (the `fetch` of an in-process
+  subgraph sees `request.signal` abort).
+- Hooks, masking, limits and the router plugin phases apply as for any operation; a subgraph error in a
+  deferred part is masked like one in the initial payload.
+- An operation with `@defer` and an `Accept` that names neither format is refused with
+  `INCREMENTAL_NOT_SUPPORTED`, as core does.
+
 ## Testing
 
 The router works with core's test client, in process and without a socket. The shortest setup hands the
@@ -362,7 +406,7 @@ The cases the router does not pass:
 These come with the next steps of the [roadmap](../roadmap.md):
 
 - **Subscriptions**: a subscription sent to the router is refused with `SUBSCRIPTION_NOT_SUPPORTED`.
-- **`@defer` and `@stream`** across subgraphs.
+- **`@defer` inside a subgraph**: a subgraph's own fields arrive together; see [`@defer` and `@stream`](#defer-and-stream).
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.

@@ -73,6 +73,7 @@ export type {
 } from './rate-limit/types';
 export { DEFAULT_LIMIT_CODE } from './rate-limit/types';
 export { createSchema } from './schema/create-schema';
+export { withIncrementalDirectives } from './schema/directives';
 export type { TypeDefs } from './schema/typedefs';
 export type {
 	EnumValues,
