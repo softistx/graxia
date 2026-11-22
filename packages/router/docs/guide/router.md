@@ -158,19 +158,23 @@ The subgraphs keep their own limits and checks; a subgraph that must only answer
 
 `createRouter` adds plugins of its own through core's
 [`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
-In every stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
+In every core stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
 before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
 listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
 `router:…`. `createRouter` does not take `internalPlugins` itself.
 
-| Plugin                  | Added                                                         | What it does                                                                                      |
-| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `router:critical-error` | always                                                        | applies the [`data: null` rule](./errors.md#errors-that-null-the-whole-response)                  |
-| `router:state`          | when a plugin of yours hooks a phase of an operation          | carries the operation's state to the subgraph calls, for the [router phases](./router-plugins.md) |
-| one per `onSupergraph`  | when a plugin of yours has the hook, under that plugin's name | runs the hook as its `setup`, so a hook that throws is named like a `setup` that throws           |
+| Plugin                  | Added                                                         | What it does                                                                                            |
+| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `router:critical-error` | always                                                        | applies the [`data: null` rule](./errors.md#errors-that-null-the-whole-response)                        |
+| `router:state`          | always                                                        | carries the operation's state to the subgraph calls, for the [router phases](./router-plugins.md)       |
+| `router:propagate`      | always                                                        | forwards the headers `propagate` names and the router's `x-request-id`, and sends response headers back |
+| `router:sign`           | when `keys` is set                                            | signs each call to a subgraph, after every hook of yours                                                |
+| one per `onSupergraph`  | when a plugin of yours has the hook, under that plugin's name | runs the hook as its `setup`, so a hook that throws is named like a `setup` that throws                 |
 
 The phases of a [router plugin](./router-plugins.md) (`onPlan`, `onSubgraphRequest`…) are not core stages
-and are not reached through this seam: they run in the order of your `plugins`.
+and are not reached through this seam: they run in the order of your `plugins`, with `router:propagate`
+before all of them (`enforce: 'pre'` included) and `router:sign` after all of them (`enforce: 'post'`
+included): see [plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
 A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router serves one
 supergraph today (replacing it comes later, roadmap Next), and this will hold whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
@@ -221,13 +225,15 @@ with a type argument on the direct call: it turns inference, and so the check, o
   the products subgraph and one to the reviews subgraph, not 51.
 - **Mutations run in order**: the root fields of a mutation are sent one after the other, each waiting for
   the one before, also when they belong to different subgraphs.
-- **No client header is forwarded.** A subgraph receives `content-type: application/json` and the
-  `accept` header above, and nothing of the client's request (no `authorization`, no `cookie`). Passing
-  headers by allow-list is on the [roadmap](../roadmap.md).
+- **Headers cross by allow-list.** A subgraph receives `content-type: application/json`, the `accept`
+  header above and `x-request-id`, the router's id for the client's request; nothing of the client's
+  request (no `authorization`, no `cookie`) unless [`propagate`](./router-security.md) names it. No header
+  of a subgraph's response reaches the client either, `set-cookie` included, unless it is named.
 - **With `keys`, each call is signed.** It also carries `x-graxia-subgraph-token`, signed for the
   subgraph's name and that exact body, which a subgraph checks with `subgraphAuth`. The `name` given to
   `subgraphAuth` must equal the subgraph's name at the router: the key of its entry in `subgraphs`, or its
-  name in the supergraph. See [signed calls](./in-process-subgraphs.md#signed-calls-keys).
+  name in the supergraph. Each token has a nonce and a short life. See
+  [signed calls](./router-security.md#signed-calls-keys-and-signing).
 - **A client that leaves aborts the calls.** When the client's request is aborted, the subgraph calls in
   flight are aborted too.
 - **Redirects are not followed.** A subgraph that answers a 3xx fails with `SUBGRAPH_BAD_RESPONSE`: the
@@ -278,13 +284,15 @@ The router's own options; every other option is `createGraxia`'s, documented in
 below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
 of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
 
-| Option                  | Type                                          | Default                                         | Effect                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | --------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supergraph`            | `string`                                      | none                                            | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                         |
-| `subgraphs`             | `Record<string, entry>`                       | `{}`                                            | With `supergraph`: changes the url or the timeout of a subgraph (`{ url?, timeoutMs? }`) or serves it from an app, by its composed name; an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs? }` or `{ url, sdl?, timeoutMs? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
-| `keys`                  | `{ kid, secret }` or `{ current, previous? }` | none                                            | Signs every call to a subgraph (`x-graxia-subgraph-token`), for subgraphs that use `subgraphAuth`; see [signed calls](./in-process-subgraphs.md#signed-calls-keys).                                                                                                                                                                                                                |
-| `subgraphTimeoutMs`     | `number`                                      | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                     |
-| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                       | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                         |
+| Option                  | Type                                           | Default                                         | Effect                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ---------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`            | `string`                                       | none                                            | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                         |
+| `subgraphs`             | `Record<string, entry>`                        | `{}`                                            | With `supergraph`: changes the url or the timeout of a subgraph (`{ url?, timeoutMs? }`) or serves it from an app, by its composed name; an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs? }` or `{ url, sdl?, timeoutMs? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
+| `keys`                  | `{ kid, secret }` or `{ current, previous? }`  | none                                            | Signs every call to a subgraph (`x-graxia-subgraph-token`, with a nonce), for subgraphs that use `subgraphAuth`; see [router security](./router-security.md#signed-calls-keys-and-signing).                                                                                                                                                                                        |
+| `signing`               | `{ ttlSeconds? }`                              | `{ ttlSeconds: 30 }`                            | The life of each token, in seconds. Needs `keys`.                                                                                                                                                                                                                                                                                                                                  |
+| `propagate`             | `{ headers?, responseHeaders?, perSubgraph? }` | none                                            | The client's request headers forwarded to subgraphs and the subgraphs' response headers sent back, by name; nothing crosses by default. See [router security](./router-security.md).                                                                                                                                                                                               |
+| `subgraphTimeoutMs`     | `number`                                       | `30_000`                                        | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                     |
+| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                        | `'coded'` in production, `'verbatim'` elsewhere | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                         |
 
 ## Testing
 
@@ -354,7 +362,6 @@ These come with the next steps of the [roadmap](../roadmap.md):
 
 - **Subscriptions**: a subscription sent to the router is refused with `SUBSCRIPTION_NOT_SUPPORTED`.
 - **`@defer` and `@stream`** across subgraphs.
-- **Headers** forwarded to subgraphs.
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.

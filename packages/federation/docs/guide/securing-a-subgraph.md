@@ -101,8 +101,8 @@ The codes are typed: importing `@softistx/graxia-federation` adds them to `Graxi
 
 `@softistx/graxia-router` signs for you: give `createRouter` the key in its `keys` option, and every call
 to every subgraph carries a token, the SDL read at start included (see the router's
-[signed calls](../../../router/docs/guide/in-process-subgraphs.md#signed-calls-keys)). It signs without a
-nonce, so leave `nonces` off for a subgraph the router calls. For anything else that calls a protected
+[signed calls](../../../router/docs/guide/router-security.md#signed-calls-keys-and-signing)). Each of its
+tokens has a nonce, so a subgraph with `nonces` accepts the router's calls. For anything else that calls a protected
 subgraph (a script that fetches the SDL for composition, a test, your own gateway), sign with the `./token`
 subpath, which has no dependency on the rest of the package:
 
@@ -268,7 +268,8 @@ const keys = {
 subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
 ```
 
-With `nonces`, the router has to sign with `nonce: true`; a token without a nonce is refused. Each
+With `nonces`, a token without a nonce is refused: `@softistx/graxia-router` puts one in each token, and
+your own caller signs with `nonce: true`. Each
 nonce is kept until its token expires. A subgraph that runs in several processes shares the cache
 (`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The cache is
 read, then written: two copies of one token that arrive at the same instant can both pass. When the

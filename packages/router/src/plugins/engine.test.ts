@@ -26,6 +26,26 @@ describe('createRouterPluginEngine', () => {
 		expect(hooks.onSupergraph).toEqual([]);
 	});
 
+	test('built-ins sit around the host plugins, whatever their enforce', () => {
+		const named = (name: string, enforce?: 'pre' | 'post') =>
+			defineRouterPlugin({ name, enforce, onSubgraphRequest: () => {} });
+		const first = named('first', 'post');
+		const last = named('last', 'pre');
+		const engine = createRouterPluginEngine(
+			[named('post', 'post'), named('pre', 'pre')],
+			{ first: [first], last: [last] },
+		);
+		expect(engine.hooks.onSubgraphRequest.map((hook) => hook.plugin)).toEqual([
+			'first',
+			'pre',
+			'post',
+			'last',
+		]);
+		expect(engine.internal).toEqual([first, last]);
+		expect(engine.perCall).toBe(true);
+		expect(createRouterPluginEngine([]).internal).toEqual([]);
+	});
+
 	test('a hook keeps its plugin as this', () => {
 		class Counting {
 			readonly name = 'counting';

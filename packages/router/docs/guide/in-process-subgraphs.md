@@ -168,7 +168,8 @@ It is typed: when the app's host context has required keys, passing the app bare
 the type of such an entry, `SubgraphApp<HostCtx>` the type of its app.
 
 The client's request never reaches a subgraph: `serverContext` is a constant of the router, not something
-derived from each request. Passing headers to subgraphs is on the [roadmap](../roadmap.md).
+derived from each request. To pass headers of the client to a subgraph, name them in
+[`propagate`](./router-security.md).
 
 ## Signed calls: `keys`
 
@@ -205,10 +206,13 @@ off. Without `keys` nothing is signed.
   refused with `SUBGRAPH_TOKEN_INVALID`.
 - **A bad key throws at once.** A key that cannot sign (a secret under 32 bytes, an empty `kid`) is a
   `GraxiaConfigError` thrown by `createRouter`, not a failure of the first call.
-- **No nonce and no ttl yet.** The router signs with the default life of 30 seconds and without a nonce.
-  A subgraph whose `subgraphAuth` has [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay)
-  refuses a token without one, so it refuses the router's calls today; leave `nonces` off for a subgraph
-  the router calls. Both settings are on the [roadmap](../roadmap.md).
+- **A nonce and a short life.** Each token has its own nonce and expires after 30 seconds
+  (`signing: { ttlSeconds }` changes it), so a subgraph whose `subgraphAuth` has
+  [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay) accepts the router's calls,
+  each once.
+
+[Router security](./router-security.md) has the rest: refusing direct calls, rotating the key, and the
+headers that cross the router.
 
 ## Over a supergraph you already have
 

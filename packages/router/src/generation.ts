@@ -5,12 +5,12 @@ import {
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
 import { ROUTER_PLUGINS } from './critical';
-import type { Signer } from './executor/call';
 import type { RouterOptions } from './options';
 import { NO_PHASES, type RouterPluginEngine } from './plugins/engine';
 import { carryState } from './plugins/state';
 import { supergraphPlugins } from './plugins/supergraph';
 import type { SupergraphInfo } from './plugins/types';
+import type { Propagation } from './security/propagate';
 import { type RouterSubgraph, stitchSupergraph } from './stitch';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
@@ -36,10 +36,10 @@ export interface Generation<HostCtx extends object> {
 
 /** What a generation takes from the router it belongs to. */
 export interface GenerationParts {
-	/** Signs each call to a subgraph, when the router has `keys`. */
-	readonly sign?: Signer | undefined;
-	/** The router phases of the host's plugins; none by default. */
+	/** The router phases: the host's plugins between the router's built-ins; none by default. */
 	readonly phases?: RouterPluginEngine | undefined;
+	/** The checked `propagate` option. */
+	readonly propagation?: Propagation | undefined;
 	/** The host's plugins as this generation runs them (see `createPluginLifecycle`); the `plugins` option by default. */
 	readonly plugins?: NonNullable<GraxiaOptions['plugins']> | undefined;
 	/** The supergraph this one replaces. */
@@ -51,7 +51,7 @@ export interface GenerationParts {
  * at start); the edge options go to `createGraxia` unchanged, the router's
  * own plugins as its `internalPlugins`: the critical-error rule, the
  * operation's state for the executors when a plugin hooks a phase of an
- * operation, and the `onSupergraph` hooks.
+ * operation, the built-ins of the phases, and the `onSupergraph` hooks.
  */
 export function createGeneration<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx> & { supergraph: string },
@@ -64,11 +64,13 @@ export function createGeneration<HostCtx extends object>(
 		subgraphTimeoutMs: _timeout,
 		forwardSubgraphErrors: _forward,
 		keys: _keys,
+		signing: _signing,
+		propagate: _propagate,
 		...edge
 	} = options;
 	const phases = parts.phases ?? NO_PHASES;
 	const stitched = stitchSupergraph(
-		{ ...options, sign: parts.sign, phases },
+		{ ...options, propagation: parts.propagation, phases },
 		exposeErrors,
 	);
 	const info: SupergraphInfo = {
@@ -85,6 +87,7 @@ export function createGeneration<HostCtx extends object>(
 		internalPlugins: [
 			...ROUTER_PLUGINS,
 			...(phases.perOperation ? [carryState] : []),
+			...phases.internal,
 			...supergraphPlugins(
 				phases.hooks.onSupergraph,
 				previous ? { ...info, previous } : info,

@@ -19,6 +19,8 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
 - [Subscriptions are served over server-sent events … or WebSocket](#subscriptions-are-served-over-server-sent-events-send-accept-textevent-stream-or-websocket-graphql-transport-ws-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
+- [A subgraph does not receive a header of the client](#a-subgraph-does-not-receive-a-header-of-the-client)
+- [A subgraph refuses the router: SUBGRAPH_TOKEN_REQUIRED or SUBGRAPH_TOKEN_INVALID](#a-subgraph-refuses-the-router-subgraph_token_required-or-subgraph_token_invalid)
 - [Unknown directive "@defer".](#unknown-directive-defer-graphql_validation_failed)
 
 **`createRouter`**
@@ -35,6 +37,12 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [subgraphs.users.path must start with "/"](#subgraphsuserspath-must-start-with--like-the-path-option-of-the-app-got-graphql)
 - [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
 - [The secret of the subgraph key "2026-11" must be at least 32 bytes](#the-secret-of-the-subgraph-key-2026-11-must-be-at-least-32-bytes-generate-one-with-cryptogetrandomvaluesnew-uint8array32)
+- [The signing option of createRouter needs the keys option](#the-signing-option-of-createrouter-needs-the-keys-option-without-a-key-no-call-is-signed)
+- [signing.ttlSeconds must be a positive number of seconds](#signingttlseconds-must-be-a-positive-number-of-seconds-such-as-30)
+- [The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }](#the-propagate-option-of-createrouter-must-be--headers-responseheaders-persubgraph--each-list-an-array-of-header-names)
+- [propagate.headers cannot forward "connection"](#propagateheaders-cannot-forward-connection-it-is-a-hop-by-hop-header-which-belongs-to-one-connection)
+- [propagate.responseHeaders cannot send back "content-length"](#propagateresponseheaders-cannot-send-back-content-length-the-router-sets-it-itself-on-its-response)
+- [propagate.perSubgraph names "billing"](#propagatepersubgraph-names-billing-which-the-supergraph-does-not-have-its-subgraphs-are-users-products)
 - [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
 - [The router has not composed its subgraphs yet](#the-router-has-not-composed-its-subgraphs-yet-await-routerready-before-using-routerschema)
 - [The router was disposed before it composed its subgraphs](#the-router-was-disposed-before-it-composed-its-subgraphs-create-it-again)
@@ -49,7 +57,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 
 - [Plugin "registry" failed during setup: its onSupergraph hook threw: …](#plugin-registry-failed-during-setup-its-onsupergraph-hook-threw-)
 - [Plugin "slow" onPlan must be synchronous: it returned a promise](#plugin-slow-onplan-must-be-synchronous-it-returned-a-promise)
-- [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run)
+- [A subgraph call was made without the context of its operation](#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
@@ -229,6 +237,47 @@ router's schema has none, so validation refuses the operation before any subgrap
 the subgraph that owns the subscription is in the supergraph and compose again; the router will then
 answer with `SUBSCRIPTION_NOT_SUPPORTED`, above, until it serves subscriptions.
 
+### A subgraph does not receive a header of the client
+
+Not an error message: the subgraph reads no `authorization`, no `cookie`, or its `set-cookie` never
+reaches the browser. Nothing crosses the router unless [`propagate`](./guide/router-security.md) names it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const supergraph: string;
+
+const router = createRouter({
+	supergraph,
+	propagate: {
+		headers: ['authorization'],
+		perSubgraph: {
+			accounts: { headers: ['cookie'], responseHeaders: ['set-cookie'] },
+		},
+	},
+});
+```
+
+When the header is named and still missing: the client named it in its `connection` header (it is then
+hop-by-hop for that request), a plugin's `onSubgraphRequest` removed it, or the operation was run with
+`router.execute()`, which has no HTTP request to take headers from. An `x-request-id` a subgraph receives
+is the router's own, never the client's.
+
+### A subgraph refuses the router: SUBGRAPH_TOKEN_REQUIRED or SUBGRAPH_TOKEN_INVALID
+
+The subgraph uses `subgraphAuth` and answered `401`. At start, `router.ready` rejects with
+`The router could not read the SDL of the users subgraph: …`; later, the fields of that subgraph are
+`null` with the subgraph's error.
+
+- `SUBGRAPH_TOKEN_REQUIRED`: the router has no `keys`, so it signs nothing. Give it the key.
+- `SUBGRAPH_TOKEN_INVALID`: the router signs with a key the subgraph does not accept (another secret, or
+  a `kid` it no longer has: see [rotating the key](./guide/router-security.md#rotate-the-key)); the `name`
+  given to `subgraphAuth` is not the subgraph's name at the router; `signing.ttlSeconds` is above the
+  subgraph's `maxTtlSeconds`; or the two clocks differ by more than the subgraph's `skewSeconds` plus the
+  token's life.
+
+A subgraph with `nonces` accepts the router's calls: each token carries its own nonce, retries included.
+
 ### Unknown directive "@defer". (`GRAPHQL_VALIDATION_FAILED`)
 
 A client used `@defer` (or `@stream`). The router's schema does not define them yet, so validation refuses
@@ -354,6 +403,73 @@ if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
 
 const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
 ```
+
+### The signing option of createRouter needs the keys option: without a key no call is signed
+
+`signing` sets how the router signs, and there is no `keys` to sign with. Add `keys`, or remove `signing`.
+The other form is `The signing option of createRouter must be an object, such as { ttlSeconds: 30 }.`, for
+a number or a string passed as `signing`.
+
+### signing.ttlSeconds must be a positive number of seconds, such as 30
+
+`ttlSeconds` is `0`, negative, `NaN`, `Infinity` or not a number (a value read from the environment is a
+string: convert it). It is the life of each token in seconds; keep it at or under the `maxTtlSeconds` of
+the subgraphs (300 by default), or they refuse the token.
+
+### The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }, each list an array of header names
+
+`propagate` is an array, a string or `null`, `perSubgraph` is not an object, or one of its entries is not
+`{ headers?, responseHeaders? }`. Two related messages name the list:
+
+- `propagate.headers must be an array of header names, such as ['authorization'].`: the list is a bare
+  string or another value.
+- `propagate.headers holds "x tenant", which is not a header name.`: an entry is not a string, is empty,
+  or has a character a header name cannot have (a space, a colon, a `*`). There is no wildcard: name each
+  header.
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+declare const supergraph: string;
+
+const router = createRouter({
+	supergraph,
+	propagate: {
+		headers: ['authorization'],
+		responseHeaders: ['x-ratelimit-remaining'],
+	},
+});
+```
+
+### propagate.headers cannot forward "connection": it is a hop-by-hop header, which belongs to one connection
+
+A list of request headers (`propagate.headers` or `propagate.perSubgraph.<name>.headers`) names a header
+the router never forwards. The end of the message says why:
+
+| Named                                                                                                                                                  | The message ends with                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `proxy-connection`, `te`, `trailer`, `transfer-encoding`, `upgrade`, `expect` | `it is a hop-by-hop header, which belongs to one connection.` |
+| `host`, `content-length`, `content-type`, `content-encoding`, `accept`                                                                                 | `the router sets it itself on each call.`                     |
+| `x-request-id`                                                                                                                                         | `the router sends its own request id to the subgraphs.`       |
+| `x-graxia-subgraph-token`                                                                                                                              | `the router signs its calls itself (the keys option).`        |
+
+Remove the name. To give subgraphs a value of your own on each call, set it in a
+[router plugin](./guide/router-plugins.md#onsubgraphrequest) under another header name.
+
+### propagate.responseHeaders cannot send back "content-length": the router sets it itself on its response
+
+A list of response headers (`propagate.responseHeaders` or `propagate.perSubgraph.<name>.responseHeaders`)
+names a header the router never takes from a subgraph: `content-length`, `content-type` and
+`content-encoding` describe the router's own response body; `x-request-id` (`the router answers with its
+own request id.`) is the router's; and the hop-by-hop headers (`it is a hop-by-hop header, which belongs
+to one connection.`) belong to the connection between the router and the subgraph. A header the subgraph
+names in its own `Connection` response header is not sent back either, even when listed. Remove the name.
+
+### propagate.perSubgraph names "billing", which the supergraph does not have. Its subgraphs are: users, products.
+
+A key of `propagate.perSubgraph` is not the name of a subgraph; the message lists the names, case
+included. With `supergraph`, `createRouter` throws it; when the router composes its subgraphs,
+`router.ready` rejects with it.
 
 ### subgraphs.users has both app and url: an app is called in this process and gives its own SDL
 
@@ -543,19 +659,18 @@ export const budget = defineRouterPlugin({
 });
 ```
 
-### A subgraph call was made without the context of its operation, so the router plugins cannot run
+### A subgraph call was made without the context of its operation, so the router cannot forward its headers or run its plugins
 
 The whole message adds: `A plugin that replaces the execute function must pass on the contextValue it was
 given.` It is a `GraxiaConfigError` thrown when a subgraph is about to be called, so the fields that
 needed the call are `null`, the client reads `Unexpected error.` and `onUnexpected` receives the error.
 
-A router with a plugin that hooks `onSubgraphRequest`, `onSubgraphResponse` or `onSubgraphError` finds the
-operation's [state](./guide/router-plugins.md#per-request-state) through the context of the execution.
+Every router finds the operation's [state](./guide/router-plugins.md#per-request-state) through the context
+of the execution: its own built-ins need it for each call (the request id and the
+[forwarded headers](./guide/router-security.md)), and so do the plugins that hook `onSubgraphRequest`,
+`onSubgraphResponse` or `onSubgraphError`.
 Another plugin (a graxia plugin with `setExecuteFn`, or an Envelop plugin) ran the operation with a
 context object of its own, so the state is not there.
-
-A router whose plugins hook only `onPlan` throws nothing in that case: `onPlan` is just not called for
-the operation. The fix is the same.
 
 Pass the arguments on, and change the context in `onContext` instead:
 

@@ -22,7 +22,7 @@ export type SubgraphExecutor = FederationSubschemaConfig['executor'];
 /** One request of the stitched schema to a subgraph. */
 type SubgraphRequest = Parameters<SubgraphExecutor>[0];
 
-/** What an executor needs: where its subgraph is, how its errors are forwarded, and the phases around its calls. */
+/** What an executor needs: where its subgraph is, how its errors are forwarded, and the phases around its calls (the router's built-ins among them: without phases no call is signed). */
 export type ExecutorOptions = SubgraphTarget &
 	ForwardOptions & {
 		/** The router phases of the host's plugins; none by default. */
@@ -94,7 +94,7 @@ function clientSignal(request: SubgraphRequest): AbortSignal | undefined {
 /**
  * The executor of one subgraph over its transport: a JSON `POST` per request
  * of the stitched schema, through the phases of the router plugins when there
- * are some. No client header is forwarded.
+ * are some. A client header is forwarded only by the phases (`propagate`).
  */
 export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 	const phases = options.phases ?? NO_PHASES;

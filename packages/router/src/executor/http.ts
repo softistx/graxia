@@ -9,7 +9,7 @@ export const httpTransport: Transport = (url, init) =>
 /** What {@link createHttpExecutor} needs to know about a subgraph. */
 export interface HttpExecutorOptions
 	extends ForwardOptions,
-		Pick<SubgraphTarget, 'timeoutMs' | 'sign'> {
+		Pick<SubgraphTarget, 'timeoutMs'> {
 	/** Its GraphQL endpoint. */
 	readonly url: string;
 }

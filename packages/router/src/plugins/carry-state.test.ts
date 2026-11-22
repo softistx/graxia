@@ -13,7 +13,7 @@ describe('a context that does not carry the state of an operation', () => {
 	test('requireState says what lost it', () => {
 		expect(() => requireState({})).toThrow(
 			new GraxiaConfigError(
-				'A subgraph call was made without the context of its operation, so the router plugins cannot run. A plugin that replaces the execute function must pass on the contextValue it was given.',
+				'A subgraph call was made without the context of its operation, so the router cannot forward its headers or run its plugins. A plugin that replaces the execute function must pass on the contextValue it was given.',
 			),
 		);
 	});

@@ -4,7 +4,7 @@ A federation router on [graxia](../core): `createRouter` serves a Federation 2 s
 
 > Status: not published yet. The package is private until the router effort is complete; follow the
 > [roadmap](./docs/roadmap.md). Queries and mutations work today, over HTTP subgraphs and subgraphs run in process; subscriptions,
-> `@defer`, header propagation and hot reload come next.
+> `@defer` and hot reload come next.
 
 ## Install
 
@@ -106,7 +106,7 @@ await router.ready; // rejects with the composition errors, in a readable format
 router.serve({ port: 4000 });
 ```
 
-`{ app, path, serverContext, timeoutMs }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. `keys` signs every call for subgraphs that use `subgraphAuth`. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
+`{ app, path, serverContext, timeoutMs }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
 
 ## When a subgraph fails
 
@@ -139,6 +139,32 @@ const router = createRouter({
 ```
 
 `forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, in production too; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
+
+## Headers and signed calls
+
+Nothing of the client's request reaches a subgraph, and no header of a subgraph reaches the client, unless `propagate` names it. `keys` signs every call, so a subgraph behind `subgraphAuth` answers the router and refuses direct traffic.
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+
+const supergraph = await Bun.file('supergraph.graphql').text();
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
+
+const router = createRouter({
+	supergraph,
+	propagate: {
+		headers: ['authorization'], // to every subgraph
+		perSubgraph: {
+			accounts: { headers: ['cookie'], responseHeaders: ['set-cookie'] },
+		},
+	},
+	keys: { kid: '2026-11', secret },
+});
+router.serve({ port: 4000 });
+```
+
+Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph and one body, has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
 
 ## Router plugins
 
@@ -182,6 +208,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 
 - [Guide: the router](./docs/guide/router.md)
 - [Guide: in-process subgraphs and composition at start](./docs/guide/in-process-subgraphs.md)
+- [Guide: router security, headers and signed calls](./docs/guide/router-security.md)
 - [Guide: router plugins](./docs/guide/router-plugins.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
 - [Troubleshooting](./docs/troubleshooting.md)

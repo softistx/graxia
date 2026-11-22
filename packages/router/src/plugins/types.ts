@@ -89,8 +89,15 @@ export interface OnSubgraphRequestPayload {
 	readonly document: DocumentNode;
 	readonly variables: Readonly<Record<string, unknown>>;
 	readonly operationType: OperationTypeNode;
-	/** The headers of the call: set, append or delete. The signature of `keys` is added after the hooks. */
+	/**
+	 * The headers of the call: set, append or delete. They start with the
+	 * router's own (`content-type`, `accept`, its `x-request-id`) and the client
+	 * headers `propagate` allows. With `keys`, the router sets
+	 * `x-graxia-subgraph-token` after the hook of every plugin.
+	 */
 	readonly headers: Headers;
+	/** The JSON body of the call, as it is sent and as `keys` signs it. */
+	readonly body: string;
 	/** Aborted by the router's timeout, or when the client leaves. */
 	readonly signal: AbortSignal;
 	/** `1` for the first call, `2` for the first retry (see `onSubgraphError`). */

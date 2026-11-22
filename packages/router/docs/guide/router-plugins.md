@@ -106,12 +106,17 @@ Calls to different subgraphs run concurrently when the plan allows it, so the ph
 interleave. The start-up reads of `{ _service { sdl } }`, when the router composes its `subgraphs`, run no
 phase: there is no operation yet.
 
-A router without a plugin that hooks a phase pays nothing for them: the calls are made as before.
+Every router runs its own built-ins around each call (`router:propagate`, and `router:sign` with `keys`),
+so every call goes through the phases, whether or not a plugin of yours hooks one.
 
 ## Order
 
 The order is core's. In each phase the hooks run `enforce: 'pre'` plugins first, then the others, then
 `enforce: 'post'` ones, in the order of `plugins` inside a group. After-hooks run in reverse order.
+
+The router's own built-ins are not sorted with your plugins. In `onSubgraphRequest`, `router:propagate`
+runs first, before every plugin of yours, and `router:sign` runs last, after every one: see
+[plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
 What ends a stage early:
 
@@ -122,7 +127,7 @@ What ends a stage early:
   `result` reads the result as it stands.
 
 The router's own plugins (see [the guide](./router.md#the-routers-own-plugins)) hook core stages only, and
-run after yours there.
+run after yours there; the two built-ins above wrap the router phases.
 
 ## Per-request state
 
@@ -245,23 +250,26 @@ asynchronous work in `onSubgraphRequest`.
 
 Runs before each call. The payload:
 
-| Field           | What it is                                                                                   |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `subgraph`      | the subgraph's name, as composed                                                             |
-| `url`           | the endpoint the default `fetch` calls                                                       |
-| `document`      | the operation sent to the subgraph, as a `DocumentNode`                                      |
-| `variables`     | its variables                                                                                |
-| `operationType` | `query` or `mutation`                                                                        |
-| `headers`       | the headers of the call, a `Headers` to change in place: `content-type` and `accept` are set |
-| `signal`        | aborted by the router's timeout, or when the client leaves                                   |
-| `attempt`       | `1` for the first call, `2` for the first retry                                              |
-| `state`         | the operation's state                                                                        |
-| `fetch`         | what sends the call if no later hook replaces it                                             |
-| `setFetch(fn)`  | replaces what sends the call; read `fetch` first to wrap it                                  |
-| `respond(r)`    | answers in place of the subgraph and ends the stage                                          |
+| Field           | What it is                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subgraph`      | the subgraph's name, as composed                                                                                                                            |
+| `url`           | the endpoint the default `fetch` calls                                                                                                                      |
+| `document`      | the operation sent to the subgraph, as a `DocumentNode`                                                                                                     |
+| `variables`     | its variables                                                                                                                                               |
+| `operationType` | `query` or `mutation`                                                                                                                                       |
+| `body`          | the JSON text the call sends, read-only: what the router's token covers                                                                                     |
+| `headers`       | the headers of the call, a `Headers` to change in place: `content-type`, `accept`, `x-request-id` and the [forwarded headers](./router-security.md) are set |
+| `signal`        | aborted by the router's timeout, or when the client leaves                                                                                                  |
+| `attempt`       | `1` for the first call, `2` for the first retry                                                                                                             |
+| `state`         | the operation's state                                                                                                                                       |
+| `fetch`         | what sends the call if no later hook replaces it                                                                                                            |
+| `setFetch(fn)`  | replaces what sends the call; read `fetch` first to wrap it                                                                                                 |
+| `respond(r)`    | answers in place of the subgraph and ends the stage                                                                                                         |
 
 The body of the call is fixed once the hooks run: changing `document` or `variables` is not possible.
-When the router has `keys`, the signature header is added after the hooks, so no hook replaces it.
+When the router has `keys`, its token is set by the router's last built-in, after the hook of every
+plugin (`enforce: 'post'` included) and again on each retry, so no hook reads or replaces it: see
+[plugins and the built-ins](./router-security.md#plugins-and-the-built-ins).
 
 The timeout of the call (`subgraphTimeoutMs`) starts when the call is sent: the time the hooks take is
 not counted.
@@ -466,10 +474,8 @@ A graxia plugin and an Envelop plugin hook the router's own request (parse, vali
 not see the calls to the subgraphs. Only a router plugin's phases do.
 
 An Envelop plugin that replaces the execute function must pass on the `contextValue` it was given: the
-phases find the operation's state there. Without it, a router with a plugin that hooks a call
-(`onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError`) fails the call; see
-[troubleshooting](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-plugins-cannot-run).
-A router whose plugins hook only `onPlan` throws nothing: `onPlan` is just not called for that operation.
+phases find the operation's state there. Without it, every router fails the call (its built-ins need the state); see
+[troubleshooting](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins).
 
 ## Limits
 

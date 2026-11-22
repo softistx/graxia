@@ -1,4 +1,4 @@
-import { createGraxia } from '@softistx/graxia';
+import { createGraxia, type GraxiaPlugin } from '@softistx/graxia';
 import type { subgraphAuth } from '@softistx/graxia-federation';
 import type { GraphQLSchema } from 'graphql';
 import type { SubgraphCall } from './fixtures.test-util';
@@ -35,6 +35,8 @@ export interface InProcessFixture {
 export interface AppOptions {
 	/** The `subgraphAuth` plugin of an app, by subgraph name. */
 	auth?: Readonly<Record<string, ReturnType<typeof subgraphAuth>>>;
+	/** More plugins of an app, by subgraph name, after its `auth`. */
+	plugins?: Readonly<Record<string, readonly GraxiaPlugin[]>>;
 	/** The `path` of every app; `/graphql` by default. */
 	path?: string;
 }
@@ -52,7 +54,7 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 			schema,
 			onUnexpected: false,
 			...(options.path === undefined ? {} : { path: options.path }),
-			plugins: auth ? [auth] : [],
+			plugins: [...(auth ? [auth] : []), ...(options.plugins?.[name] ?? [])],
 		});
 		return {
 			async fetch(request) {

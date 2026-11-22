@@ -4,6 +4,8 @@ import type {
 	SubgraphKeySet,
 } from '@softistx/graxia-federation/token';
 import type { GraphQLSchema } from 'graphql';
+import type { PropagateOptions } from './security/propagate';
+import type { SigningOptions } from './security/sign';
 import type { SubgraphEntry } from './subgraphs';
 
 /** The plugin list type core's options take. */
@@ -71,8 +73,24 @@ export interface RouterSharedOptions {
 	 * or a key set whose `current` signs. Each call then carries the
 	 * `x-graxia-subgraph-token` header a subgraph checks with `subgraphAuth`,
 	 * the `{ _service { sdl } }` read at start included. Without it no call is signed.
+	 * Each token has a nonce of its own, so a subgraph with a `nonces` cache
+	 * accepts it once, and the router sets it after the `onSubgraphRequest` hook
+	 * of every plugin. Of a key set only `current` signs: `previous` is what
+	 * the subgraphs still accept during a rotation.
 	 */
 	keys?: SubgraphKey | SubgraphKeySet;
+	/** How the calls are signed: `ttlSeconds`, the life of a token (30 by default). Needs `keys`. */
+	signing?: SigningOptions;
+	/**
+	 * The headers that cross the router, by name. By default none does: no
+	 * header of the client reaches a subgraph, and no header of a subgraph
+	 * reaches the client. `headers` are forwarded to every subgraph,
+	 * `responseHeaders` come back from every subgraph, `perSubgraph` adds to
+	 * both for one subgraph. Hop-by-hop headers, the client's `x-request-id`
+	 * (each call carries the router's own) and `x-graxia-subgraph-token` cannot
+	 * be named: a `GraxiaConfigError`.
+	 */
+	propagate?: PropagateOptions;
 	/**
 	 * How long one call to a subgraph may take, body included, before it fails
 	 * with `SUBGRAPH_TIMEOUT`: a whole number of milliseconds from 1 to
