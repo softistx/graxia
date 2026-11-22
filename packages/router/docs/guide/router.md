@@ -324,12 +324,14 @@ fetch.
   fields of one subgraph fetch arrive together, in one answer, so a deferred fragment gains only when it
   needs a fetch of another subgraph (or of the same one, for an entity). Subgraph-level `@defer` is on the
   [roadmap](../roadmap.md).
-- **A deferred fragment needs an entity to refetch.** The router can fetch a deferred field later only
-  from a parent it can address by key (an entity). Deferring fields of a value type (one without `@key`)
-  answers those fields `null`.
+- **A `@defer` on a type the router cannot refetch is delivered in the initial payload.** The router
+  fetches a deferred field later only from a parent it can address by key (an entity) or from a root
+  type. On a value type (one without `@key`), inline or through a named fragment, it removes the
+  `@defer` before executing: the fields arrive with their real values in the first payload, as the
+  specification lets a server do. Validation and cost see the operation as the client sent it.
 - **`@stream`** works on a list below a root field: the subgraph returns the list whole and the router
-  streams what it holds, `initialCount` items first. On a root field the directive reaches the subgraph,
-  which refuses it with `INCREMENTAL_NOT_SUPPORTED`; streaming from a subgraph is on the
+  streams what it holds, `initialCount` items first. On a root field the router refuses the operation
+  with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED` before any subgraph call; streaming from a subgraph is on the
   [roadmap](../roadmap.md).
 - **Leaving cancels.** When the client disconnects, or `dispose()` runs past its drain, the operation's
   signal aborts and the router aborts its pending subgraph fetches (the `fetch` of an in-process
@@ -406,7 +408,8 @@ The cases the router does not pass:
 These come with the next steps of the [roadmap](../roadmap.md):
 
 - **Subscriptions**: a subscription sent to the router is refused with `SUBSCRIPTION_NOT_SUPPORTED`.
-- **`@defer` inside a subgraph**: a subgraph's own fields arrive together; see [`@defer` and `@stream`](#defer-and-stream).
 - **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
   with.
 - **Retries** and plugin phases around a subgraph call.
+
+Further off, under Later on the [roadmap](../roadmap.md): `@defer` and `@stream` inside a subgraph (its own fields arrive together today; see [`@defer` and `@stream`](#defer-and-stream)).

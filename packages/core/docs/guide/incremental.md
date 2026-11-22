@@ -43,9 +43,13 @@ new GraphQLSchema({
 leaving it as is when it declares the directives:
 
 ```ts
+import type { GraphQLSchema } from 'graphql';
 import { withIncrementalDirectives } from '@softistx/graxia';
 
-const incremental = withIncrementalDirectives(externalSchema); // a new schema with both directives
+// A schema built outside `createSchema`: stitched, federated or from `buildSchema`.
+declare const externalSchema: GraphQLSchema;
+
+const incremental = withIncrementalDirectives(externalSchema); // the schema with both directives
 ```
 
 `@softistx/graxia-router` calls it on the stitched schema, so a federated API serves `@defer` too.

@@ -3,6 +3,7 @@ import type { subgraphAuth } from '@softistx/graxia-federation';
 import type { GraphQLSchema } from 'graphql';
 import type { SubgraphCall } from './fixtures.test-util';
 import {
+	defaultKnobs,
 	initialState,
 	type Knobs,
 	productsSchema,
@@ -49,7 +50,7 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 	const urls: string[] = [];
 	const log: string[] = [];
 	const signals: AbortSignal[] = [];
-	const knobs: Knobs = { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 };
+	const knobs: Knobs = defaultKnobs();
 	const state = initialState();
 	const app = (name: string, schema: GraphQLSchema): RecordedApp => {
 		const auth = options.auth?.[name];
@@ -95,7 +96,7 @@ export function inProcessFixture(options: AppOptions = {}): InProcessFixture {
 			urls.length = 0;
 			log.length = 0;
 			signals.length = 0;
-			Object.assign(knobs, { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 });
+			Object.assign(knobs, defaultKnobs());
 			Object.assign(state, initialState());
 		},
 		async dispose() {

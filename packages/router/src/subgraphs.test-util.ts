@@ -16,7 +16,17 @@ export interface Knobs {
 	slowMs: number;
 	/** Milliseconds a `User.name` read waits before it answers: the slow entity fetch. */
 	nameDelayMs: number;
+	/** Whether a `User.name` read throws, after its delay: the failing entity fetch. */
+	nameFails: boolean;
 }
+
+/** The knobs at rest: no delay anywhere. */
+export const defaultKnobs = (): Knobs => ({
+	renameDelayMs: 0,
+	slowMs: 0,
+	nameDelayMs: 0,
+	nameFails: false,
+});
 
 export const USERS = `${LINK}
 type Query {
@@ -122,6 +132,8 @@ export function usersSchema(state: State, knobs: Knobs, log: string[]) {
 					refs.map((ref) => ({ id: ref.id })),
 				name: async (user: Ref) => {
 					await sleep(knobs.nameDelayMs);
+					if (knobs.nameFails)
+						throw new Error('name store failed: db-7 refused');
 					return state.names[user.id];
 				},
 			},

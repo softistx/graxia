@@ -61,7 +61,7 @@ Not published yet.
 
 ## Later
 
-- `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused.
+- `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
 - A query-plan view in GraphiQL.
 
 ## Not planned

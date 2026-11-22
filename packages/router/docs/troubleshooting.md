@@ -22,8 +22,8 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [A subgraph does not receive a header of the client](#a-subgraph-does-not-receive-a-header-of-the-client)
 - [A subgraph refuses the router: SUBGRAPH_TOKEN_REQUIRED or SUBGRAPH_TOKEN_INVALID](#a-subgraph-refuses-the-router-subgraph_token_required-or-subgraph_token_invalid)
 - [A deferred part arrives with the rest](#a-deferred-part-arrives-with-the-rest)
-- [@stream on a root field answers INCREMENTAL_NOT_SUPPORTED](#stream-on-a-root-field-answers-incremental_not_supported)
-- [A deferred field is null](#a-deferred-field-is-null)
+- [@stream on a root field answers STREAM_ON_ROOT_FIELD_NOT_SUPPORTED](#stream-on-a-root-field-answers-stream_on_root_field_not_supported)
+- [A `@defer` on a value type arrives in the first payload](#a-defer-on-a-value-type-arrives-in-the-first-payload)
 
 **`createRouter`**
 
@@ -291,20 +291,20 @@ A query with `@defer` answers in one payload, or its deferred part comes at once
 router defers across subgraph fetches, not inside one: fields owned by the subgraph that answers the root
 field come in the same answer, so deferring them gains nothing. Defer a fragment on an entity whose
 fields another subgraph owns (`author { id ... @defer { name } }`), and ask with
-`Accept: multipart/mixed` or `text/event-stream`. Before this release the router refused `@defer` as an
-unknown directive; that error is gone, and an `Accept` with neither format gets `INCREMENTAL_NOT_SUPPORTED`
-from core.
+`Accept: multipart/mixed` or `text/event-stream`. An `Accept` with neither format gets
+`INCREMENTAL_NOT_SUPPORTED` from core.
 
-### `@stream` on a root field answers `INCREMENTAL_NOT_SUPPORTED`
+### `@stream` on a root field answers `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`
 
-`{ products @stream(initialCount: 1) { id } }` is forwarded to the subgraph, which answers JSON only. Put
-`@stream` on a list below the root field, or read the root list whole.
+`{ products @stream(initialCount: 1) { id } }` is refused by the router before any subgraph is called.
+Put `@stream` on a list below the root field, or read the root list whole.
 
-### A deferred field is `null`
+### A `@defer` on a value type arrives in the first payload
 
-`... @defer { author { name } }` on a value type (a type without `@key`) answers `author: null`: the
-router cannot fetch the field later without a key. Defer fields of an entity (`author { id ... @defer {
-name } }`), or remove the `@defer`.
+`... @defer { body }` on a type without `@key` (a value type), inline or through a named fragment, is
+not deferred: the router cannot fetch its fields later without a key, so it removes the `@defer` and
+sends them with the rest, with their real values. Defer fields of an entity (`author { id ... @defer {
+name } }`) or of a root type to see a deferred payload.
 
 ## `createRouter`
 

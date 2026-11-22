@@ -2,6 +2,7 @@ import { createGraxia } from '@softistx/graxia';
 import { composeSupergraph } from '@softistx/graxia-federation/compose';
 import type { GraphQLSchema } from 'graphql';
 import {
+	defaultKnobs,
 	initialState,
 	type Knobs,
 	PRODUCTS,
@@ -72,7 +73,7 @@ function serveSubgraph(
 export async function startFixture(): Promise<Fixture> {
 	const calls: SubgraphCall[] = [];
 	const log: string[] = [];
-	const knobs: Knobs = { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 };
+	const knobs: Knobs = defaultKnobs();
 	const state = initialState();
 	const users = serveSubgraph('users', usersSchema(state, knobs, log), calls);
 	const products = serveSubgraph('products', productsSchema(state, log), calls);
@@ -100,7 +101,7 @@ export async function startFixture(): Promise<Fixture> {
 		reset() {
 			calls.length = 0;
 			log.length = 0;
-			Object.assign(knobs, { renameDelayMs: 0, slowMs: 0, nameDelayMs: 0 });
+			Object.assign(knobs, defaultKnobs());
 			Object.assign(state, initialState());
 		},
 		stop,

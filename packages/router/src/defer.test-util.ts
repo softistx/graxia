@@ -46,6 +46,10 @@ export async function readPayloads(
 	format: keyof typeof ACCEPT,
 	start = performance.now(),
 ): Promise<Payload[]> {
+	// An operation with nothing left to stream answers as plain JSON, even to a
+	// client that accepts a stream.
+	if (response.headers.get('content-type')?.startsWith('application/json'))
+		return [{ at: performance.now() - start, body: await response.json() }];
 	const reader = (response.body as ReadableStream<Uint8Array>).getReader();
 	const decoder = new TextDecoder();
 	const payloads: Payload[] = [];
@@ -61,7 +65,13 @@ export async function readPayloads(
 					at: performance.now() - start,
 					body: JSON.parse(frames[seen] as string),
 				});
-			} catch {
+			} catch (error) {
+				// A frame cut short may complete with the next chunk; one the stream
+				// ended on is malformed.
+				if (done)
+					throw new Error(`malformed ${format} frame: ${frames[seen]}`, {
+						cause: error,
+					});
 				break;
 			}
 		}

@@ -499,6 +499,8 @@ clients read, `incremental: false` turns it off.
 
 A client example with `meros` is in the [guide](./docs/guide/incremental.md#a-client).
 
+A schema built outside `createSchema` (stitched or federated) gets the two directives from `withIncrementalDirectives`: see the [guide](./docs/guide/incremental.md).
+
 **Running the schema elsewhere.** `createSchema` declares `@defer` and `@stream`, so graphql's plain
 `execute` refuses its schemas; use graxia or `experimentalExecuteIncrementally`, or build with
 `createSchema()({ typeDefs, resolvers, incremental: false })` (no incremental queries then).
