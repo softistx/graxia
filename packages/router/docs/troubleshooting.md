@@ -1117,9 +1117,9 @@ curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-
 
 The directory of a watched path does not exist. Create it, or remove the path from `dev.sdl` or `dev.watch`. Exit code `2`.
 
-### The MCP tools stay on supergraph \<id>: supergraph \<id> cannot be served as tools
+### The MCP tools of supergraph \<id> are stopped: supergraph \<id> cannot be served as tools
 
-`routerMcp` could not build the MCP server for the supergraph the router swapped to (`MCP_SWAP_FAILED`). The reason follows in the message: most often a persisted operation that no longer validates against the new schema (a field removed, a type renamed), or a `tags` function that threw. The tools of the previous supergraph keep answering, the router already serves the new one, and the failure is reported to `onError` once. Fix the operations (or the options) so they fit the new supergraph, then call `mcp.refresh()`, which tries it again. See [MCP over the supergraph](./guide/mcp.md#when-the-supergraph-changes).
+`routerMcp` could not build the MCP server for the supergraph the router swapped to (`MCP_SWAP_FAILED`). The reason follows in the message: most often a persisted operation that no longer validates against the new schema (a field removed, a type renamed), or a `tags` function that threw. The tools of the previous supergraph are stopped (calls already running finish), the endpoint answers `503` with a JSON-RPC error whose `data.code` is `MCP_SWAP_FAILED` and `data.fix` says what to do, and the failure is reported to `onError` once. The router already serves the new supergraph. A stale tool list would not carry what the new supergraph changes, a `@tag` added to a field for one, so the endpoint fails closed. Fix the operations (or the options) so they fit the new supergraph, then call `mcp.refresh()`, which tries it again. See [MCP over the supergraph](./guide/mcp.md#when-the-supergraph-changes).
 
 ```ts
 const outcome = await mcp.refresh();

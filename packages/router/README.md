@@ -253,13 +253,22 @@ Exit codes: `0` ok, `1` a check or the composition failed, `2` a usage or config
 ## MCP over the supergraph
 
 ```ts
+import { createRouter } from '@softistx/graxia-router';
 import { routerMcp } from '@softistx/graxia-router/mcp';
 
+const router = createRouter({ supergraph: { file: 'supergraph.graphql' } });
+const documents = await Bun.file('operations.json').json(); // persisted operations, one typed tool each
 const mcp = routerMcp(router, { name: 'shop', operations: { documents } });
-// Bun.serve({ routes: { '/mcp': (request) => mcp.fetch(request) } })
+
+Bun.serve({
+	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
+	fetch: router.fetch,
+});
 ```
 
-An AI agent reads the supergraph's public schema (never an `@inaccessible` field) and calls its tools through the router. The tools are rebuilt when the supergraph changes; a supergraph they cannot be built for keeps the previous tools and is reported. `@tag` can drive `can`. Optional peer `@softistx/graxia-mcp`. See [MCP over the supergraph](./docs/guide/mcp.md).
+`{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address.
+
+An AI agent reads the supergraph's public schema (never an `@inaccessible` field) and calls its tools through the router. The tools are rebuilt when the supergraph changes; a supergraph they cannot be built for stops the previous tools (the endpoint answers 503 with the error) and is reported. `@tag` can drive `can`. Optional peer `@softistx/graxia-mcp`. See [MCP over the supergraph](./docs/guide/mcp.md).
 
 ## Compatibility
 

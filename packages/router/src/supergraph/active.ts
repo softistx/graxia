@@ -5,6 +5,9 @@ import { createDrain, type Drain } from './drain';
 /** Responses whose body outlives the call that returned them: the generation is busy until they end. */
 const STREAMED = /^(text\/event-stream|multipart\/)/i;
 
+/** Where a router made by `createRouter` gives the generation it serves now, for `routerMcp`: a symbol, so it is not public API. */
+export const ACTIVE_GENERATION = Symbol.for('graxia.router.activeGeneration');
+
 /** A generation being served, and what runs on it. */
 export interface Active<HostCtx extends object> {
 	readonly generation: Generation<HostCtx>;

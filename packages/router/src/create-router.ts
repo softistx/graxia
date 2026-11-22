@@ -12,7 +12,7 @@ import {
 	startRouter,
 	thenDisposePlugins,
 } from './start';
-import type { Active } from './supergraph/active';
+import { ACTIVE_GENERATION, type Active } from './supergraph/active';
 import { whileLoading } from './while-loading';
 
 export type { CheckedRouterOptions, Router } from './router-types';
@@ -158,6 +158,10 @@ function build<HostCtx extends object>(
 			(start.active?.graxia as { [CSRF_HEADER]?: string } | undefined)?.[
 				CSRF_HEADER
 			],
+	});
+	// `routerMcp` binds its tools to the generation they were built for.
+	Object.defineProperty(router, ACTIVE_GENERATION, {
+		get: () => start.swap.active,
 	});
 	return router;
 }

@@ -193,3 +193,10 @@ export async function callTool(
 	);
 	return { response, result: (await bodyOf(response)).result };
 }
+
+/** The two persisted operations the tests serve as typed tools. */
+export const DOCUMENTS = { a: PRODUCT_REVIEWS, b: PRODUCT_NAMES };
+
+/** A persisted operation that the supergraph with `extra: Int` accepts, and one no supergraph accepts. */
+export const EXTRA = '"""The extra field.""" query Extra { extra }';
+export const BAD = '"""Asks for a field nobody has.""" query Bad { nothingHere }';

@@ -427,8 +427,6 @@ To let an AI agent use the supergraph, [`routerMcp`](./mcp.md) serves it over MC
 
 These come with the next steps of the [roadmap](../roadmap.md):
 
-- **Reloading the supergraph** without restarting: today one router serves the supergraph it was created
-  with.
 - **Retries** of a subgraph call.
 
 Further off, under Later on the [roadmap](../roadmap.md): `@defer` and `@stream` inside a subgraph (its own fields arrive together today; see [`@defer` and `@stream`](#defer-and-stream)).

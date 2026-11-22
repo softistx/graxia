@@ -23,7 +23,7 @@ export interface RouterMcpOptions<HostCtx extends object = Record<never, never>>
 	 * function that gives them for a supergraph: it is called with each
 	 * supergraph the tools are built for, so a new supergraph can bring its
 	 * own manifest. A document the supergraph does not accept fails that
-	 * build: the previous tools keep serving and the failure is reported.
+	 * build: the endpoint answers 503 and the failure is reported.
 	 *
 	 * @example
 	 * operations: (supergraph) => ({ documents: manifestFor(supergraph.id) }),
@@ -52,11 +52,11 @@ export interface RouterMcpOptions<HostCtx extends object = Record<never, never>>
 
 /** What {@link RouterMcp.refresh} tells. */
 export interface RouterMcpRefresh {
-	/** The id of the supergraph whose tools serve once the refresh is over: absent when none could be built. */
+	/** The id of the supergraph whose tools serve once the refresh is over: absent when none could be built (the endpoint answers 503). */
 	readonly id: string | undefined;
 	/** Whether the tools were rebuilt for a new supergraph. */
 	readonly changed: boolean;
-	/** Why the new supergraph could not be served; the previous tools (if any) keep serving. Already reported to `onError`. */
+	/** Why the new supergraph could not be served; the endpoint answers 503 until the next successful build. Already reported to `onError`. */
 	readonly error?: RouterMcpError;
 }
 
