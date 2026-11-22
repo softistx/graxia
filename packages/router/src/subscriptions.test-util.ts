@@ -154,6 +154,7 @@ function feedSchema(log: string[], channels: Set<ReturnType<typeof channel>>) {
 export function startFeed(
 	signed = false,
 	listen = true,
+	maxConnectionAgeSeconds?: number,
 ): Feed & { readonly app: ReturnType<typeof createGraxia> } {
 	const log: string[] = [];
 	const headers: Headers[] = [];
@@ -170,7 +171,14 @@ export function startFeed(
 		schema,
 		onUnexpected: false,
 		plugins: signed
-			? [subgraphAuth({ name: 'feed', keys: { current: KEY } }), record]
+			? [
+					subgraphAuth({
+						name: 'feed',
+						keys: { current: KEY },
+						maxConnectionAgeSeconds,
+					}),
+					record,
+				]
 			: [record],
 		subscriptions: {
 			ws: {
@@ -222,8 +230,11 @@ export function startUsers() {
 }
 
 /** The feed and users subgraphs, composed. */
-export async function startStack(signed = false) {
-	const feed = startFeed(signed);
+export async function startStack(
+	signed = false,
+	maxConnectionAgeSeconds?: number,
+) {
+	const feed = startFeed(signed, true, maxConnectionAgeSeconds);
 	const users = startUsers();
 	const composed = await composeSupergraph([
 		{ name: 'feed', url: feed.url, typeDefs: FEED },

@@ -16,7 +16,8 @@ import type { SubgraphResult } from './response';
 import { openSse } from './sse-client';
 import { type Fail, iterate, single } from './subscribe-iterate';
 import type { Upstream } from './upstream';
-import { openWs } from './ws';
+import { openWs, reconnecting, type WsRequest } from './ws';
+import type { SocketAged } from './ws/state';
 
 /** How the router reaches a subgraph for a subscription. */
 export type SubscribeVia =
@@ -98,26 +99,35 @@ async function runRequestHooks(
 	return undefined;
 }
 
+/** What opens a socket: the call's headers (the router's token signed in them) and the request. */
+function wsRequest(request: SubscribeRequest, headers: Headers): WsRequest {
+	return {
+		body: request.body,
+		headers: upgradeHeaders(headers),
+		token: headers.get(SUBGRAPH_TOKEN_HEADER) ?? undefined,
+		client: request.client,
+	};
+}
+
 /** Opens the upstream of a subscription on its transport. */
-function openUpstream(
+async function openUpstream(
 	options: SubscribeOptions,
 	request: SubscribeRequest,
 	headers: Headers,
 	send: SubgraphFetch,
+	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 ): Promise<Upstream> {
-	return options.via.kind === 'sse'
-		? openSse(options, {
-				body: request.body,
-				headers,
-				transport: send,
-				client: request.client,
-			})
-		: openWs(options, {
-				body: request.body,
-				headers: upgradeHeaders(headers),
-				token: headers.get(SUBGRAPH_TOKEN_HEADER) ?? undefined,
-				client: request.client,
-			});
+	if (options.via.kind === 'sse')
+		return openSse(options, {
+			body: request.body,
+			headers,
+			transport: send,
+			client: request.client,
+		});
+	return reconnecting(
+		await openWs(options, wsRequest(request, headers)),
+		reopen,
+	);
 }
 
 /** What a failure becomes: the error the hooks did not answer (a `retry` cannot replay a stream). */
@@ -185,11 +195,27 @@ export async function subscribeSubgraph(
 			await ended(responded);
 			return single(responded);
 		}
+		// A socket that reached its age limit is reopened with a new token: the
+		// after-hooks of the socket it replaces run with its end, then the request
+		// hooks run again (they sign) and their after-hooks stand for the new one.
+		const reopen = async (aged: SocketAged) => {
+			await runAfters(afters.splice(0), {
+				result: undefined,
+				error: aged,
+				retried: false,
+			}).catch(() => {});
+			const fresh = subscriptionHeaders(via);
+			const answered =
+				call &&
+				(await runRequestHooks(options, request, call, fresh, afters, fetchOf));
+			return answered ? undefined : openWs(options, wsRequest(request, fresh));
+		};
 		const upstream = await openUpstream(
 			options,
 			request,
 			headers,
 			fetchOf.send,
+			reopen,
 		);
 		return iterate(options, upstream, call, afters, fail);
 	} catch (error) {

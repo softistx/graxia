@@ -135,4 +135,6 @@ export type {
 } from './trusted/types';
 export type { UploadsOptions } from './uploads/options';
 export { GraphQLFile } from './uploads/scalar';
+export type { WebSocketHandle } from './ws/handle';
+export { webSocketKey } from './ws/handle';
 export type { WebSocketContext, WebSocketOptions } from './ws/options';

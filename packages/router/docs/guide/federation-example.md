@@ -45,8 +45,8 @@ bun run dev      # graxia-router dev: subgraphs on :4001 to :4003, router on :40
 
 ## The production profile
 
-With `NODE_ENV=production`, read once when `createRouter` runs, the router masks errors, turns explain
-off, hides suggestions and refuses introspection; `/healthz` and `/readyz` answer on the router's own
+Read once when `createRouter` runs, the router masks errors (core's `maskErrors`, `true` unless set to
+`false`, whatever `NODE_ENV` says) and turns explain off; with `NODE_ENV=production` it also hides suggestions and refuses introspection (core's own default); `/healthz` and `/readyz` answer on the router's own
 `serve`. The router's spec runs the same router in both profiles side by side. See
 [errors and masking](./errors.md) and the federation section of core's production guide
 (`node_modules/@softistx/graxia/docs/guide/production.md`).

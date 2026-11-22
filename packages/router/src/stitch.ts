@@ -100,7 +100,7 @@ function readJoinGraphs(
 	return graphs;
 }
 
-/** `coded` in production and `verbatim` elsewhere, unless the option says otherwise. Throws a `GraxiaConfigError` for another value. */
+/** `coded` on a masked router and `verbatim` on an unmasked one (`maskErrors: false`), unless the option says otherwise. Throws a `GraxiaConfigError` for another value. */
 export function forwardOf(
 	value: ForwardSubgraphErrors | undefined,
 	exposeErrors: boolean,

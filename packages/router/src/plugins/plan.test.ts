@@ -95,6 +95,7 @@ describe('onPlan through a router', () => {
 		const onRejection = (reason: unknown) => rejections.push(reason);
 		process.on('unhandledRejection', onRejection);
 		await using router = await routerWith([plugin], {
+			maskErrors: true,
 			onUnexpected: (error: unknown) => {
 				unexpected.push(error);
 			},
@@ -155,6 +156,7 @@ describe('onPlan through a router', () => {
 		});
 		const unexpected: unknown[] = [];
 		await using router = await routerWith([plugin], {
+			maskErrors: true,
 			onUnexpected: (error: unknown) => {
 				unexpected.push(error);
 			},

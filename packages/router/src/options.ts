@@ -118,9 +118,9 @@ export interface RouterSharedOptions {
 	/**
 	 * Add `extensions.queryPlan` (the subgraph per field, the fetch order and
 	 * the durations of the calls) to the result of a request that sends
-	 * `x-graxia-explain: 1`. Off by default, and never added with
-	 * `NODE_ENV=production` or without the header; `graxia-router dev` turns it
-	 * on. Streamed results (`@defer`, `@stream`) get none. See the dev guide.
+	 * `x-graxia-explain: 1`. Off by default, and added only on an unmasked router
+	 * (`maskErrors: false`) and with the header; `graxia-router dev` turns it
+	 * on and unmasks. Streamed results (`@defer`, `@stream`) get none. See the dev guide.
 	 */
 	explain?: boolean;
 	/**
@@ -140,10 +140,11 @@ export interface RouterSharedOptions {
 	 */
 	subgraphTimeoutMs?: number;
 	/**
-	 * Which errors returned by a subgraph reach the client: `coded` by default
-	 * with `NODE_ENV=production`, `verbatim` otherwise.
+	 * Which errors returned by a subgraph reach the client: `coded` by default,
+	 * `verbatim` only when core's `maskErrors` is `false` (an unmasked router).
+	 * Core masks unless `maskErrors` is `false`, whatever `NODE_ENV` says.
 	 *
-	 * `verbatim` in production trusts every subgraph to mask its own errors: a
+	 * `verbatim` on a masked router trusts every subgraph to mask its own errors: a
 	 * subgraph that does not (another server, masking switched off) then shows
 	 * its messages, stack traces and whatever its extensions hold to every
 	 * client of the router.

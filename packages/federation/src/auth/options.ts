@@ -6,6 +6,9 @@ import { resolveWindow } from '../token/verify';
 /** The largest body `subgraphAuth` hashes when `maxBodyBytes` is not given: core's default body limit. */
 export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
+/** The longest age, in seconds, whose milliseconds still fit a timer (2 147 483 647 ms). */
+export const MAX_CONNECTION_AGE_SECONDS = 2_147_483;
+
 /** Options of `subgraphAuth`. */
 export interface SubgraphAuthOptions {
 	/** This subgraph's name, as the router knows it: a token signed for another subgraph is refused. */
@@ -37,6 +40,14 @@ export interface SubgraphAuthOptions {
 	 * subgraph runs in several processes.
 	 */
 	nonces?: KeyValueCache | undefined;
+	/**
+	 * The longest a WebSocket opened with a router token stays open, in
+	 * seconds from its first operation: past it the socket closes with 4403.
+	 * The token's own expiry only gates the acceptance of the connection, it
+	 * does not shorten the socket. `maxTtlSeconds` by default.
+	 * A whole number from 1 to 2 147 483.
+	 */
+	maxConnectionAgeSeconds?: number | undefined;
 	/** The largest body hashed, in bytes; a larger signed body is refused. 1 MiB by default: keep it at the instance's `limits.bodyBytes`. */
 	maxBodyBytes?: number | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
@@ -50,6 +61,7 @@ export interface ResolvedSubgraphAuth {
 	protect: 'all' | 'federation';
 	skewSeconds: number;
 	maxTtlSeconds: number;
+	maxConnectionAgeSeconds: number;
 	nonces: KeyValueCache | undefined;
 	maxBodyBytes: number;
 	now: () => number;
@@ -77,12 +89,28 @@ export function resolveSubgraphAuth(
 			'subgraphAuth: "maxBodyBytes" must be a positive whole number of bytes.',
 		);
 	}
+	const {
+		maxConnectionAgeSeconds = Math.min(
+			Math.ceil(maxTtlSeconds),
+			MAX_CONNECTION_AGE_SECONDS,
+		),
+	} = options;
+	if (
+		!Number.isInteger(maxConnectionAgeSeconds) ||
+		maxConnectionAgeSeconds <= 0 ||
+		maxConnectionAgeSeconds > MAX_CONNECTION_AGE_SECONDS
+	) {
+		throw new GraxiaConfigError(
+			`subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to ${MAX_CONNECTION_AGE_SECONDS}, such as 300.`,
+		);
+	}
 	return {
 		name: options.name,
 		keys: listKeys(options.keys),
 		protect,
 		skewSeconds,
 		maxTtlSeconds,
+		maxConnectionAgeSeconds,
 		nonces: options.nonces,
 		maxBodyBytes,
 		now: options.now ?? Date.now,

@@ -63,10 +63,10 @@ export class SubgraphError extends Error {
 }
 
 /**
- * What a subgraph field throws for a failed call. Outside production the
- * client reads it (`extensions.code`, `extensions.subgraph`, `extensions.fix`);
- * in production the failure itself is thrown, and core masks it like any
- * unexpected error.
+ * What a subgraph field throws for a failed call. On an unmasked router
+ * (`maskErrors: false`) the client reads it (`extensions.code`,
+ * `extensions.subgraph`, `extensions.fix`); on a masked one the failure itself
+ * is thrown, and core masks it like any unexpected error.
  */
 export function toThrown(error: SubgraphError, exposed: boolean): Error {
 	if (!exposed || error.code === 'INTERNAL_SERVER_ERROR') return error;

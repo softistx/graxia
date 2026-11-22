@@ -21,6 +21,8 @@ Where `@softistx/graxia` is going, as what you get. A direction, not a commitmen
 
 ## Shipped
 
+- **Plugins can close a WebSocket** — `webSocketKey` gives a plugin's hook the socket of its operation: `close(code, reason)` and a `signal` that aborts when it closes (see [Subscriptions over WebSocket](./guide/websocket.md#closing-a-socket-from-a-plugin)).
+
 ### 0.6.0
 
 - **Parity and migration** — Envelop plugins run through `@graxia/envelop`, multipart uploads

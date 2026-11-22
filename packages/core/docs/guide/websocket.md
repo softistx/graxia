@@ -107,6 +107,36 @@ export const requireClientHeader = definePlugin()({
 });
 ```
 
+### Closing a socket from a plugin
+
+For a socket's operation, `state.get(webSocketKey)` holds a `WebSocketHandle`: `close(code, reason)` closes
+the socket (idempotent, reason cut to 123 bytes) and `signal` aborts when it closes, whoever closed it, so a
+timer you started for the socket can be cleared. It is `undefined` over HTTP and SSE.
+
+```ts
+import { definePlugin, webSocketKey } from '@softistx/graxia';
+
+const seen = new WeakSet<object>();
+
+export const maxAge = definePlugin()({
+	name: 'max-age',
+	onParams: ({ state, connectionParams }) => {
+		const socket = state.get(webSocketKey);
+		if (!connectionParams || !socket) return;
+		// Once per socket: connectionParams is the same object for each of its operations.
+		if (seen.has(connectionParams)) return;
+		seen.add(connectionParams);
+		const timer = setTimeout(() => socket.close(4403, 'Too old'), 60_000);
+		socket.signal.addEventListener('abort', () => clearTimeout(timer), {
+			once: true,
+		});
+	},
+});
+```
+
+The setup runs once per socket, not once per operation: the `WeakSet` is keyed on the `connectionParams`
+object, which is the same for every operation of one socket (and is collected with it).
+
 Don't skip on the request's `Upgrade: websocket` header: any HTTP client can send it, so the check would be forgeable.
 A socket opened with no payload gets no skip either; refuse such a socket in `onConnect` (`return connectionParams !== undefined`).
 
@@ -179,17 +209,17 @@ You need it only to annotate your own server or `websocket` handler.
 
 ## Close codes
 
-| code | reason                               | when                                                          |
-| ---- | ------------------------------------ | ------------------------------------------------------------- |
-| 1001 | `Going away`                         | `dispose()` closes every open socket                          |
-| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                    |
-| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed  |
-| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload |
-| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                           |
-| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error        |
-| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`       |
-| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                |
-| 4429 | `Too many initialisation requests`   | a second `connection_init`                                    |
+| code | reason                               | when                                                                                                                                                 |
+| ---- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1001 | `Going away`                         | `dispose()` closes every open socket                                                                                                                 |
+| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                                                                                                           |
+| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed                                                                                         |
+| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload                                                                                        |
+| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                                                                                                                  |
+| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error, or a plugin closed the socket with this code (`subgraphAuth`: a socket past its token's age) |
+| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`                                                                                              |
+| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                                                                                                       |
+| 4429 | `Too many initialisation requests`   | a second `connection_init`                                                                                                                           |
 
 ## Observe each socket operation
 

@@ -1,4 +1,5 @@
 import type { Graxia, NoPlugins } from '@softistx/graxia';
+import { disposeHooks, ON_DISPOSE } from './dispose-hooks';
 import type { AnyRouterOptions } from './generation';
 import type {
 	CheckedRouterOptions,
@@ -90,9 +91,11 @@ function instanceOf<HostCtx extends object>(
 function build<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx>,
 ): Router<HostCtx> {
-	// Read once, as core reads it for introspection and trusted documents.
-	const exposeErrors = process.env['NODE_ENV'] !== 'production';
+	// Follows core's `maskErrors` (masked unless it is `false`, whatever `NODE_ENV` says), so a router
+	// exposes subgraph errors only where core exposes its own.
+	const exposeErrors = options.maskErrors === false;
 	const start = startRouter(options, exposeErrors);
+	const hooks = disposeHooks();
 	const router: Router<HostCtx> = {
 		get schema() {
 			return instanceOf(start, 'schema').schema;
@@ -136,20 +139,7 @@ function build<HostCtx extends object>(
 			return start.swap.upgrade(...args);
 		},
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
-		dispose: (disposeOptions) => {
-			if (start.active) {
-				return thenDisposePlugins(start, start.swap.close(disposeOptions));
-			}
-			// Still composing: the SDL reads are given up, not waited for.
-			start.cancel();
-			return thenDisposePlugins(
-				start,
-				start.loaded.then(
-					() => start.swap.close(disposeOptions),
-					() => start.swap.close(disposeOptions),
-				),
-			);
-		},
+		dispose: (disposeOptions) => disposeRouter(start, hooks, disposeOptions),
 		[Symbol.asyncDispose]: () => router.dispose(),
 	};
 	// `createTestClient(router)` reads it as it would on the instance itself.
@@ -159,9 +149,52 @@ function build<HostCtx extends object>(
 				CSRF_HEADER
 			],
 	});
+	// `routerMcp` registers its teardown here, to run with `dispose()`.
+	Object.defineProperty(router, ON_DISPOSE, { value: hooks.add });
 	// `routerMcp` binds its tools to the generation they were built for.
 	Object.defineProperty(router, ACTIVE_GENERATION, {
 		get: () => start.swap.active,
 	});
 	return router;
+}
+
+/** The router's own close: the active instance, or the composition still under way. */
+function closeRouter<HostCtx extends object>(
+	start: Start<HostCtx>,
+	disposeOptions: Parameters<Router<HostCtx>['dispose']>[0],
+): Promise<void> {
+	if (start.active) {
+		return thenDisposePlugins(start, start.swap.close(disposeOptions));
+	}
+	// Still composing: the SDL reads are given up, not waited for.
+	start.cancel();
+	return thenDisposePlugins(
+		start,
+		start.loaded.then(
+			() => start.swap.close(disposeOptions),
+			() => start.swap.close(disposeOptions),
+		),
+	);
+}
+
+/** `dispose()`: what was built on the router (`routerMcp`) stops before the router closes; the first error is thrown, the hooks' before the router's. */
+async function disposeRouter<HostCtx extends object>(
+	start: Start<HostCtx>,
+	hooks: ReturnType<typeof disposeHooks>,
+	disposeOptions: Parameters<Router<HostCtx>['dispose']>[0],
+): Promise<void> {
+	let hookError: unknown;
+	let hookFailed = false;
+	try {
+		await hooks.run();
+	} catch (thrown) {
+		hookError = thrown;
+		hookFailed = true;
+	}
+	try {
+		await closeRouter(start, disposeOptions);
+	} catch (thrown) {
+		throw hookFailed ? hookError : thrown;
+	}
+	if (hookFailed) throw hookError;
 }

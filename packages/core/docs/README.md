@@ -17,7 +17,7 @@ New here? Read the quick start on the npm page, then [GraphQL over HTTP](./guide
 - [Schema](./guide/schema.md): `createSchema`, SDL, typed resolvers, codegen resolvers.
 - [Codegen](./guide/codegen.md): graphql-codegen's `Resolvers`, `contextType` with `InferContext`, mappers, `enumValues`, coming from Yoga / Apollo.
 - [Subscriptions over SSE](./guide/subscriptions.md): `graphql-sse` distinct connections mode, keep-alive, cancellation, Bun idle timeout.
-- [Subscriptions over WebSocket](./guide/websocket.md): `graphql-transport-ws`, `connectionParams` and `onConnect`, close codes, own `Bun.serve`.
+- [Subscriptions over WebSocket](./guide/websocket.md): `graphql-transport-ws`, `connectionParams` and `onConnect`, close codes, closing a socket from a plugin (`webSocketKey`, `WebSocketHandle`), own `Bun.serve`.
 - [`@defer` and `@stream`](./guide/incremental.md): multipart/mixed and SSE, formats, clients, masking, cancellation.
 - [PubSub](./guide/pubsub.md): typed topics, `createPubSub` in Yoga's shape, `pipe` / `filter` / `map`, cancellation, coming from Yoga or Apollo.
 - [File uploads](./guide/uploads.md): the multipart request spec, `GraphQLFile`, limits, the CSRF header, memory cost, coming from Yoga or graphql-upload.

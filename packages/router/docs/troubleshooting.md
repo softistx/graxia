@@ -15,6 +15,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The users subgraph answered 200 with a body that is not a GraphQL response](#the-users-subgraph-answered-200-with-a-body-that-is-not-a-graphql-response-subgraph_bad_response)
 - [The users subgraph answered 307, a redirect, which the router does not follow](#the-users-subgraph-answered-307-a-redirect-which-the-router-does-not-follow-subgraph_bad_response)
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
+- [A subgraph error is masked in development, or `queryPlan` is missing after an upgrade](#a-subgraph-error-is-masked-in-development-or-queryplan-is-missing-after-an-upgrade)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
 - [The \<name> subgraph could not be reached \<where>. (`SUBGRAPH_UNAVAILABLE`, on a subscription)](#the-name-subgraph-could-not-be-reached-where-subgraph_unavailable-on-a-subscription)
@@ -55,6 +56,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
 - [The router has not started yet](#the-router-has-not-started-yet-await-routerready-before-using-routerschema)
 - [supergraph must be the SDL as a string, { file } or { url }](#supergraph-from-a-file-or-a-url)
+- [The supergraph url redirected to a url that is not a url, or not http or https](#the-router-could-not-read-the-supergraph-url--it-redirected-to-x-which-is-not-a-url)
 - [The router could not read the supergraph file or url](#the-router-could-not-read-the-supergraph-file-or-url)
 - [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
 - [The router was disposed while it reloaded](#the-router-was-disposed-while-it-reloaded)
@@ -120,7 +122,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [router config: dev.events is \<path>, which is the router endpoint (path)](#router-config-devevents-is-path-which-is-the-router-endpoint-path)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
-With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
+By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
 `correlationId`) and the original reaches `onUnexpected` as a `SubgraphError` with `code`, `subgraph`,
 `status` and `cause`. Log it there:
@@ -167,7 +169,7 @@ const router = createRouter({
 The `fetch` of an [in-process subgraph](./guide/in-process-subgraphs.md) threw, or its promise rejected,
 instead of answering a `Response`. A graxia instance never does: the app is a handler of your own, or it
 was wrapped by one. The thrown value is the `cause` of the `SubgraphError` that `onUnexpected` receives
-in production; outside production, catch it in the handler to see it. A handler that fails should answer
+on a masked router; on an unmasked one (`maskErrors: false`), catch it in the handler to see it. A handler that fails should answer
 a `Response` with a GraphQL `errors` body.
 
 ### The users subgraph is unavailable: its endpoint answered 503 (`SUBGRAPH_UNAVAILABLE`)
@@ -217,7 +219,7 @@ with a trailing slash) at composition or in `subgraphs: { users: { url } }`.
 
 ### Unexpected error. for an error the subgraph returned (`INTERNAL_SERVER_ERROR`)
 
-With `NODE_ENV=production` the router forwards an error a subgraph returned only when the subgraph gave
+By default the router forwards an error a subgraph returned only when the subgraph gave
 it an `extensions.code` other than `INTERNAL_SERVER_ERROR`. An error without a code is masked, and
 `onUnexpected` receives a `SubgraphError` with the code `INTERNAL_SERVER_ERROR`, the subgraph's name and
 the original error in `cause`.
@@ -238,11 +240,35 @@ export function orderNotFound(id: string) {
 - To forward everything as the subgraphs wrote it, see
   [`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk.
 
+### A subgraph error is masked in development, or `queryPlan` is missing after an upgrade
+
+`createRouter` and `graxia-router start` now mask subgraph errors by default, following core's `maskErrors`:
+the client reads `Unexpected error.` for a `SUBGRAPH_*` failure and for an error with no code of its own, and
+`extensions.queryPlan` is never added. `NODE_ENV` is no longer read for this. `graxia-router dev` is unmasked.
+
+To read the details outside `dev`, unmask the router, and `explain` works again with it (it needs
+`maskErrors: false`):
+
+```ts
+createRouter({ supergraph, maskErrors: false, explain: true });
+```
+
+To forward every subgraph error as the subgraph wrote it, say so too (see
+[`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk):
+
+```ts
+createRouter({
+	supergraph,
+	maskErrors: false,
+	forwardSubgraphErrors: 'verbatim',
+});
+```
+
 ### An error of a subgraph has lost its extensions
 
-With `NODE_ENV=production` a forwarded error keeps its `message`, `path`, `extensions.code` and
+By default a forwarded error keeps its `message`, `path`, `extensions.code` and
 `extensions.fix` only: the router cannot know what a subgraph put in the others. Put what the client
-needs in the message or the `fix`. `extensions.subgraph` is added outside production only, so that the
+needs in the message or the `fix`. `extensions.subgraph` is added on an unmasked router only, so that the
 names of your services stay out of public responses.
 
 ### Was not able to find any options for \<field>: This shouldn't have happened.
@@ -270,7 +296,7 @@ await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
 The message is the planner's own and names the field. It reaches the client as it is, with
-`NODE_ENV=production` too; masking it is tracked in graxia#225.
+a masked router too; masking it is tracked in graxia#225.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
@@ -302,7 +328,7 @@ A failure before the acknowledgement reads `could not be reached` instead. See [
 
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
-The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`).
+The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
 
 ### The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 
@@ -702,6 +728,44 @@ createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
 createRouter({ supergraph: { file: 'supergraph.graphql' } });
 ```
 
+### supergraph.url is plain http on "registry.example.com": the supergraph decides where signed calls go, so it is read over https.
+
+A `GraxiaConfigError` at `createRouter`, or the same text naming `the supergraph url "…"` when a redirect leads to plain http. The hop is refused before it is requested, so no header is sent to it. A `supergraph.url` on `http:` is accepted only for `localhost`, `127.0.0.1` and `::1`. Use https, or opt in for a network you trust:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({
+	supergraph: { url: 'http://registry.internal/sdl', allowInsecure: true },
+});
+```
+
+### The router could not read the supergraph url "…": the body is over supergraph.maxBytes (10485760 bytes)
+
+The url answered a `Content-Length`, or a stream, longer than `maxBytes` (10 MiB by default). The read is cancelled; at start `router.ready` rejects with it, later the router keeps serving its current supergraph and reports it once to `onUnexpected`. Check that the url answers the SDL (and not a page or a download), or raise the cap:
+
+```ts
+createRouter({
+	supergraph: {
+		url: 'https://registry.example.com/sdl',
+		maxBytes: 50 * 1024 * 1024,
+	},
+});
+```
+
+Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`.
+
+### The router could not read the supergraph url "…": it redirected more than 5 times
+
+The url answered a chain of more than five redirects (or a loop). The router follows redirects by hand, checking each hop against the https rule before requesting it, and sends the `headers` option only to the origin it was given. Put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
+
+### The router could not read the supergraph url "…": it redirected to X, which is not a url
+
+The url answered a redirect whose `Location` cannot be read as a url (relative to the url it came from). The router follows redirects by hand and refuses the hop. Fix what the registry answers, or put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
+
+### The router could not read the supergraph url "…": it redirected to X, which is not http or https
+
+The `Location` is a url of another scheme (`file:`, `ftp:`, `data:`…), which the router never follows: only `http:` and `https:` are read, and plain `http:` needs `allowInsecure: true`. Make the registry redirect to an `https:` url, or put the final url in `supergraph.url`. Same effect as above on `router.ready` and on a reload.
+
 ### The router could not read the supergraph file or url
 
 Also `… is empty`, `… it answered 503`, `… answered an empty body`. The path is wrong, the process cannot
@@ -794,8 +858,8 @@ const router = createRouter({
 
 ### forwardSubgraphErrors must be 'coded' or 'verbatim'; got "all"
 
-The option takes one of the two values, or is left out (`'coded'` with `NODE_ENV=production`,
-`'verbatim'` otherwise). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
+The option takes one of the two values, or is left out (`'coded'`, or `'verbatim'` when
+`maskErrors` is `false`). See [errors and masking](./guide/errors.md#forwardsubgrapherrors).
 
 ### graxia: plugin "auth" needs context.user, which nothing provides
 
@@ -1116,7 +1180,7 @@ The message ends `which is the router endpoint (path)`, `which is the liveness p
 
 ### No `extensions.queryPlan` in the response
 
-The extension is added only when the `explain` option is on, `NODE_ENV` is not `production`, and the request sends `x-graxia-explain: 1` (the value must be exactly `1`). `graxia-router dev` sets the option for you unless the config says `explain: false`. A streamed result (`@defer`, `@stream`) and a subscription never carry it. See [explain over HTTP](./guide/plan-cache.md#explain-over-http).
+The extension is added only when the `explain` option is on, core's `maskErrors` is `false`, and the request sends `x-graxia-explain: 1` (the value must be exactly `1`). `graxia-router dev` sets the option for you unless the config says `explain: false`. A streamed result (`@defer`, `@stream`) and a subscription never carry it. See [explain over HTTP](./guide/plan-cache.md#explain-over-http).
 
 ```sh
 curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-explain: 1' -d '{"query":"{ __typename }"}'
