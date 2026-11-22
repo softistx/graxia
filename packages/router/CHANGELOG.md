@@ -1,5 +1,26 @@
 # @softistx/graxia-router
 
+## 0.2.0
+
+### Minor Changes
+
+- aaf0347: BREAKING (pre-1.0): `supergraph: { url }` is read over https: a plain `http:` url is refused (a `GraxiaConfigError` naming the fix) unless its host is `localhost`, `127.0.0.1` or `::1`, or `allowInsecure: true` is set, and so is a redirect hop to plain http (refused before it is requested; at most 5 redirects are followed, and `headers` are sent only to the origin given). The body is read as a stream and capped by the new `maxBytes` option (10 MiB by default): a `Content-Length` over it fails early, a longer body is cancelled, and the router keeps serving the supergraph it has. The guide documents the supergraph as a trust root.
+
+  Migration: serve the supergraph over https, or set `allowInsecure: true` for a plain-http source you trust (a `localhost` url needs nothing).
+- aaf0347: BREAKING (pre-1.0): The error-exposure default follows core's `maskErrors`, no longer `NODE_ENV`. The router used to forward subgraph errors verbatim, show the `SUBGRAPH_*` details and answer `extensions.queryPlan` whenever `NODE_ENV` was not `production`; Bun does not set `NODE_ENV`, so a deployment that forgot it leaked subgraph internals while core masked its own. A router now masks them unless core's `maskErrors` is `false`, and `graxia-router start` exposes nothing unless its config says `maskErrors: false`. An explicit `forwardSubgraphErrors` still wins. `graxia-router dev` unmasks by default, so `explain` keeps working there.
+
+  Migration: to get the old behaviour in development, set `maskErrors: false` (or `forwardSubgraphErrors: 'verbatim'` for the subgraph errors alone) in `createRouter` or in the config; `explain` needs `maskErrors: false`.
+- aaf0347: A federated subscription over a `ws` upstream survives its subgraph's socket age limit: when the subgraph closes the socket with `4403` after acknowledging it (`maxConnectionAgeSeconds` of `subgraphAuth`), the router reopens the upstream with a freshly signed token (the `onSubgraphRequest` hooks run again), subscribes the same operation and the client stream goes on. Events the subgraph publishes between the close and the new acknowledgement are missed. It is bounded: a reopening refused before its acknowledgement, or a reopened socket closed again within 500 ms, ends the stream with the usual `SUBGRAPH_UNAVAILABLE`. A `4403` before the acknowledgement stays a refusal.
+
+### Patch Changes
+
+- aaf0347: `routerMcp` is disposed with its router: `router.dispose()` stops the MCP tools (the ones still draining included) before the router closes, so the example and the guide no longer dispose of `mcp` first. `mcp.dispose()` by hand stays safe, before or after the router's, and runs once.
+- Updated dependencies [aaf0347]
+- Updated dependencies [aaf0347]
+  - @softistx/graxia@0.17.0
+  - @softistx/graxia-federation@0.2.0
+  - @softistx/graxia-mcp@0.2.2
+
 ## 0.1.0
 
 ### Minor Changes
