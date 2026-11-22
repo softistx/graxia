@@ -62,6 +62,12 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   writes the supergraph and, with `--check <previous>`, exits 1 on a breaking change; `check` validates
   without serving. Exit codes: 0 ok, 1 a check or composition failure, 2 a usage or config error. See
   [the CLI](./guide/cli.md) and [the config](./guide/config.md).
+- **`graxia-router dev`** — runs the config's subgraph commands (output prefixed with the subgraph's name,
+  killed on exit), composes, serves the router and composes again, debounced, when an SDL file changes.
+  A composition error prints with its file, line and fix and goes out on a server-sent event stream that
+  only `dev` serves; the last good supergraph keeps serving, and a fix is announced as recovered. The `dev`
+  block of the config sets the SDL files, the watch paths, the debounce, the events path and the
+  commands. See [dev](./guide/dev.md).
 
 Not published yet.
 

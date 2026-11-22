@@ -1,6 +1,6 @@
 /** What the command line asks for, once read. */
 export interface Parsed {
-	readonly command: 'start' | 'compose' | 'check' | 'help' | 'version';
+	readonly command: 'start' | 'dev' | 'compose' | 'check' | 'help' | 'version';
 	readonly config?: string;
 	readonly out?: string;
 	readonly check?: string;
@@ -11,10 +11,11 @@ export class UsageError extends Error {
 	override readonly name = 'UsageError';
 }
 
-const COMMANDS = ['start', 'compose', 'check'] as const;
+const COMMANDS = ['start', 'dev', 'compose', 'check'] as const;
 
 const FLAGS: Record<string, readonly string[]> = {
 	start: ['--config'],
+	dev: ['--config'],
 	compose: ['--config', '--out', '--check'],
 	check: ['--config'],
 };
@@ -33,7 +34,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
 	const command = COMMANDS.find((name) => name === first);
 	if (!command)
 		throw new UsageError(
-			`unknown command "${first}". Commands are start, compose and check; run graxia-router --help.`,
+			`unknown command "${first}". Commands are start, dev, compose and check; run graxia-router --help.`,
 		);
 	const allowed = FLAGS[command] ?? [];
 	const values: Record<string, string> = {};

@@ -13,6 +13,7 @@ in CI.
 
 ```sh
 bunx graxia-router start   [--config <path>]
+bunx graxia-router dev     [--config <path>]
 bunx graxia-router compose [--config <path>] [--out <file>] [--check <previous.graphql>]
 bunx graxia-router check   [--config <path>]
 bunx graxia-router --help
@@ -21,6 +22,8 @@ bunx graxia-router --version
 
 - **`start`** serves the router with `/healthz` and `/readyz`. It listens at once, so "listening on" is
   printed before the supergraph is loaded and `/readyz` answers `503` until it is served. `server.port`, `PORT` or `4000` is the port.
+- **`dev`** starts the config's subgraph commands, composes, serves the router and recomposes when an SDL file
+  changes, with an event stream for composition errors. For development only: see [dev](./dev.md).
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
@@ -32,8 +35,8 @@ bunx graxia-router --version
 
 | Code | Meaning                                                                                                                                                                                                                                                            |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | Ok: the command did what it was asked, `compose --check` found no breaking change, `start` stopped after a signal.                                                                                                                                                 |
-| `1`  | A check or the composition failed: a subgraph's SDL could not be read, the subgraphs do not compose, a breaking change, a start that failed.                                                                                                                       |
+| `0`  | Ok: the command did what it was asked, `compose --check` found no breaking change, `start` or `dev` stopped after a signal.                                                                                                                                        |
+| `1`  | A check or the composition failed: a subgraph's SDL could not be read, the subgraphs do not compose, a breaking change, a start that failed, a `dev` whose first composition failed or whose subgraph command exited or did not answer.                            |
 | `2`  | A usage or config error: an unknown command or flag, a flag without a value, a config file that is missing, cannot be imported or is refused (by the schema or by `createRouter`), an invalid `PORT`, a `--check` file that cannot be read or is not a supergraph. |
 
 ## Health probes

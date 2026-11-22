@@ -399,6 +399,7 @@ Nothing publishes until S51: `publish.yml` runs from tags on `develop`, so chang
   - Scope: `graxia-router dev` runs the config's subgraphs (in-process modules or commands) and the router. An SDL change recomposes and hot reloads; composition errors print in the terminal (file, line, fix) and go out on a dev event stream; the last good supergraph keeps serving.
   - Files: `src/cli/dev.ts`, `src/dev/{watch,events}.ts`.
   - API: `dev` block of the config.
+  - As built: `src/cli/{dev,signals,port}.ts` (the signal handling and `PORT` of S47, extracted) and `src/dev/{options,compose,spawn,loop,serve,start,watch,events}.ts`, with `src/config/schema-dev.ts` for the `dev` block. Dev serves through its own `Bun.serve` over `router.fetch`, `upgrade` and `websocket`, since the event stream is not a router route; it writes each composition to a temporary supergraph file and calls `router.reload()`, so the swap, its drain and its last-good behaviour are S43's. `composeAtStart` gained a `files` map so that a composition error names the SDL file and line. No `/healthz` in dev. Core, federation and envelop are unchanged.
   - Tests: edit a fixture SDL and see the new field served; a broken SDL keeps the old one and emits the error.
   - Docs: `docs/guide/dev.md`.
   - Size M. Depends on S40, S47.

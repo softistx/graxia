@@ -106,6 +106,15 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [compose --check: the supergraph has breaking changes](#compose---check-the-supergraph-has-breaking-changes)
 - [/readyz answers 503](#readyz-answers-503)
 - [second signal: exiting without draining](#second-signal-exiting-without-draining)
+- [dev needs the subgraphs option: it composes them and watches their SDL](#dev-needs-the-subgraphs-option-it-composes-them-and-watches-their-sdl)
+- [router config: dev.\<key> …](#router-config-devkey-)
+- [dev: the \<name> subgraph could not be started](#dev-the-name-subgraph-could-not-be-started)
+- [dev: the \<name> subgraph exited with code N before \<url> answered](#dev-the-name-subgraph-exited-with-code-n-before-url-answered)
+- [dev: the \<name> subgraph did not answer at \<url> within N ms](#dev-the-name-subgraph-did-not-answer-at-url-within-n-ms)
+- [graxia-router dev: the first composition failed, so there is no supergraph to serve](#graxia-router-dev-the-first-composition-failed-so-there-is-no-supergraph-to-serve)
+- [graxia-router dev: the last good supergraph keeps serving](#graxia-router-dev-the-last-good-supergraph-keeps-serving)
+- [[\<name>] exited with code N. The router keeps running](#name-exited-with-code-n-the-router-keeps-running)
+- [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
@@ -1043,3 +1052,39 @@ orchestrator sees it and routes traffic elsewhere; then it closes and new connec
 
 A second `SIGINT` or `SIGTERM` while `start` drains. The process exits 1 at once, without waiting for the
 requests in flight. Send one signal and give the drain (`shutdownTimeout`) its time.
+
+### dev needs the subgraphs option: it composes them and watches their SDL
+
+`graxia-router dev` composes the config's `subgraphs`; a config with only a `supergraph` has nothing to recompose. Add `subgraphs: { name: { url } }`, or use `start` for a finished supergraph. Exit code `2`.
+
+### router config: dev.\<key> …
+
+The `dev` block is checked at start like the rest of the config, and the message names the key path: `dev.debounceMs` must be a whole number of milliseconds, `dev.events` must be `false` or a path that starts with `/`, `dev.watch` must be `false` or an array of paths, and a name under `dev.sdl` or `dev.commands` must be a key of `subgraphs`. `dev.commands.<name>` also needs `subgraphs.<name>.url`, which `dev` waits on. Exit code `2`.
+
+### dev: the \<name> subgraph could not be started
+
+`Bun.spawn` refused `dev.commands.<name>.cmd` (not found, or the `cwd` is missing). The command runs with no shell: give it as an array, `['bun', 'run', 'src/server.ts']`, and check `cwd`. Exit code `1`.
+
+### dev: the \<name> subgraph exited with code N before \<url> answered
+
+The command ended before its url answered, so there is nothing to compose. Its output is printed above, prefixed with `[name]`: run the command alone to see why, and check that it listens on the port of `subgraphs.<name>.url` (`dev` sets `PORT` to that port). Exit code `1`.
+
+### dev: the \<name> subgraph did not answer at \<url> within N ms
+
+The process runs, but nothing answers at its url. Check that it listens on that url (and `PORT`), or raise `dev.commands.<name>.readyTimeoutMs` (30 000 by default) for a slow start. Exit code `1`.
+
+### graxia-router dev: the first composition failed, so there is no supergraph to serve
+
+The subgraphs did not compose when `dev` started, and there is no earlier supergraph to keep serving. Read the errors above (file, line, fix), fix them and run `dev` again. Once it runs, a later error keeps the last good supergraph serving instead.
+
+### graxia-router dev: the last good supergraph keeps serving
+
+A recomposition failed after a change. The router still serves the previous supergraph; the errors (file, line, fix) are printed and sent as an `error` event on the dev stream. Save a fix: `dev` prints `recovered` and sends the `recovered` event. If a file did not trigger it, check that it is in `dev.sdl` or under `dev.watch`.
+
+### [\<name>] exited with code N. The router keeps running
+
+A subgraph started by `dev` ended after the router was up. Requests to its fields fail until you fix it and restart `dev`.
+
+### dev: cannot watch the files of dev.sdl and dev.watch
+
+The directory of a watched path does not exist. Create it, or remove the path from `dev.sdl` or `dev.watch`. Exit code `2`.
