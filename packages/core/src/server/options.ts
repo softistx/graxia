@@ -123,6 +123,16 @@ export interface GraxiaOptions<
 	shutdownTimeout?: number;
 	/** Plugins (see `definePlugin`). */
 	plugins?: Plugins;
+	/**
+	 * The plugins of a package that builds its own server on `createGraxia`,
+	 * kept apart from the `plugins` its host passes: they run after every
+	 * plugin of `plugins` in each stage (`enforce` orders them among
+	 * themselves), so their after-hooks and `onDispose` run first. They are
+	 * not listed in `setup({ plugins })`, their names are not checked for
+	 * duplicates, and their required context is not checked. An application
+	 * uses `plugins`.
+	 */
+	internalPlugins?: readonly GraxiaPlugin<any, any>[];
 	/** Document and body limits. */
 	limits?: GraxiaLimits;
 	/** Parse and validation caches, or `false` to disable both. */

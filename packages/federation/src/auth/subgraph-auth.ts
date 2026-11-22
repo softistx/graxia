@@ -1,0 +1,97 @@
+import {
+	createStateKey,
+	definePlugin,
+	type GraxiaPlugin,
+} from '@softistx/graxia';
+import { SUBGRAPH_TOKEN_HEADER } from '../token/payload';
+import { checkHttp, type Standing, socketChecker } from './check';
+import { selectsFederationField } from './federation-fields';
+import { resolveSubgraphAuth, type SubgraphAuthOptions } from './options';
+import { type Refusal, refusalError, refusalResponse } from './refusal';
+
+const standingKey = createStateKey<Standing>('subgraphAuth');
+
+const REQUIRED: Refusal = { code: 'SUBGRAPH_TOKEN_REQUIRED' };
+
+/** A WebSocket handshake is a GET: an `Upgrade` header on a POST is an HTTP call like any other. */
+const isUpgrade = (request: Request): boolean =>
+	request.method === 'GET' &&
+	request.headers.get('upgrade')?.toLowerCase() === 'websocket';
+
+/**
+ * Lets only the router call a subgraph. The router signs each call with
+ * `signSubgraphToken` (from `@softistx/graxia-federation/token`); this plugin
+ * checks the token against the request body, this subgraph's `name` and the
+ * `keys`, and answers 401 with `SUBGRAPH_TOKEN_REQUIRED`,
+ * `SUBGRAPH_TOKEN_INVALID` or `SUBGRAPH_TOKEN_EXPIRED` otherwise.
+ *
+ * - `protect: 'all'` (default) refuses every unsigned request before its
+ *   body is read. `'federation'` refuses only an unsigned `_entities` or
+ *   `_service`, for a subgraph that is also a public API. A token that is
+ *   sent and wrong is refused in both.
+ * - `_service { sdl }` therefore answers signed calls only, and answers them
+ *   when `introspection` is off too: the router reads the SDL in production.
+ * - Over a WebSocket the token comes in the `connection_init` payload
+ *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
+ *   socket's first operation and holds for the connection, a refusal
+ *   included: a refused socket reconnects with a new token.
+ * - `nonces` makes each token single-use.
+ *
+ * Put it first in `plugins`.
+ *
+ * @example
+ * const graxia = createGraxia({
+ *   schema,
+ *   plugins: [
+ *     subgraphAuth({
+ *       name: 'products',
+ *       keys: { current: { kid: '2026-11', secret: process.env.SUBGRAPH_SECRET! } },
+ *     }),
+ *   ],
+ * });
+ * @throws {GraxiaConfigError} on a name that is not one line, no key, two
+ * keys with one key id, a secret under 32 bytes, or an option out of range.
+ */
+export function subgraphAuth(
+	options: SubgraphAuthOptions,
+): GraxiaPlugin<unknown, Record<never, never>, 'subgraph-auth'> {
+	const config = resolveSubgraphAuth(options);
+	const checkSocket = socketChecker(config);
+	const everything = config.protect === 'all';
+
+	return definePlugin<unknown>()({
+		name: 'subgraph-auth',
+		enforce: 'pre',
+		async onRequest({ request, state, respond }) {
+			// A socket has no token yet: its operations are judged from connection_init.
+			if (isUpgrade(request)) return;
+			const token = request.headers.get(SUBGRAPH_TOKEN_HEADER);
+			if (token === null) {
+				if (everything) respond(refusalResponse(request, REQUIRED));
+				return;
+			}
+			const standing = await checkHttp(config, request, token);
+			if (standing.signed) state.set(standingKey, standing);
+			else respond(refusalResponse(request, standing.refusal));
+		},
+		async onParams({ state, connectionParams }) {
+			// Set for a socket operation only, and never forgeable over HTTP.
+			if (connectionParams) {
+				state.set(standingKey, await checkSocket(connectionParams));
+			}
+		},
+		// A socket is refused here, not in onParams: over a socket, core
+		// answers an onParams `respond` with a generic error that loses the code.
+		onValidate({ state, document, refuse }) {
+			const standing = state.get(standingKey);
+			if (standing?.signed) return;
+			// A socket's wrong token is refused whatever the operation, as over HTTP.
+			const wrong =
+				standing && standing.refusal.code !== 'SUBGRAPH_TOKEN_REQUIRED';
+			if (everything || wrong || selectsFederationField(document)) {
+				// `refuse`, not `setResult`: no later plugin can replace the refusal.
+				refuse([refusalError(standing?.refusal ?? REQUIRED)]);
+			}
+		},
+	});
+}

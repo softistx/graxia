@@ -9,8 +9,11 @@ import {
 	resolveEnabled,
 } from './explorer';
 import {
+	checkDevEvents,
 	clientConfig,
+	type DevHint,
 	detectSubscriptions,
+	devHintOf,
 	type GraphiQLOptions,
 	type Subscriptions,
 } from './options';
@@ -34,8 +37,9 @@ function renderResponse(
 	options: GraphiQLOptions,
 	assets: { script: string; style: string },
 	detected: Subscriptions,
+	hint: DevHint | undefined,
 ): Response {
-	const config = clientConfig(options, detected);
+	const config = clientConfig(options, detected, hint);
 	const url = new URL(request.url);
 	const wsOrigin =
 		config.subscriptions === 'ws'
@@ -52,6 +56,7 @@ export function createGraphiQL(
 	options: GraphiQLOptions,
 	source: AssetSource,
 ): GraxiaPlugin {
+	checkDevEvents(options.devEvents);
 	const gate = resolveEnabled(options.enabled);
 	if (!gate.on) return definePlugin({ name: explorerName(GRAPHIQL, false) });
 	let detected: Subscriptions = 'sse';
@@ -66,7 +71,7 @@ export function createGraphiQL(
 		// them (core refuses an exempt GET that no plugin answers).
 		csrfExempt: (request) =>
 			classify(request) !== undefined && gate.allows(request),
-		async onRequest({ request, respond }) {
+		async onRequest({ request, respond, serverContext }) {
 			const kind = classify(request);
 			if (!kind || !gate.allows(request)) return;
 			if ('asset' in kind)
@@ -78,7 +83,13 @@ export function createGraphiQL(
 					),
 				);
 			respond(
-				renderResponse(request, options, await source.manifest(), detected),
+				renderResponse(
+					request,
+					options,
+					await source.manifest(),
+					detected,
+					devHintOf(serverContext),
+				),
 			);
 		},
 	});

@@ -4,6 +4,8 @@ export type Tarball = {
 	manifest: Record<string, unknown>;
 	/** Every path in the tarball, `package/` prefix included. */
 	entries: string[];
+	/** The packed `.tgz`, when it is on disk (its contents are scanned). */
+	tgz?: string;
 };
 
 /** A packed tarball's `package.json` and the list of what it holds. */
@@ -13,6 +15,7 @@ export async function readTarball(tgz: string): Promise<Tarball> {
 	return {
 		manifest: JSON.parse(raw),
 		entries: listing.split('\n').filter(Boolean),
+		tgz,
 	};
 }
 
@@ -21,6 +24,7 @@ export function tarballProblems({ manifest, entries }: Tarball): string[] {
 	return [
 		...licenseProblems(manifest, entries),
 		...missingFiles(manifest, entries),
+		...binProblems(manifest, entries),
 		...testCodeProblems(manifest, entries),
 	];
 }
@@ -94,4 +98,25 @@ export function testCodeProblems(
 		.map((path) => path.replace(/^package\//, ''))
 		.filter((path) => TEST_CODE.test(path))
 		.map((path) => `${manifest.name}: the tarball ships test code: ${path}`);
+}
+
+/** Each bin the manifest declares whose file the tarball does not hold. */
+export function binProblems(
+	manifest: Record<string, unknown>,
+	entries: readonly string[],
+): string[] {
+	const bin = manifest.bin;
+	const targets =
+		typeof bin === 'string'
+			? [bin]
+			: bin && typeof bin === 'object'
+				? Object.values(bin).filter((v): v is string => typeof v === 'string')
+				: [];
+	return targets
+		.map((target) => target.replace(/^\.\//, ''))
+		.filter((target) => !entries.includes(`package/${target}`))
+		.map(
+			(target) =>
+				`${manifest.name}: bin points at ${target}, which the tarball does not hold: build it first, or fix the bin path`,
+		);
 }

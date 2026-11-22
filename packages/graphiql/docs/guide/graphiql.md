@@ -27,6 +27,9 @@ graphiql({
 	shouldPersistHeaders: true,
 	// Serve it in production too, behind the host's own auth (see the end of this page).
 	enabled: true,
+	// Dev only, both off by default: the Explain tab and the composition error overlay.
+	explain: true,
+	devEvents: '/__graxia/dev/events',
 });
 ```
 
@@ -44,7 +47,7 @@ needed.
 - Everything else, a `POST`, a JSON `GET`, a WebSocket upgrade, is untouched.
 
 Browsers send neither request with a CSRF header. The plugin declares `csrfExempt` (see
-[core's Security guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/security.md#exempting-a-plugins-own-get-requests)) for
+core's Security guide (`node_modules/@softistx/graxia/docs/guide/security.md#exempting-a-plugins-own-get-requests`)) for
 exactly these two shapes of `GET`, and answers them itself. It needs `@softistx/graxia` 0.4 or later
 (`api.transports` too). The `Origin` check stays on: with `csrf.sameOrigin`, a cross-site or
 foreign-`Origin` request for the page is refused like any other request, and a same-origin
@@ -73,15 +76,35 @@ subscription clients into two hashed files.
 `dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, their `.gz` variants and `manifest.json`.
 Assets are served with `Cache-Control: public, max-age=31536000, immutable` (the name carries the
 hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip variant with
-`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (446 KB gzip) and the stylesheet 413 KB raw
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (442 KB gzip) and the stylesheet 413 KB raw
 (273 KB gzip).
+
+## Explain tab and error overlay
+
+Two development aids, both off by default. Under `graxia-router dev` (`node_modules/@softistx/graxia-router/docs/guide/dev.md#graphiql-in-dev`)
+the router switches both on for you.
+
+- `explain: true` adds an **Explain** tab. The page then sends `x-graxia-explain: 1` with every request, and the tab
+  shows the `extensions.queryPlan` of the last response: the subgraph per field, the fetch order and the
+  durations as a small waterfall. It needs a router with its `explain` option on (see
+  explain over HTTP (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#explain-over-http`)); against any other endpoint
+  the tab says there is no plan. A streamed answer (`@defer`, `@stream`, a subscription) carries none.
+- `devEvents: '<path>'` opens an `EventSource` on that same-origin path and shows each composition `error` event as
+  a dismissable overlay (code, message, file and line, fix). It clears on `recovered` or `reloaded`. The
+  value must be a path starting with one `/` (never `//` or a URL, so the stream stays on the page's origin);
+  anything else throws a `GraxiaConfigError` at startup. `false` forces it off.
+
+An explicit option always beats what the router tells the plugin, so `explain: false` keeps the tab off under `dev`.
+
+Neither changes the [content security policy](#content-security-policy): the stream is `connect-src 'self'`, and the
+two panels are part of the same script and stylesheet (about 6 KB raw, 2.4 KB gzip more).
 
 ## `@defer` and `@stream`
 
 GraphiQL sends `Accept: application/json, multipart/mixed`, and a query with `@defer` or `@stream` streams its
 payloads into the response pane as they arrive. This needs `@softistx/graxia` 0.4 or later: older versions answered
 `INCREMENTAL_NOT_SUPPORTED` because JSON was listed first. See core's
-[incremental delivery](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/incremental.md#which-accept-gets-what). `incremental: false` on
+incremental delivery (`node_modules/@softistx/graxia/docs/guide/incremental.md#which-accept-gets-what`). `incremental: false` on
 `createGraxia` turns it off.
 
 ## Subscriptions

@@ -1,3 +1,4 @@
+import { tarballContentProblems } from './contents';
 import { onRegistry } from './registry';
 import { type SiblingManifest, siblingRangeProblems } from './siblings';
 import { type Tarball, tarballProblems } from './tarball';
@@ -38,6 +39,10 @@ import { type Tarball, tarballProblems } from './tarball';
  *     publish without a word.
  *   - **test code**: a `*.spec.*`, a `*.test.*`, a snapshot, or a
  *     `<subject>.fixtures.*` file.
+ *   - a **`workspace:` or a link to the private repository in any file**: a
+ *     bundler inlined a whole `package.json` into a built bin once
+ *     (`contents.ts`; `CHANGELOG.md` and the `repository`, `bugs` and
+ *     `homepage` fields are exempt).
  *   - a **package not published as restricted to npmjs**: its `publishConfig`
  *     must be `{ "access": "restricted" }` (the org is on npm Teams).
  */
@@ -51,6 +56,7 @@ export async function manifestProblems(
 		...manifestShapeProblems(manifests),
 		...siblingRangeProblems(manifests, sources),
 		...manifests.flatMap(accessProblems),
+		...(await Promise.all(tarballs.map(tarballContentProblems))).flat(),
 	];
 	const own = new Set(manifests.map((m) => m.name as string));
 
@@ -88,10 +94,7 @@ export function accessProblems(manifest: Record<string, unknown>): string[] {
 	return config?.access === 'restricted' &&
 		(registry === undefined || registry === 'https://registry.npmjs.org')
 		? []
-		: [
-				`${name}: publishConfig must be { access: "public" } (npmjs); ` +
-					'graxia is open source',
-			];
+		: [`${name}: publishConfig must be { access: "restricted" } (npmjs)`];
 }
 
 /**

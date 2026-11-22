@@ -132,6 +132,59 @@ const graxia = createGraxia<{ tenant: string }>()({
 
 The errors are listed in [Troubleshooting](../troubleshooting.md).
 
+A function that wraps `createGraxia` and takes its options can run the same check on its own
+parameter: the check's types are exported. `NeededContext<Schema, Host, Plugins>` is what the `context`
+factory must return, `RequireContext<Needed, Host>` makes `context` required when something is
+needed, `RequirePluginContext<Plugins, Provided>` refuses a plugin whose required context nobody
+provides, and `NoPlugins` is the default of the plugin list. Intersect them with the wrapper's options
+type and keep `const Plugins` on the wrapper, as `createRouter` of `@softistx/graxia-router` does.
+
+```ts
+import {
+	type CoreContext,
+	createGraxia,
+	type Graxia,
+	type GraxiaOptions,
+	type NeededContext,
+	type NoPlugins,
+	type RequireContext,
+	type RequirePluginContext,
+} from '@softistx/graxia';
+import type { GraphQLSchema } from 'graphql';
+
+type PluginList = NonNullable<GraxiaOptions['plugins']>;
+
+/** `createGraxia`'s options and one of the wrapper's own, with `createGraxia`'s checks. */
+type ApiOptions<
+	Host extends object,
+	Schema extends GraphQLSchema,
+	Plugins extends PluginList,
+	Made extends NeededContext<Schema, Host, Plugins>,
+> = GraxiaOptions<Host, Schema, Plugins, Made> & {
+	region: string;
+} & RequireContext<NeededContext<Schema, Host, Plugins>, Host> &
+	RequirePluginContext<Plugins, Host & CoreContext & Made>;
+
+export function createApi<
+	Host extends object = Record<never, never>,
+	Schema extends GraphQLSchema = GraphQLSchema,
+	const Plugins extends PluginList = NoPlugins,
+	Made extends NeededContext<Schema, Host, Plugins> = NeededContext<
+		Schema,
+		Host,
+		Plugins
+	>,
+>(options: ApiOptions<Host, Schema, Plugins, Made>): Graxia<Host> {
+	const { region, ...rest } = options;
+	console.info(`api in ${region}`);
+	// Checked on the wrapper's parameter: the inner call takes the options as they are.
+	return createGraxia<Host>()(rest as GraxiaOptions<Host>);
+}
+```
+
+`createApi({ schema, plugins: [needsUser], region: 'eu' })` then refuses a plugin whose required context
+nobody provides, with the same error as `createGraxia`.
+
 `ContextInit` is `{ request, serverContext, params, signal }`.
 
 ## Cancellation: `signal`
@@ -216,7 +269,7 @@ process.on('SIGTERM', async () => {
    disposed. Every hook runs even when one throws; the first error is rethrown afterwards.
 
 A host that owns `Bun.serve` stops its server itself after `dispose()` (it stops only the servers `serve()` started); the
-[host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding) shows readiness, `dispose()` and `server.stop()` in order.
+[HTTP guide](./http.md) shows readiness going 503, `dispose()` and `server.stop()` in order.
 
 A second call returns the same promise. `graxia` also implements `Symbol.asyncDispose`:
 

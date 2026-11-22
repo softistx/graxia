@@ -28,6 +28,7 @@ error of the first one that failed; `await graxia.ready` at startup to fail fast
 | `path`             | `/graphql`                                        | the path served; other paths answer 404. `false` serves any path (your host routes)                                                                                                      |
 | `context`          | none                                              | `({ request, serverContext, params, signal }) => object`, merged over `serverContext`, then `onContext` plugins run                                                                      |
 | `plugins`          | `[]`                                              | see [Plugins](./plugins.md)                                                                                                                                                              |
+| `internalPlugins`  | `[]`                                              | the plugins of a package built on graxia, run after `plugins`: see [Internal plugins](./plugins.md#internal-plugins-of-a-package-built-on-graxia)                                        |
 | `limits`           | `tokens` 15000, `nesting` 1000, `bodyBytes` 1 MiB | document limits and body size, plus the operation limits `depth` 12, `aliases` 30, `directives` 50, `rootFields` 20 and `cost` (5 000), see [Limits](./limits-and-caches.md)             |
 | `caches`           | on                                                | parse and validation caches, or `false`                                                                                                                                                  |
 | `batching`         | `false`                                           | `false`, `true` (10 at most) or `{ limit: n }`                                                                                                                                           |
@@ -69,8 +70,39 @@ Bun.serve({
 To serve WebSockets from your own server too, call `graxia.upgrade(request, server)` from `fetch` when `graxia.isUpgrade(request)` and
 pass `graxia.websocket` as `websocket` (see [Subscriptions over WebSocket](./websocket.md)); on the
 same path, `serve()` does it for you.
-A complete host (prefix, typed host context, headers and cookies, CORS, WebSocket and SSE, graceful shutdown) is the
-[host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding).
+A complete host (prefix, typed host context, headers and cookies, WebSocket and SSE, graceful shutdown) is a
+`Bun.serve` that routes the GraphQL path to `graxia`, mounts `graxia.websocket`, and drains on shutdown.
+`schema`, `context` and `host` are your own:
+
+```ts
+let stopping = false;
+
+const graxia = createGraxia({ schema, path: '/api/graphql', context });
+
+const server = Bun.serve({
+	routes: {
+		'/ready': () =>
+			new Response(stopping ? 'stopping' : 'ready', {
+				status: stopping ? 503 : 200,
+			}),
+		'/api/graphql': (request, server) =>
+			graxia.isUpgrade(request)
+				? graxia.upgrade(request, server, host(request))
+				: graxia.fetch(request, host(request)),
+	},
+	fetch: () => new Response('Not found', { status: 404 }),
+	websocket: graxia.websocket,
+});
+
+// on SIGTERM: readiness goes 503, graxia drains, then the server stops
+stopping = true;
+await graxia.dispose({ timeout: 5_000 });
+await server.stop(true);
+```
+
+`host(request)` builds your host context: the authenticated user and a response set for headers and cookies (a header
+bag and a `Bun.CookieMap` that you copy onto the response once `graxia.fetch` answers). CORS belongs to the host too: answer
+the preflight before `graxia.fetch`, and add the `access-control-*` headers to its response.
 
 The second argument is the `serverContext`, merged into every operation's context. With `path: false`
 graxia answers whatever path it is handed.

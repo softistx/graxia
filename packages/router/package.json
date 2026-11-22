@@ -1,0 +1,100 @@
+{
+	"name": "@softistx/graxia-router",
+	"version": "0.0.0",
+	"description": "Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload",
+	"license": "MIT",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"files": [
+		"dist",
+		"docs",
+		"README.md",
+		"CHANGELOG.md",
+		"package.json",
+		"LICENSE"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./mcp": {
+			"types": "./dist/mcp/index.d.ts",
+			"import": "./dist/mcp/index.js",
+			"default": "./dist/mcp/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"bin": {
+		"graxia-router": "./dist/cli/bin.js"
+	},
+	"keywords": [
+		"graphql",
+		"federation",
+		"router",
+		"bun"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/softistx/graxia.git",
+		"directory": "packages/router"
+	},
+	"publishConfig": {
+		"access": "restricted"
+	},
+	"scripts": {
+		"build": "bun run ../../build.ts",
+		"test": "bun test --pass-with-no-tests src",
+		"typecheck": "bun check"
+	},
+	"nxgt": {
+		"entrypoints": [
+			"src/index.ts",
+			"src/cli/bin.ts",
+			"src/mcp/index.ts"
+		]
+	},
+	"dependencies": {
+		"@graphql-tools/federation": "4.6.6",
+		"@softistx/graxia-federation": "workspace:^",
+		"zod": "^4.2.0"
+	},
+	"devDependencies": {
+		"@graphql-hive/federation-gateway-audit": "0.0.3",
+		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-envelop": "workspace:^",
+		"@softistx/graxia-mcp": "workspace:^",
+		"@softistx/graxia-redis": "workspace:^",
+		"@softistx/telemetry": "0.5.0",
+		"@theguild/federation-composition": "0.27.2",
+		"@types/bun": "^1.4.5",
+		"graphql": "17.1.0"
+	},
+	"peerDependencies": {
+		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-mcp": "workspace:^",
+		"@softistx/telemetry": "^0.5.0",
+		"@theguild/federation-composition": "^0.27.2",
+		"graphql": "^17.1.0",
+		"typescript": "^6.0.3 || ^7.0.0"
+	},
+	"peerDependenciesMeta": {
+		"@softistx/graxia-mcp": {
+			"optional": true
+		},
+		"@softistx/telemetry": {
+			"optional": true
+		},
+		"@theguild/federation-composition": {
+			"optional": true
+		},
+		"typescript": {
+			"optional": true
+		}
+	},
+	"engines": {
+		"bun": ">=1.4.4"
+	}
+}

@@ -10,8 +10,11 @@ Where graxia is going, as what you get. A direction, not a commitment.
   - It composes subgraphs into a supergraph for CI, with errors that name the file, the line and a fix, and a check for breaking changes against the previous supergraph.
   - `@softistx/graxia-router` serves the supergraph on `Bun.serve` with everything a graxia endpoint already has: limits and cost, CSRF, trusted documents, telemetry, `@defer`, subscriptions over SSE and WebSocket, MCP.
   - The router also brings typed plugin phases around each subgraph call, header propagation by allow-list, signed subgraph calls so subgraphs refuse direct traffic, hot reload of the supergraph without dropped requests, and subgraphs run in process for tests and single-service deployments.
+  - A plan record and `router.explain`, a plan cache (memory or Redis) warmed after a swap, and `graphql.router.plan` and `graphql.subgraph.request` spans with `traceparent` to each subgraph.
+  - A typed `graxia-router.config.ts` and the `graxia-router` command: `start` with `/healthz` and `/readyz`, `compose` with a breaking-change check, and `check`, with exit codes for CI.
   - One command runs subgraphs and router in watch, with a query-plan view in GraphiQL.
   - Later: schema registry adapters, a response cache, subgraph-level `@defer`.
+  - Ready for the first release (0.1.0 of both packages): a worked example in `examples/federation`, a federation section in the production guide, and the packages are no longer private.
 
 ## Not planned
 
@@ -41,12 +44,12 @@ Where graxia is going, as what you get. A direction, not a commitment.
   and a production guide.
 - **A built-in explorer, telemetry and typed context** (M4, in `@graxia/core` 0.4.0,
   `@graxia/redis` 0.2.0 and `@graxia/graphiql` 0.1.0) — GraphiQL 4 bundled with no CDN under a
-  strict content security policy ([#21](https://github.com/softistx/graxia/issues/21)) and an Apollo
-  Sandbox option ([#22](https://github.com/softistx/graxia/issues/22)), both development-only;
+  strict content security policy (graxia#21) and an Apollo
+  Sandbox option (graxia#22), both development-only;
   telemetry on `@softistx/telemetry` instead of `@opentelemetry/api`
-  ([#67](https://github.com/softistx/graxia/issues/67)); `InferContext` writes the resolver context
-  once ([#42](https://github.com/softistx/graxia/issues/42)); a PubSub in Yoga's shape
-  ([#69](https://github.com/softistx/graxia/issues/69)); a codegen-proof `createSchema` that refuses
+  (graxia#67); `InferContext` writes the resolver context
+  once (graxia#42); a PubSub in Yoga's shape
+  (graxia#69); a codegen-proof `createSchema` that refuses
   resolvers generated for another context.
 - **Ready for agents** (M5, in `@graxia/core` 0.5.0 and `@graxia/mcp` 0.1.0) — a schema printer
   that shows an agent what it may do (`@graxia/core/agent`), an MCP server over Streamable HTTP

@@ -41,6 +41,8 @@ export type {
 	RequiresContext,
 } from './plugins/define';
 export { definePlugin } from './plugins/define';
+export { sortByEnforce } from './plugins/order';
+export type { RequirePluginContext } from './plugins/requirement';
 export type { RequestState, StateKey } from './plugins/state';
 export { createStateKey } from './plugins/state';
 export type * from './plugins/types';
@@ -71,6 +73,7 @@ export type {
 } from './rate-limit/types';
 export { DEFAULT_LIMIT_CODE } from './rate-limit/types';
 export { createSchema } from './schema/create-schema';
+export { withIncrementalDirectives } from './schema/directives';
 export type { TypeDefs } from './schema/typedefs';
 export type {
 	EnumValues,
@@ -107,6 +110,8 @@ export type {
 export type {
 	CoreContext,
 	InferContext,
+	NeededContext,
+	RequireContext,
 } from './server/infer-context';
 export type {
 	ContextFactory,
@@ -114,6 +119,7 @@ export type {
 	GraxiaLimits,
 	GraxiaOptions,
 	IncrementalOptions,
+	NoPlugins,
 	SubscriptionsOptions,
 } from './server/options';
 export type {

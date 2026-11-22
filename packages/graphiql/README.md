@@ -1,6 +1,6 @@
 # @softistx/graxia-graphiql
 
-> Moved from `@graxia/graphiql`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
 The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
@@ -60,6 +60,8 @@ graphiql({ enabled: () => myDevFlag });
 | `defaultQuery`         | GraphiQL's own              | The query the editor starts with.                                                                                                                                 |
 | `headers`              | none                        | Initial content of the headers editor (an object, shown as JSON).                                                                                                 |
 | `shouldPersistHeaders` | `false`                     | Keep the headers editor in local storage.                                                                                                                         |
+| `explain`              | `false`                     | Dev aid: an Explain tab showing the router's `extensions.queryPlan` (sends `x-graxia-explain: 1`). On under `graxia-router dev`.                                  |
+| `devEvents`            | `false`                     | Dev aid: a same-origin event stream path (e.g. `/__graxia/dev/events`) whose composition errors show as a dismissable overlay. On under `graxia-router dev`.      |
 | `subscriptions`        | detected                    | `'ws'` if the instance's WebSocket is on, else `'sse'`, else `false`. Set it only to force one.                                                                   |
 
 ## Content security policy

@@ -1,0 +1,20 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"emitDeclarationOnly": true,
+		"rootDir": "src",
+		"outDir": "dist"
+	},
+	"include": ["src"],
+	"exclude": [
+		"node_modules",
+		"dist",
+		"test",
+		"src/audit",
+		"**/*.spec.ts",
+		"**/*.test.ts",
+		"**/*.test-util.ts",
+		"**/*.test-d.ts"
+	]
+}

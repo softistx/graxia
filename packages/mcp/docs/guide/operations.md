@@ -64,7 +64,7 @@ persisted queries file), an Apollo persisted query manifest
 (`{ format: 'apollo-persisted-query-manifest', version: 1, operations: [{ id, body }] }`), or a
 `Map`. It is usually the same object you give `trustedDocuments`, but it does not have to be.
 Your client toolchain writes it: core's
-[trusted documents guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/trusted-documents.md)
+trusted documents guide (`node_modules/@softistx/graxia/docs/guide/trusted-documents.md`)
 shows how for each one. A real client manifest holds every operation of the application, so the
 first boot lists the ones without a description: narrow it with `include`, or fill `descriptions`.
 

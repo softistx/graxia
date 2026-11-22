@@ -1,6 +1,6 @@
 # @softistx/graxia
 
-> Moved from `@graxia/core`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/core`: see the [migration guide](./docs/guide/migrating-from-graxia-scope.md).
 
 The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HTTP, with no
 adapter layer. Pass a schema, get a `fetch` handler that follows the
@@ -337,7 +337,7 @@ Set `NODE_ENV=production`: introspection and "Did you mean" hints go off, truste
 limits, no batching and a server-made request id are on in every environment. Give
 `trustedDocuments` your manifest, share the rate-limit and PubSub state across instances, set
 `csrf.sameOrigin.allowedOrigins` and call `graxia.dispose()` on `SIGTERM`. The
-[production guide](./docs/guide/production.md) has the full configuration and a checklist.
+[production guide](./docs/guide/production.md) has the full configuration and a checklist, and a section for a federation router (proxy, signing keys, plan cache, probes, drain).
 
 ## `execute`
 
@@ -499,15 +499,31 @@ clients read, `incremental: false` turns it off.
 
 A client example with `meros` is in the [guide](./docs/guide/incremental.md#a-client).
 
+A schema built outside `createSchema` (stitched or federated) gets the two directives from `withIncrementalDirectives`: see the [guide](./docs/guide/incremental.md).
+
 **Running the schema elsewhere.** `createSchema` declares `@defer` and `@stream`, so graphql's plain
 `execute` refuses its schemas; use graxia or `experimentalExecuteIncrementally`, or build with
 `createSchema()({ typeDefs, resolvers, incremental: false })` (no incremental queries then).
+
+## Federation
+
+```sh
+bun add @softistx/graxia-router @softistx/graxia-federation
+```
+
+To split a graph into services, `@softistx/graxia-federation` turns a graxia schema into a Federation 2
+subgraph (`createSubgraphSchema`, entities, `subgraphAuth`) and `@softistx/graxia-router` serves the
+composed supergraph as one API, with the edge options of `createGraxia`. The
+[production guide](./docs/guide/production.md#federation-the-router-in-production) covers the router
+behind a proxy, signing keys, the plan cache, probes and drain, and the
+worked example (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`, on
+[npm](https://www.npmjs.com/package/@softistx/graxia-router)) runs three subgraphs and a router.
 
 ## Exports
 
 | import                     | what it is                                                                                                                                                                                                                                            |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@softistx/graxia`         | Server: `createGraxia`. Schema: `createSchema`. Plugins: `definePlugin`, `createStateKey`, `getRequestId`                                                                                                                                             |
+| `@softistx/graxia`         | Server: `createGraxia`. Schema: `createSchema`. Plugins: `definePlugin`, `createStateKey`, `getRequestId`, `sortByEnforce`                                                                                                                            |
 |                            | PubSub: `createPubSub`, `pipe`, `filter`, `map`; types `PubSub`, `PubSubTopics`, `PubSubPayload`, `PubSubSubscribeArgs`, `Operator`, `MemoryPubSub`, `MemoryPubSubOptions`                                                                            |
 |                            | Cache: `createMemoryCache`; types `KeyValueCache`, `CacheSetOptions`                                                                                                                                                                                  |
 |                            | Context: `getContext`, `tryGetContext`                                                                                                                                                                                                                |
@@ -543,7 +559,7 @@ A client example with `meros` is in the [guide](./docs/guide/incremental.md#a-cl
 - [Security](./docs/guide/security.md): CSRF header, `sameOrigin`, WebSocket origin, introspection and suggestions.
 - [Telemetry](./docs/guide/telemetry.md): spans, attributes, resolver spans, propagation, the optional peer.
 - [Trusted documents](./docs/guide/trusted-documents.md): manifests, `documentId`, APQ, strict mode, error codes.
-- [Production](./docs/guide/production.md): what `NODE_ENV=production` changes, a recommended configuration, proxies, shutdown, checklist.
+- [Production](./docs/guide/production.md): what `NODE_ENV=production` changes, a recommended configuration, proxies, shutdown, checklist, and the federation router in production.
 - [Troubleshooting](./docs/troubleshooting.md): every error message, why it happens and the fix.
 - [Troubleshooting: file uploads](./docs/troubleshooting-uploads.md): every upload message and its fix.
 - [Roadmap](./docs/roadmap.md): what ships next.

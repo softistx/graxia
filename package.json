@@ -21,11 +21,12 @@
 		"changeset:status": "changeset status --since=${CHANGESET_BASE:-origin/develop}",
 		"verify:artifacts": "bun run scripts/verify-artifacts.ts",
 		"plugin:index": "bun run scripts/plugin-index.ts",
-		"llms": "bun run scripts/llms.ts"
+		"llms": "bun run scripts/llms.ts",
+		"links": "bun run scripts/private-links.ts",
+		"conformance:subgraph": "bun run scripts/conformance-subgraph.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.8",
-		"@changesets/changelog-github": "^1.0.1",
 		"@changesets/cli": "^3.0.1",
 		"@types/bun": "^1.4.5",
 		"graphql-sse": "^2.6.4",

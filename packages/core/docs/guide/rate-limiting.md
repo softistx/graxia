@@ -123,7 +123,7 @@ Put `request` in the context (`context: ({ request }) => ({ request })`) or use 
   comes from `store.policy`, from `policy`, or both when they agree.
 - `redisFieldLimit({ url, limit, windowMs })` from `@softistx/graxia-redis`: shared state across servers, a GCRA bucket
   timed by the Redis server, failing open when Redis is down. See the
-  [Redis guide](https://github.com/softistx/graxia/blob/develop/packages/redis/docs/guide/redis.md#field-rate-limit). Or your own `{ consume }`: any object that
+  Redis guide (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#field-rate-limit`). Or your own `{ consume }`: any object that
   answers `{ allowed, retryAfter }` for a key and a cost is a `FieldLimit`.
 
 ```ts

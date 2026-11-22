@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 import type { ValidationRule } from 'graphql';
+import { exposedError } from '../errors/exposed';
 import { getRequestId } from '../http/request-id';
 import { definePlugin } from '../plugins/define';
 import { createGraxia } from './create-graxia';
@@ -34,6 +35,38 @@ describe('validation', () => {
 		const res = await g.fetch(post({ query: '{ hello }' }));
 		expect(res.status).toBe(500);
 		expect(after).toHaveBeenCalledTimes(1);
+	});
+
+	test('refuse answers its errors with their status, whatever a later plugin sets', async () => {
+		const g = createGraxia({
+			schema,
+			plugins: [
+				definePlugin({
+					name: 'guard',
+					onValidate: ({ request, refuse }) => {
+						if (request.headers.has('x-member')) return;
+						refuse([
+							exposedError('UNAUTHENTICATED', 'Sign in.', {
+								extensions: { http: { status: 401 } },
+							}),
+						]);
+					},
+				}),
+				definePlugin({
+					name: 'cache',
+					onValidate: ({ setResult }) => setResult([]),
+				}),
+			],
+		});
+		const allowed = await g.fetch(
+			post({ query: '{ hello }' }, { 'x-member': '1' }),
+		);
+		expect(allowed.status).toBe(200);
+		const res = await g.fetch(post({ query: '{ hello }' }));
+		expect(res.status).toBe(401);
+		const body = (await res.json()) as any;
+		expect(body.data).toBeUndefined();
+		expect(body.errors[0].extensions.code).toBe('UNAUTHENTICATED');
 	});
 
 	test('validation errors carry GRAPHQL_VALIDATION_FAILED', async () => {

@@ -101,6 +101,30 @@ channel. Coming from 0.1, see [Migrating from 0.1](#migrating-from-01).
 (`graxia:cache:<key>` by default; `app` and `app:` both give `app:<key>`) and needs at least one character before it. A `ttlMs` becomes `PX`;
 a `set` without one clears a previous expiry. `delete` resolves true when a key was removed.
 
+### Plan cache for the router
+
+`redisCache` is a `KeyValueCache<string>`, so it is the `store` of the router's plan cache: routers that
+share it share their plans and their hottest documents, and a router that starts cold finds them.
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+import { redisCache } from '@softistx/graxia-redis';
+
+const router = createRouter({
+	supergraph,
+	planCache: {
+		store: redisCache({ url: process.env.REDIS_URL, prefix: 'router' }),
+		ttlMs: 3_600_000,
+	},
+});
+```
+
+A plan is stored under `<prefix>:graxia:plan:<supergraph id>:<document hash>:<operation name>` as JSON (the
+steps only, for a document seen at least twice), the hot list under `<prefix>:graxia:plan:hot` (documents with
+no inline literal, with a ttl), and a swap changes the supergraph id, so nothing is invalidated. Set the
+router's `planCache.keyPrefix` to give a family of routers its own keys in a shared Redis. A Redis that fails or answers after 100 ms
+costs a miss, never a request. See the router's plan cache guide (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md`).
+
 ## Field rate limit
 
 `redisFieldLimit({ limit, windowMs, burst?, prefix?, url? | client? })` is a core `FieldLimit` for `fieldRateLimit`,

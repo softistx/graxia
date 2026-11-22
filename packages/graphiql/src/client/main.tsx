@@ -4,6 +4,9 @@ import { getOperationAST, parse } from 'graphql';
 import { createClient } from 'graphql-ws';
 import 'graphiql/style.css';
 import { createRoot } from 'react-dom/client';
+import { explainPlugin } from './explain';
+import { DevOverlay } from './overlay';
+import { createPlanStore, explainFetcher } from './plan';
 import { sseOperation } from './sse';
 
 interface Config {
@@ -12,6 +15,8 @@ interface Config {
 	headers?: Record<string, string>;
 	shouldPersistHeaders: boolean;
 	subscriptions: 'ws' | 'sse' | false;
+	explain?: true;
+	devEvents?: string;
 }
 
 const root = document.getElementById('graphiql');
@@ -46,16 +51,25 @@ function buildFetcher(): Fetcher {
 			: plain(params, options);
 }
 
+const store = createPlanStore();
+const fetcher = config.explain
+	? explainFetcher(buildFetcher(), store)
+	: buildFetcher();
+
 createRoot(root).render(
-	<GraphiQL
-		fetcher={buildFetcher()}
-		{...(config.defaultQuery !== undefined
-			? { defaultQuery: config.defaultQuery }
-			: {})}
-		{...(config.headers
-			? { defaultHeaders: JSON.stringify(config.headers, null, 2) }
-			: {})}
-		shouldPersistHeaders={config.shouldPersistHeaders}
-		isHeadersEditorEnabled
-	/>,
+	<>
+		<GraphiQL
+			fetcher={fetcher}
+			{...(config.defaultQuery !== undefined
+				? { defaultQuery: config.defaultQuery }
+				: {})}
+			{...(config.headers
+				? { defaultHeaders: JSON.stringify(config.headers, null, 2) }
+				: {})}
+			{...(config.explain ? { plugins: explainPlugin(store) } : {})}
+			shouldPersistHeaders={config.shouldPersistHeaders}
+			isHeadersEditorEnabled
+		/>
+		{config.devEvents ? <DevOverlay path={config.devEvents} /> : null}
+	</>,
 );

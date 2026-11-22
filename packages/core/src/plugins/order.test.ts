@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '../errors/config-error';
-import { orderPlugins } from './order';
+import { orderPlugins, sortByEnforce } from './order';
 
 const p = (name: string, enforce?: 'pre' | 'post') => ({ name, enforce });
 
@@ -20,6 +20,11 @@ describe('orderPlugins', () => {
 		const run = () => orderPlugins([p('a'), p('b'), p('a')]);
 		expect(run).toThrow(GraxiaConfigError);
 		expect(run).toThrow(/"a" at indexes 0 and 2/);
+	});
+
+	test('sortByEnforce orders the same way and does not check names', () => {
+		const out = sortByEnforce([p('a', 'post'), p('a'), p('a', 'pre')]);
+		expect(out.map((x) => x.enforce)).toEqual(['pre', undefined, 'post']);
 	});
 
 	test('config error code', () => {

@@ -1,0 +1,37 @@
+extend schema
+	@link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key"])
+
+type Query {
+	latestReview: Review
+}
+
+type Mutation {
+	addReview(productId: ID!, authorId: ID!, body: String!, rating: Int!): Review!
+}
+
+type Subscription {
+	"""
+	Each new review, optionally of one product. `author` and `product` are
+	resolved by the users and products subgraphs, once per event.
+	"""
+	reviewAdded(productId: ID): Review!
+}
+
+type Review {
+	id: ID!
+	body: String!
+	rating: Int!
+	author: User!
+	product: Product!
+}
+
+# `User` and `Product` are owned by other subgraphs; this one adds `reviews`.
+type User @key(fields: "id") {
+	id: ID!
+	reviews: [Review!]!
+}
+
+type Product @key(fields: "id") {
+	id: ID!
+	reviews: [Review!]!
+}
