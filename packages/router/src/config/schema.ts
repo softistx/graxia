@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { formatIssues } from './issues';
 import { shape, text, whole } from './kit';
 import { CORE_KEYS } from './schema-core';
+import { checkDev, DEV } from './schema-dev';
 import { KEYS, PLAN_CACHE, PROPAGATE, SIGNING } from './schema-security';
 import {
 	FORWARD,
@@ -34,6 +35,7 @@ const ROUTER_KEYS = {
 	forwardSubgraphErrors: FORWARD.optional(),
 	health: HEALTH.optional(),
 	server: SERVER.optional(),
+	dev: DEV.optional(),
 };
 
 const NO_SOURCE =
@@ -46,6 +48,7 @@ export const CONFIG_SCHEMA = shape(
 ).superRefine((config, ctx) => {
 	if (config.supergraph === undefined && config.subgraphs === undefined)
 		ctx.addIssue({ code: 'custom', message: NO_SOURCE });
+	checkDev(config as Parameters<typeof checkDev>[0], ctx);
 	if (config.signing !== undefined && config.keys === undefined)
 		ctx.addIssue({
 			code: 'custom',

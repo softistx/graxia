@@ -1,6 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { parseArgs, UsageError } from './args';
 import { checkCommand, composeCommand } from './commands';
+import { devCommand } from './dev';
 import { HELP } from './help';
 import { CliFailure, EXIT, type Io } from './io';
 import { startCommand } from './start';
@@ -19,6 +20,8 @@ export async function runCli(argv: readonly string[], io: Io): Promise<number> {
 				return EXIT.ok;
 			case 'start':
 				return await startCommand(parsed, io);
+			case 'dev':
+				return await devCommand(parsed, io);
 			case 'compose':
 				return await composeCommand(parsed, io);
 			case 'check':

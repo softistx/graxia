@@ -17,6 +17,7 @@ const VALID: Record<string, unknown> = {
 	forwardSubgraphErrors: 'verbatim',
 	health: { livePath: '/live', readyPath: '/ready', drainDelayMs: 500 },
 	server: { port: 0, hostname: '127.0.0.1' },
+	dev: { debounceMs: 50, events: '/__dev', watch: ['./sdl'] },
 	path: '/graphql',
 	context: () => ({}),
 	asyncContext: true,

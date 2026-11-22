@@ -34,7 +34,11 @@ export async function composeCommand(parsed: Parsed, io: Io): Promise<number> {
 
 /** `check`: validates the config and builds the router without serving it. */
 export async function checkCommand(parsed: Parsed, io: Io): Promise<number> {
-	const { server: _server, ...options } = await loadRouterConfig(parsed.config);
+	const {
+		server: _server,
+		dev: _dev,
+		...options
+	} = await loadRouterConfig(parsed.config);
 	const router = createRouter({ ...options, onUnexpected: false });
 	try {
 		await router.ready;

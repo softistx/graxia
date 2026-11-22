@@ -1,4 +1,5 @@
 import type { GraxiaOptions } from '@softistx/graxia';
+import type { DevConfig } from '../dev/options';
 import type { RouterOptions } from '../options';
 
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
@@ -14,11 +15,13 @@ export interface ServerConfig {
 /**
  * The config file of `graxia-router`: every option of `createRouter` except
  * the ones the CLI cannot pass as data (`schema`, `internalPlugins`), plus
- * `server` and `health`.
+ * `server`, `dev` and `health`.
  */
 export type RouterConfig = RouterOptions<Record<never, never>, PluginList> & {
 	/** Where `graxia-router start` listens. */
 	server?: ServerConfig;
+	/** What `graxia-router dev` starts and watches; `start` ignores it. */
+	dev?: DevConfig;
 };
 
 /**

@@ -20,10 +20,25 @@ const ok = defineRouterConfig({
 	planCache: { max: 100, warmup: { top: 10 } },
 	subscriptions: { sse: true },
 	server: { port: 4000, hostname: '0.0.0.0' },
+	dev: {
+		sdl: { products: './products.graphql' },
+		commands: {
+			products: { cmd: ['bun', 'run', 'products'], readyTimeoutMs: 5000 },
+		},
+		watch: ['./sdl'],
+		debounceMs: 100,
+		events: '/__graxia/dev/events',
+	},
 	health: true,
 });
 const typed: RouterConfig = ok;
 void typed;
+
+defineRouterConfig({
+	subgraphs: { products: { url: 'https://products.internal/graphql' } },
+	// @ts-expect-error a key the dev block does not know
+	dev: { debounce: 100 },
+});
 
 defineRouterConfig({
 	supergraph: 'type Query { a: Int }',

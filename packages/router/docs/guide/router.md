@@ -12,7 +12,7 @@ owns it and puts the answers together.
 - [In-process subgraphs and composition at start](./in-process-subgraphs.md) (its own page)
 - [Subscriptions](#subscriptions)
 - [Options](#options)
-- [The config file and the CLI](./config.md) (its own page, with the [CLI](./cli.md))
+- [The config file and the CLI](./config.md) (its own page, with the [CLI](./cli.md) and [`graxia-router dev`](./dev.md))
 - [Plan record, plan cache and spans](./plan-cache.md) (its own page)
 - [Errors and masking](./errors.md) (its own page)
 - [Testing](#testing)

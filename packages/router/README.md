@@ -245,9 +245,10 @@ export default defineRouterConfig({
 bunx graxia-router start
 bunx graxia-router compose --out supergraph.next.graphql --check supergraph.graphql   # exits 1 on a breaking change
 bunx graxia-router check
+bunx graxia-router dev     # runs the subgraph commands, recomposes on every SDL change, errors on an event stream
 ```
 
-Exit codes: `0` ok, `1` a check or the composition failed, `2` a usage or config error. See the [CLI](./docs/guide/cli.md) and [config](./docs/guide/config.md) guides.
+Exit codes: `0` ok, `1` a check or the composition failed, `2` a usage or config error. See the [CLI](./docs/guide/cli.md), [dev](./docs/guide/dev.md) and [config](./docs/guide/config.md) guides.
 
 ## Compatibility
 
@@ -271,6 +272,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 - [Guide: router plugins](./docs/guide/router-plugins.md)
 - [Guide: the config file](./docs/guide/config.md)
 - [Guide: the graxia-router CLI](./docs/guide/cli.md)
+- [Guide: graxia-router dev](./docs/guide/dev.md)
 - [Guide: errors and masking](./docs/guide/errors.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Roadmap](./docs/roadmap.md)

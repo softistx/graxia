@@ -69,12 +69,15 @@ async function readSdl(
  * The promise rejects with a `GraxiaConfigError`: an SDL that could not be
  * read, or the composition errors as `formatCompositionErrors` prints them.
  * Aborting `reads` cancels the pending SDL reads: the promise then rejects
- * with the abort's reason.
+ * with the abort's reason. A name in `files` is composed from the SDL file
+ * at that path, whatever else the subgraph gives, and its composition errors
+ * name the file and the line (`graxia-router dev` passes `dev.sdl`).
  */
 export function composeAtStart(
 	options: SubgraphOptions,
 	sign: Signer | undefined,
 	reads: AbortController = new AbortController(),
+	files: ReadonlyMap<string, string> = new Map(),
 ): Promise<string> {
 	const sources = readSubgraphs(options.subgraphs);
 	if (sources.size === 0) throw new GraxiaConfigError(NO_SOURCE);
@@ -84,13 +87,18 @@ export function composeAtStart(
 	);
 	return (async () => {
 		const services = await Promise.all(
-			[...subgraphs.values()].map(async (subgraph) => ({
-				name: subgraph.name,
-				url: subgraph.url,
-				typeDefs:
-					sources.get(subgraph.name)?.sdl ??
-					(await readSdl(subgraph, sign, reads.signal)),
-			})),
+			[...subgraphs.values()].map(async (subgraph) => {
+				const { name, url } = subgraph;
+				const file = files.get(name);
+				if (file !== undefined) return { name, url, file };
+				return {
+					name,
+					url,
+					typeDefs:
+						sources.get(name)?.sdl ??
+						(await readSdl(subgraph, sign, reads.signal)),
+				};
+			}),
 		).catch((error: unknown) => {
 			// Given up by its owner: the abort's reason, not the read it interrupted.
 			if (reads.signal.aborted) throw reads.signal.reason;
