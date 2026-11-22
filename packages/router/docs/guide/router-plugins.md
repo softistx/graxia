@@ -481,7 +481,7 @@ phases find the operation's state there. Without it, every router fails the call
 
 ## Limits
 
-- The phases cover queries and mutations: the router does not serve subscriptions yet.
+- A subscription runs `onSubgraphRequest` once, when it opens, `onSubgraphResponse` for each event and `onSubgraphError` on failure; a `retry()` is ignored. The payload's `transport` says `'http'`, `'sse'` or `'ws'`. See [federated subscriptions](./federated-subscriptions.md).
 - `onPlan` observes; it cannot change which subgraph a step fetches.
 - `document` and `variables` of a call cannot be changed.
 - The entity steps are read from the planner the router is built on. Should a future version of it move

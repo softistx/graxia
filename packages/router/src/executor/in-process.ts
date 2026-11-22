@@ -64,6 +64,33 @@ export function inProcessTransport(target: InProcessTarget): Transport {
 	};
 }
 
+/**
+ * The transport of a subscription to an in-process subgraph: as
+ * {@link inProcessTransport}, but the body is not read, so server-sent events
+ * stream. The caller reads the body under the same signal.
+ */
+export function inProcessStreamTransport(target: InProcessTarget): Transport {
+	return async (url, { signal, ...init }) => {
+		signal.throwIfAborted();
+		const { promise: aborted, reject } = Promise.withResolvers<never>();
+		const abort = () => reject(signal.reason);
+		signal.addEventListener('abort', abort, { once: true });
+		try {
+			return await Promise.race([
+				Promise.resolve().then(() =>
+					target.fetch(
+						new Request(url, { ...init, signal }),
+						target.serverContext,
+					),
+				),
+				aborted,
+			]);
+		} finally {
+			signal.removeEventListener('abort', abort);
+		}
+	};
+}
+
 /** What {@link createInProcessExecutor} needs to know about a subgraph. */
 export interface InProcessExecutorOptions
 	extends ForwardOptions,
@@ -85,5 +112,6 @@ export function createInProcessExecutor({
 		where: 'in process',
 		url: inProcessUrl(app.path),
 		transport: inProcessTransport(app),
+		via: { kind: 'sse', transport: inProcessStreamTransport(app) },
 	});
 }

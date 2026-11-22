@@ -90,6 +90,13 @@ export interface OnSubgraphRequestPayload {
 	readonly variables: Readonly<Record<string, unknown>>;
 	readonly operationType: OperationTypeNode;
 	/**
+	 * How the call is sent: `http`, a JSON `POST` per call (queries and
+	 * mutations); `sse` and `ws`, a subscription over server-sent events or
+	 * graphql-transport-ws. Over `ws` the router moves `x-graxia-subgraph-token`
+	 * into the `connection_init` payload, and `fetch` is not used.
+	 */
+	readonly transport: 'http' | 'sse' | 'ws';
+	/**
 	 * The headers of the call: set, append or delete. They start with the
 	 * router's own (`content-type`, `accept`, its `x-request-id`) and the client
 	 * headers `propagate` allows. With `keys`, the router sets

@@ -2,6 +2,7 @@ export { createRouter } from './create-router';
 export type { RouterErrorCode } from './errors';
 export { ROUTER_ERROR_CODES, SubgraphError } from './errors';
 export type { SubgraphResult } from './executor/response';
+export type { SubscriptionTransport } from './executor/upstream';
 export type {
 	ForwardSubgraphErrors,
 	RouterOptions,

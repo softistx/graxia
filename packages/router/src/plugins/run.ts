@@ -28,15 +28,15 @@ export interface PhasedCall {
 }
 
 /** How one attempt ended, short of a throw: with a result, or with a failure a hook asked to retry. */
-type Ended = { result: SubgraphResult } | { retry: SubgraphError };
+export type Ended = { result: SubgraphResult } | { retry: SubgraphError };
 
-type After = Extract<
+export type After = Extract<
 	Awaited<ReturnType<PhaseHooks['onSubgraphRequest'][number]['run']>>,
 	(...args: never) => unknown
 >;
 
 /** Runs `onSubgraphError` over a failed call: the first hook that decides ends the stage. */
-async function runError(
+export async function runError(
 	hooks: PhaseHooks['onSubgraphError'],
 	call: PhasedCall,
 	error: SubgraphError,
@@ -63,7 +63,7 @@ async function runError(
 }
 
 /** Runs `onSubgraphResponse` over an answer: every hook, the last `setResult` wins. */
-async function runResponse(
+export async function runResponse(
 	hooks: PhaseHooks['onSubgraphResponse'],
 	call: PhasedCall,
 	answer: SubgraphAnswer,
@@ -107,6 +107,7 @@ async function attemptCall(
 			document: call.document,
 			variables: call.variables,
 			operationType: call.operationType,
+			transport: 'http',
 			headers,
 			body: call.body,
 			signal: open.signal,
@@ -146,7 +147,7 @@ async function attemptCall(
 }
 
 /** Runs the after-hooks in reverse order, all of them; rethrows the first error. */
-async function runAfters(
+export async function runAfters(
 	afters: readonly After[],
 	done: OnSubgraphRequestDone,
 ): Promise<void> {

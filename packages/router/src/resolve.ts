@@ -7,6 +7,10 @@ import {
 	inProcessUrl,
 } from './executor/in-process';
 import {
+	SUBSCRIPTION_TRANSPORTS,
+	type SubscriptionTransport,
+} from './executor/upstream';
+import {
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';
@@ -20,6 +24,8 @@ export interface RouterSubgraph {
 	readonly url: string;
 	/** The timeout of one call, in milliseconds. */
 	readonly timeoutMs: number;
+	/** How a subscription reaches it. */
+	readonly subscriptions: SubscriptionTransport;
 	/** The app that serves it, when it lives in this process. */
 	readonly app?: InProcessTarget;
 }
@@ -58,6 +64,24 @@ function timeoutOf(value: number | undefined, option: string): number {
 	return value;
 }
 
+/** The subscription transport an entry asks for: `sse` by default, and only `sse` for an app of this process, which has no socket. */
+function subscriptionsOf(
+	value: unknown,
+	name: string,
+	inProcess: boolean,
+): SubscriptionTransport {
+	if (value === undefined) return 'sse';
+	if (!SUBSCRIPTION_TRANSPORTS.includes(value as SubscriptionTransport))
+		throw new GraxiaConfigError(
+			`subgraphs.${name}.subscriptions must be 'sse' or 'ws'; got ${shown(value)}.`,
+		);
+	if (inProcess && value === 'ws')
+		throw new GraxiaConfigError(
+			`subgraphs.${name}.subscriptions is 'ws', but ${name} is an app of this process: it has no socket. Keep 'sse' (served through its fetch), or give the subgraph a url.`,
+		);
+	return value as SubscriptionTransport;
+}
+
 /** What {@link resolveSubgraphs} reads of the router's options. */
 export interface SubgraphOptions {
 	readonly subgraphs?: Readonly<Record<string, SubgraphEntry>> | undefined;
@@ -83,7 +107,14 @@ export function resolveSubgraphs(
 				: timeoutOf(source.timeoutMs, `subgraphs.${name}.timeoutMs`);
 		if (source?.app) {
 			const url = inProcessUrl(source.app.path);
-			resolved.set(name, { name, url, timeoutMs, app: source.app });
+			const subscriptions = subscriptionsOf(source.subscriptions, name, true);
+			resolved.set(name, {
+				name,
+				url,
+				timeoutMs,
+				subscriptions,
+				app: source.app,
+			});
 			continue;
 		}
 		const url = source?.url ?? composedUrl;
@@ -92,7 +123,12 @@ export function resolveSubgraphs(
 			throw new GraxiaConfigError(
 				`The ${name} subgraph has no usable url ${problem}. Give it one at composition, or in createRouter: subgraphs: { ${JSON.stringify(name)}: { url } }.`,
 			);
-		resolved.set(name, { name, url, timeoutMs });
+		resolved.set(name, {
+			name,
+			url,
+			timeoutMs,
+			subscriptions: subscriptionsOf(source?.subscriptions, name, false),
+		});
 	}
 	for (const name of sources.keys()) {
 		if (resolved.has(name)) continue;

@@ -16,7 +16,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md).
 - [Unexpected error. for an error the subgraph returned](#unexpected-error-for-an-error-the-subgraph-returned-internal_server_error)
 - [An error of a subgraph has lost its extensions](#an-error-of-a-subgraph-has-lost-its-extensions)
 - [Was not able to find any options for \<field>: This shouldn't have happened.](#was-not-able-to-find-any-options-for-field-this-shouldnt-have-happened)
-- [The router does not serve subscriptions yet](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported)
+- [A subscription ends with SUBGRAPH_UNAVAILABLE](#a-subscription-ends-with-subgraph_unavailable)
 - [Subscriptions are served over server-sent events … or WebSocket](#subscriptions-are-served-over-server-sent-events-send-accept-textevent-stream-or-websocket-graphql-transport-ws-subscription_not_supported)
 - [The subscription operation is not supported by the schema](#the-subscription-operation-is-not-supported-by-the-schema-graphql_validation_failed)
 - [A subgraph does not receive a header of the client](#a-subgraph-does-not-receive-a-header-of-the-client)
@@ -220,29 +220,32 @@ The message is the planner's own and names the field. It reaches the client as i
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
-### The router does not serve subscriptions yet (`SUBSCRIPTION_NOT_SUPPORTED`)
+### A subscription ends with `SUBGRAPH_UNAVAILABLE`
 
-The supergraph has a `Subscription` type and a client subscribed through the router. Subscriptions
-through the router are on the [roadmap](./roadmap.md). Until then, send the subscription to the subgraph
-that owns it.
+The subgraph could not be reached when the subscription opened, or its stream ended without a `complete`
+(the connection dropped, the socket closed, the process stopped). The router does not reconnect: the
+client resubscribes. Check that the subgraph serves subscriptions over the transport the router uses
+(`subgraphs: { <name>: { subscriptions: 'sse' | 'ws' } }`, `'sse'` by default; a graxia subgraph serves
+both) and that its url is the one the router calls. A subgraph that takes longer than its `timeoutMs` to
+accept the subscription is `SUBGRAPH_TIMEOUT`. See [federated subscriptions](./guide/federated-subscriptions.md).
+
+A `ws` subgraph that checks `subgraphAuth` reads the token in the `connection_init` payload: give the router
+`keys`, or the subscription is refused before it opens.
 
 ### Subscriptions are served over server-sent events (send "Accept: text/event-stream") or WebSocket (graphql-transport-ws). (`SUBSCRIPTION_NOT_SUPPORTED`)
 
 A subscription reached the router as a plain JSON `POST`, through `router.execute` or through the test
 client. The refusal is the engine's own, made before any subgraph is asked, and its `fix` (`Send the
 subscription with "Accept: text/event-stream", or over a graphql-transport-ws WebSocket.`; the wording
-follows the `subscriptions` option) is written for a graxia server that serves subscriptions. Do not
-follow it at the router:
-over server-sent events and over WebSocket the router refuses the same subscription with
-[`The router does not serve subscriptions yet`](#the-router-does-not-serve-subscriptions-yet-subscription_not_supported),
-above. Until subscriptions through the router ship, send the subscription to the subgraph that owns it.
+follows the `subscriptions` option) is the one to follow: send the subscription with
+`Accept: text/event-stream` or over a `graphql-transport-ws` WebSocket, and the router forwards it, see
+[federated subscriptions](./guide/federated-subscriptions.md).
 
 ### The subscription operation is not supported by the schema (`GRAPHQL_VALIDATION_FAILED`)
 
 A client sent a subscription and no subgraph of the supergraph defines a `Subscription` type: the
 router's schema has none, so validation refuses the operation before any subgraph is called. Check that
-the subgraph that owns the subscription is in the supergraph and compose again; the router will then
-answer with `SUBSCRIPTION_NOT_SUPPORTED`, above, until it serves subscriptions.
+the subgraph that owns the subscription is in the supergraph and compose again.
 
 ### A subgraph does not receive a header of the client
 
