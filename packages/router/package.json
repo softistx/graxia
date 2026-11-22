@@ -20,6 +20,11 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./mcp": {
+			"types": "./dist/mcp/index.d.ts",
+			"import": "./dist/mcp/index.js",
+			"default": "./dist/mcp/index.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"bin": {
@@ -47,7 +52,8 @@
 	"nxgt": {
 		"entrypoints": [
 			"src/index.ts",
-			"src/cli/bin.ts"
+			"src/cli/bin.ts",
+			"src/mcp/index.ts"
 		]
 	},
 	"dependencies": {
@@ -59,6 +65,7 @@
 		"@graphql-hive/federation-gateway-audit": "0.0.3",
 		"@softistx/graxia": "workspace:^",
 		"@softistx/graxia-envelop": "workspace:^",
+		"@softistx/graxia-mcp": "workspace:^",
 		"@softistx/graxia-redis": "workspace:^",
 		"@softistx/telemetry": "0.5.0",
 		"@theguild/federation-composition": "0.27.2",
@@ -67,12 +74,16 @@
 	},
 	"peerDependencies": {
 		"@softistx/graxia": "workspace:^",
+		"@softistx/graxia-mcp": "workspace:^",
 		"@softistx/telemetry": "^0.5.0",
 		"@theguild/federation-composition": "^0.27.2",
 		"graphql": "^17.1.0",
 		"typescript": "^6.0.3 || ^7.0.0"
 	},
 	"peerDependenciesMeta": {
+		"@softistx/graxia-mcp": {
+			"optional": true
+		},
 		"@softistx/telemetry": {
 			"optional": true
 		},

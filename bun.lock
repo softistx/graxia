@@ -171,6 +171,7 @@
         "@graphql-hive/federation-gateway-audit": "0.0.3",
         "@softistx/graxia": "workspace:^",
         "@softistx/graxia-envelop": "workspace:^",
+        "@softistx/graxia-mcp": "workspace:^",
         "@softistx/graxia-redis": "workspace:^",
         "@softistx/telemetry": "0.5.0",
         "@theguild/federation-composition": "0.27.2",
@@ -179,12 +180,14 @@
       },
       "peerDependencies": {
         "@softistx/graxia": "workspace:^",
+        "@softistx/graxia-mcp": "workspace:^",
         "@softistx/telemetry": "^0.5.0",
         "@theguild/federation-composition": "^0.27.2",
         "graphql": "^17.1.0",
         "typescript": "^6.0.3 || ^7.0.0",
       },
       "optionalPeers": [
+        "@softistx/graxia-mcp",
         "@softistx/telemetry",
         "@theguild/federation-composition",
         "typescript",
