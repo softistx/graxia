@@ -94,6 +94,30 @@ describe('dev', () => {
 		expect(alive(pid)).toBe(false);
 	}, 60_000);
 
+	test('listens on loopback when the config gives no hostname', async () => {
+		const port = await freePort();
+		await dir.write(
+			'dev-loopback.mjs',
+			`export default ${JSON.stringify({
+				subgraphs: { users: { url: `http://127.0.0.1:${port}/graphql` } },
+				server: { port: 0 },
+				dev: {
+					sdl: { users: join(dir.path, 'users.graphql') },
+					commands: {
+						users: {
+							cmd: ['bun', SUBGRAPH],
+							env: { PIDFILE: join(dir.path, 'loopback.pid') },
+						},
+					},
+				},
+			})};\n`,
+		);
+		const { child, url } = await startDev('dev-loopback.mjs');
+		expect(url).toStartWith('http://127.0.0.1:');
+		child.kill('SIGTERM');
+		expect(await child.exited).toBe(0);
+	}, 60_000);
+
 	test('prefixes the subgraph output with its name', async () => {
 		const port = await freePort();
 		await dir.write(

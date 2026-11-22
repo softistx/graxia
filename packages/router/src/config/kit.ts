@@ -1,8 +1,6 @@
 import { z } from 'zod';
+import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
-
-/** The longest delay a timer holds, in milliseconds: about 24.8 days. */
-export const MAX_TIMER_MS = 2_147_483_647;
 
 /**
  * A value that passes `test`, or the issue "`path` must be <expected>; got
@@ -66,11 +64,6 @@ export const oneOf = <const T extends readonly string[]>(values: T) =>
 		(value) => values.includes(value as string),
 		`one of ${values.map((v) => `"${v}"`).join(', ')}`,
 	);
-
-/** An object (not null, not an array). */
-export function isObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** An absolute http or https url with no credentials. */
 export function isHttpUrl(value: unknown): boolean {

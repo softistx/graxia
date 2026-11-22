@@ -1,10 +1,9 @@
 import { z } from 'zod';
+import { isRecord, MAX_TIMER_MS } from '../internal';
 import {
 	byShape,
 	count,
 	httpUrl,
-	isObject,
-	MAX_TIMER_MS,
 	must,
 	oneOf,
 	shape,
@@ -17,14 +16,14 @@ const TIMEOUT = whole(1, MAX_TIMER_MS, '30000');
 const WATCH = byShape((value) =>
 	typeof value === 'boolean'
 		? z.boolean()
-		: isObject(value)
+		: isRecord(value)
 			? shape({ debounceMs: count(0, '100').optional() }, '{ debounceMs: 100 }')
 			: 'must be true, false or { debounceMs }, such as { debounceMs: 100 }.',
 );
 
 const HEADERS = must<Record<string, string>>(
 	(value) =>
-		isObject(value) && Object.values(value).every((v) => typeof v === 'string'),
+		isRecord(value) && Object.values(value).every((v) => typeof v === 'string'),
 	'an object of header names and string values, such as { authorization: "Bearer …" }',
 );
 
@@ -51,13 +50,13 @@ export const SUPERGRAPH = byShape((value) => {
 		return value.trim() === ''
 			? 'must not be empty: give the SDL, or use { file } or { url }.'
 			: z.string();
-	if (isObject(value) && 'file' in value) return FILE;
-	if (isObject(value) && 'url' in value) return URL_SOURCE;
+	if (isRecord(value) && 'file' in value) return FILE;
+	if (isRecord(value) && 'url' in value) return URL_SOURCE;
 	return 'must be the SDL as a string, { file: "./supergraph.graphql" } or { url: "https://registry.internal/supergraph.graphql" }: exactly one of file and url.';
 });
 
 const APP = must<{ fetch: unknown }>(
-	(value) => isObject(value) && typeof value['fetch'] === 'function',
+	(value) => isRecord(value) && typeof value['fetch'] === 'function',
 	'an object with a fetch function, such as a graxia instance',
 );
 
@@ -68,7 +67,7 @@ const IN_PROCESS = shape(
 		timeoutMs: TIMEOUT.optional(),
 		subscriptions: oneOf(['sse']).optional(),
 		serverContext: must<object>(
-			isObject,
+			isRecord,
 			'an object, such as { db }',
 		).optional(),
 	},
@@ -87,7 +86,7 @@ const OVER_HTTP = shape(
 
 /** One entry of `subgraphs`: an app, an app with its settings, or a url. */
 const ENTRY = byShape((value) => {
-	if (!isObject(value))
+	if (!isRecord(value))
 		return 'must be an app (an object with fetch), { app } or { url }, such as { url: "https://products.internal/graphql" }.';
 	if (typeof value['fetch'] === 'function') return z.unknown();
 	if ('app' in value) return IN_PROCESS;
@@ -117,7 +116,7 @@ export const SUBGRAPH_TIMEOUT = TIMEOUT;
 export const HEALTH = byShape((value) =>
 	typeof value === 'boolean'
 		? z.boolean()
-		: isObject(value)
+		: isRecord(value)
 			? shape(
 					{
 						livePath: pathOf('"/healthz"').optional(),

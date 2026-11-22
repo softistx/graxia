@@ -6,6 +6,7 @@ import type {
 import type { GraphQLSchema } from 'graphql';
 import type { SubscriptionTransport } from './executor/upstream';
 import type { HealthOptions } from './health';
+import { MAX_TIMER_MS } from './internal';
 import type { PlanCacheOptions } from './plan/options';
 import type { PropagateOptions } from './security/propagate';
 import type { SigningOptions } from './security/sign';
@@ -19,7 +20,7 @@ type PluginList = NonNullable<GraxiaOptions['plugins']>;
 export const DEFAULT_SUBGRAPH_TIMEOUT_MS = 30_000;
 
 /** The longest timeout a subgraph call can have: what a timer holds, about 24.8 days. */
-export const MAX_SUBGRAPH_TIMEOUT_MS = 2_147_483_647;
+export const MAX_SUBGRAPH_TIMEOUT_MS = MAX_TIMER_MS;
 
 /**
  * Which of the errors a subgraph returns reach the client.

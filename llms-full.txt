@@ -8779,13 +8779,13 @@ A `GraxiaConfigError` from `signSubgraphToken`: `nonce` is a string that is empt
 or has a character outside `A-Z`, `a-z`, `0-9`, `-` and `_` (a `.` would split the token). Pass
 `nonce: true` to draw a random one.
 
-## "skewSeconds" must be zero or a positive number of seconds
+## "skewSeconds" must be zero or a positive number of seconds, such as 5.
 
 A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
 `verifySubgraphToken`: `skewSeconds` is negative, `NaN` or infinite. An environment variable read with
 `Number()` gives `NaN` when it is not set: `skewSeconds: Number(process.env['SKEW'] ?? 5)`.
 
-## "maxTtlSeconds" must be a positive number of seconds
+## "maxTtlSeconds" must be a positive number of seconds, such as 300.
 
 A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
 `verifySubgraphToken`: `maxTtlSeconds` is zero, negative, `NaN` or infinite. Leave it out for the
@@ -11692,7 +11692,8 @@ bunx graxia-router --version
 - **`start`** serves the router with `/healthz` and `/readyz`. It listens at once, so "listening on" is
   printed before the supergraph is loaded and `/readyz` answers `503` until it is served. `server.port`, `PORT` or `4000` is the port.
 - **`dev`** starts the config's subgraph commands, composes, serves the router and recomposes when an SDL file
-  changes, with an event stream for composition errors. For development only: see [dev](./dev.md).
+  changes, with an event stream for composition errors. It listens on `127.0.0.1` unless `server.hostname` says
+  otherwise (`start` follows the config only). For development only: see [dev](./dev.md).
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
@@ -15307,6 +15308,15 @@ createRouter({
 });
 ```
 
+### supergraph.url must be an http or https url; got "file:".
+
+A `GraxiaConfigError` at `createRouter` (or in the config check): the url parses, but its scheme is not `http:` or `https:` (`file:`, `ftp:`, `data:`). The registry is fetched with `fetch` and polled, so only an http(s) endpoint is accepted. The message ends with the scheme it found. Give a registry url, or read a local file with `supergraph: { file }`:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({ supergraph: { file: 'supergraph.graphql' } });
+```
+
 ### The router could not read the supergraph file or url
 
 Also `… is empty`, `… it answered 503`, `… answered an empty body`. The path is wrong, the process cannot
@@ -15747,3 +15757,15 @@ The first build failed (`MCP_START_FAILED`): `mcp.ready` rejects and the endpoin
 ### routerMcp could not read the supergraph's @tag directives
 
 `tags` is set and the public schema could not be rebuilt with its tags read as permissions. The message ends with the schema error. It is reported as `MCP_SWAP_FAILED` or `MCP_START_FAILED` with this text as the reason. Remove `tags` to serve without it, and file the supergraph that triggers it as an issue.
+
+### routerMcp needs a router made by createRouter: this object does not expose the generation it serves.
+
+A `GraxiaConfigError` from `routerMcp`: the value passed as `router` is not what `createRouter` returned (a wrapper that copies a few methods, a spread of the router, a mock, or a plain `createGraxia` instance). `routerMcp` reads the supergraph generation the router serves through an internal handle, which only the router itself carries, and follows it on every supergraph swap. Pass the router as `createRouter` returned it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+import { routerMcp } from '@softistx/graxia-router/mcp';
+
+const router = createRouter({ supergraph: { file: 'supergraph.graphql' } });
+const mcp = routerMcp(router);
+```

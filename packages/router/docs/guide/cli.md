@@ -23,7 +23,8 @@ bunx graxia-router --version
 - **`start`** serves the router with `/healthz` and `/readyz`. It listens at once, so "listening on" is
   printed before the supergraph is loaded and `/readyz` answers `503` until it is served. `server.port`, `PORT` or `4000` is the port.
 - **`dev`** starts the config's subgraph commands, composes, serves the router and recomposes when an SDL file
-  changes, with an event stream for composition errors. For development only: see [dev](./dev.md).
+  changes, with an event stream for composition errors. It listens on `127.0.0.1` unless `server.hostname` says
+  otherwise (`start` follows the config only). For development only: see [dev](./dev.md).
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
