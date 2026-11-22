@@ -90,8 +90,9 @@ function instanceOf<HostCtx extends object>(
 function build<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx>,
 ): Router<HostCtx> {
-	// Read once, as core reads it for introspection and trusted documents.
-	const exposeErrors = process.env['NODE_ENV'] !== 'production';
+	// Follows core's `maskErrors` (masked unless it is `false`, whatever `NODE_ENV` says), so a router
+	// exposes subgraph errors only where core exposes its own.
+	const exposeErrors = options.maskErrors === false;
 	const start = startRouter(options, exposeErrors);
 	const router: Router<HostCtx> = {
 		get schema() {

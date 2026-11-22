@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { USERS } from '../subgraphs.test-util';
 import {
 	configText,
 	type Dir,
@@ -18,6 +19,15 @@ beforeAll(async () => {
 		'start-port.mjs',
 		configText(['users'], { server: { port: 0, hostname: '127.0.0.1' } }),
 	);
+	// A users subgraph on a port nothing listens on: the call fails at once, with no DNS lookup.
+	const down = (more: object) =>
+		`export default ${JSON.stringify({
+			subgraphs: { users: { url: 'http://127.0.0.1:1/graphql', sdl: USERS } },
+			server: { port: 0, hostname: '127.0.0.1' },
+			...more,
+		})};\n`;
+	await dir.write('down-masked.mjs', down({}));
+	await dir.write('unmasked.mjs', down({ maskErrors: false }));
 	await dir.write(
 		'no-file.mjs',
 		`export default { supergraph: { file: './absent.graphql', watch: false }, server: { port: 0, hostname: '127.0.0.1' } };\n`,
@@ -80,5 +90,41 @@ describe('start', () => {
 		expect(await stderrOf(child)).toContain(
 			'second signal: exiting without draining',
 		);
+	});
+
+	describe('subgraph errors', () => {
+		/** The `extensions` of the error a failed call to the (unreachable) `users` subgraph answers. */
+		async function failure(config: string) {
+			const { child, url } = await start(dir.path, config, {
+				NODE_ENV: 'development',
+			});
+			try {
+				expect(await untilReady(url)).toBe(200);
+				const response = await fetch(`${url}graphql`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ query: '{ me { name } }' }),
+				});
+				const body = (await response.json()) as {
+					errors: { message: string; extensions: Record<string, unknown> }[];
+				};
+				return body.errors[0];
+			} finally {
+				child.kill('SIGTERM');
+				await child.exited;
+			}
+		}
+
+		test('are masked by default, whatever NODE_ENV says', async () => {
+			const error = await failure('down-masked.mjs');
+			expect(error?.message).toBe('Unexpected error.');
+			expect(error?.extensions['subgraph']).toBeUndefined();
+		});
+
+		test('are exposed when the config says maskErrors: false', async () => {
+			const error = await failure('unmasked.mjs');
+			expect(error?.extensions['code']).toBe('SUBGRAPH_UNAVAILABLE');
+			expect(error?.extensions['subgraph']).toBe('users');
+		});
 	});
 });

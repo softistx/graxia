@@ -95,7 +95,7 @@ export function queryPlanOf(
 /**
  * Adds `extensions.queryPlan` to the result of a request that sends
  * `x-graxia-explain: 1`. Added by the router only when its `explain` option is
- * on and `NODE_ENV` is not `production`; a streamed result (`@defer`,
+ * on and core's `maskErrors` is `false`; a streamed result (`@defer`,
  * `@stream`) and a subscription get none. An internal plugin of the router.
  */
 export function explainPlugin(

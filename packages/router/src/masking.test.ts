@@ -251,8 +251,11 @@ describe('forwardSubgraphErrors', () => {
 		expect(at.unexpected).toHaveLength(1);
 	});
 
-	test('outside production the default forwards as is, with the subgraph name', async () => {
-		await using at = routerWith(usersAnswering(leak));
+	test('on an unmasked router (maskErrors: false) the default forwards as is, with the subgraph name', async () => {
+		await using at = routerWith({
+			...usersAnswering(leak),
+			maskErrors: false,
+		});
 		const result = await at.router.execute({ document: ME });
 		expect(result.errors?.[0]?.message).toBe(leak.message);
 		expect(result.errors?.[0]?.extensions).toEqual({

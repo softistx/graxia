@@ -19,6 +19,11 @@ Nothing is in progress.
 
 ## Shipped
 
+- **Subgraph errors follow core's `maskErrors`** — the router exposes subgraph errors (`forwardSubgraphErrors`
+  `'verbatim'`, the `SUBGRAPH_*` details, `explain`) only where core's `maskErrors` is `false`, whatever
+  `NODE_ENV` says, so `graxia-router start` never exposes them unless the config says so. `graxia-router dev`
+  unmasks by default. An explicit `forwardSubgraphErrors` still wins. See [errors and masking](./guide/errors.md).
+
 - **0.1.0, the first release**
   - **A router over a supergraph** — `createRouter({ supergraph })` serves a Federation 2 supergraph as one
     API: queries and mutations resolved by calling the subgraphs over HTTP, the entities of a type fetched in

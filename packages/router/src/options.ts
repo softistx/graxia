@@ -140,8 +140,9 @@ export interface RouterSharedOptions {
 	 */
 	subgraphTimeoutMs?: number;
 	/**
-	 * Which errors returned by a subgraph reach the client: `coded` by default
-	 * with `NODE_ENV=production`, `verbatim` otherwise.
+	 * Which errors returned by a subgraph reach the client: `coded` by default,
+	 * `verbatim` only when core's `maskErrors` is `false` (an unmasked router).
+	 * Core masks unless `maskErrors` is `false`, whatever `NODE_ENV` says.
 	 *
 	 * `verbatim` in production trusts every subgraph to mask its own errors: a
 	 * subgraph that does not (another server, masking switched off) then shows

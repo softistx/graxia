@@ -52,6 +52,8 @@ async function bootRouter(
 		...options,
 		// The query plan extension: on in dev unless the config says false (still never in production).
 		explain: options.explain ?? true,
+		// Development reads what a subgraph answered, and `explain` needs it: unmasked unless the config says `maskErrors`.
+		maskErrors: options.maskErrors ?? false,
 		supergraph: { file, watch: false },
 		onUnexpected: options.onUnexpected ?? false,
 	});
