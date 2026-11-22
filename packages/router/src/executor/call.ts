@@ -1,4 +1,3 @@
-import { SUBGRAPH_TOKEN_HEADER } from '@softistx/graxia-federation/token';
 import { SubgraphError } from '../errors';
 import { readResult, type SubgraphResult } from './response';
 
@@ -17,9 +16,6 @@ export interface TransportInit {
  */
 export type Transport = (url: string, init: TransportInit) => Promise<Response>;
 
-/** Signs the body of a call to the named subgraph: the token of `x-graxia-subgraph-token`. */
-export type Signer = (subgraph: string, body: string) => Promise<string>;
-
 /** What a call needs to know about the subgraph it goes to. */
 export interface SubgraphTarget {
 	/** The subgraph's name, as composed. */
@@ -31,8 +27,6 @@ export interface SubgraphTarget {
 	/** How long one call may take, body included. */
 	readonly timeoutMs: number;
 	readonly transport: Transport;
-	/** Signs each call when the router has `keys`. */
-	readonly sign?: Signer | undefined;
 }
 
 const HEADERS = {
@@ -74,8 +68,9 @@ export interface OpenCall {
 	/** Aborted by the router's timeout, once the call is sent, or when the client leaves. */
 	readonly signal: AbortSignal;
 	/**
-	 * Sends `body`, signed when the router has keys, with `headers` in place
-	 * of the router's own and over `transport` in place of the target's. The
+	 * Sends `body` with `headers` in place of the router's own and over
+	 * `transport` in place of the target's: the signature of a signed call is
+	 * one of these headers (see `security/sign.ts`). The
 	 * timeout starts here. Throws the {@link SubgraphError} that names the
 	 * failure, or what the abort threw when the client left.
 	 */
@@ -103,13 +98,9 @@ export function openCall(
 	return {
 		signal,
 		async send(body, headers, transport = target.transport) {
-			// Outside the `try`: a key that cannot sign is a configuration error, not the subgraph's failure.
-			const token = await target.sign?.(target.subgraph, body);
 			const sent: Record<string, string> = headers
 				? Object.fromEntries(headers)
 				: { ...HEADERS };
-			// Last, so no hook replaces the signature.
-			if (token) sent[SUBGRAPH_TOKEN_HEADER] = token;
 			const timer = setTimeout(() => timeout.abort(), target.timeoutMs);
 			try {
 				const response = await transport(target.url, {
@@ -132,8 +123,9 @@ export function openCall(
 }
 
 /**
- * One `POST` of `body` to a subgraph, signed when the router has keys, cut by
- * the router's timeout and by the client's abort. Resolves to the GraphQL
+ * One `POST` of `body` to a subgraph, with `headers` in place of the router's
+ * own, cut by the router's timeout and by the client's abort. No phase runs
+ * around it, so nothing signs it. Resolves to the GraphQL
  * response; throws the {@link SubgraphError} that names the failure, or what
  * the abort threw when the client left.
  */
@@ -141,6 +133,7 @@ export async function callSubgraph(
 	target: SubgraphTarget,
 	body: string,
 	client?: AbortSignal,
+	headers?: Headers,
 ): Promise<SubgraphResult> {
-	return (await openCall(target, client).send(body)).result;
+	return (await openCall(target, client).send(body, headers)).result;
 }

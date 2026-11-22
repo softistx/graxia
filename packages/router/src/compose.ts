@@ -3,8 +3,9 @@ import {
 	composeSupergraph,
 	formatCompositionErrors,
 } from '@softistx/graxia-federation/compose';
+import { SUBGRAPH_TOKEN_HEADER } from '@softistx/graxia-federation/token';
 import { SubgraphError } from './errors';
-import { callSubgraph, type Signer } from './executor/call';
+import { callSubgraph, defaultHeaders } from './executor/call';
 import type { SubgraphResult } from './executor/response';
 import {
 	type RouterSubgraph,
@@ -12,6 +13,7 @@ import {
 	resolveSubgraphs,
 	type SubgraphOptions,
 } from './resolve';
+import type { Signer } from './security/sign';
 import { readSubgraphs } from './subgraphs';
 
 const NO_SOURCE =
@@ -44,8 +46,11 @@ async function readSdl(
 	cancelled: AbortSignal,
 ): Promise<string> {
 	const { name, timeoutMs } = subgraph;
-	const target = { subgraph: name, timeoutMs, sign, ...reach(subgraph) };
-	const result = await callSubgraph(target, SERVICE, cancelled).catch(
+	const target = { subgraph: name, timeoutMs, ...reach(subgraph) };
+	const headers = defaultHeaders();
+	// No operation is behind this call, so no phase runs: it is signed here.
+	if (sign) headers.set(SUBGRAPH_TOKEN_HEADER, await sign(name, SERVICE));
+	const result = await callSubgraph(target, SERVICE, cancelled, headers).catch(
 		(error: unknown) => {
 			if (!(error instanceof SubgraphError)) throw error;
 			throw noSdl(name, error.message, error);

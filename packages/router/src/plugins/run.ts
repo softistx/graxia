@@ -108,6 +108,7 @@ async function attemptCall(
 			variables: call.variables,
 			operationType: call.operationType,
 			headers,
+			body: call.body,
 			signal: open.signal,
 			attempt,
 			state: call.state,
@@ -129,7 +130,7 @@ async function attemptCall(
 	try {
 		answer = await open.send(call.body, headers, send);
 	} catch (error) {
-		// The client left, or a key cannot sign: not a failure of the subgraph.
+		// The client left: not a failure of the subgraph.
 		if (!(error instanceof SubgraphError)) throw error;
 		return runError(hooks.onSubgraphError, call, error, attempt);
 	}

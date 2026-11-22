@@ -34,13 +34,17 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   its place, replaces a result, or sends a failed call again (a call is sent five times in all, so four retries at most). The phases share the
   per-request state of the core hooks, run in plugin order, and sit beside graxia and Envelop plugins. See
   [router plugins](./guide/router-plugins.md).
+- **Headers by allow-list, and signed calls a subgraph accepts once** — `propagate` names the client's
+  request headers a subgraph receives and the response headers a client reads back, for all subgraphs or
+  one: nothing crosses by default, `set-cookie` included, and hop-by-hop headers never do. Each call
+  carries the router's own request id. With `keys`, each token has a nonce and a short life
+  (`signing.ttlSeconds`), so subgraphs that keep a nonce cache accept the router and refuse a replayed or
+  direct call; the key rotates with no refused request. See [router security](./guide/router-security.md).
 
 Not published yet.
 
 ## Next
 
-- Headers passed to subgraphs by allow-list; a nonce and a ttl on the signed calls, for subgraphs that
-  keep a nonce cache.
 - The supergraph read from a file or a url, reloaded without dropping requests.
 - `@defer` across subgraphs, and subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.

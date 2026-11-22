@@ -1,14 +1,11 @@
 import { type Graxia, GraxiaConfigError } from '@softistx/graxia';
-import {
-	assertSigningKey,
-	signSubgraphToken,
-} from '@softistx/graxia-federation/token';
 import { composeAtStart } from './compose';
-import type { Signer } from './executor/call';
 import { type AnyRouterOptions, createGeneration } from './generation';
 import { createRouterPluginEngine } from './plugins/engine';
 import { createPluginLifecycle } from './plugins/lifecycle';
 import { reporterOf } from './report';
+import { propagation, resolvePropagate } from './security/propagate';
+import { signerOf, signing } from './security/sign';
 import { forwardOf } from './stitch';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
@@ -35,21 +32,6 @@ export interface Start<HostCtx extends object> {
 
 const DISPOSED =
 	'The router was disposed before it composed its subgraphs: create it again.';
-
-/**
- * The signer of the `keys` option: every call to a subgraph carries a token
- * signed with the current key. A key that cannot sign is refused here, when
- * the router is created.
- */
-function signerOf(keys: AnyRouterOptions<object>['keys']): Signer | undefined {
-	if (keys === undefined) return undefined;
-	if (typeof keys !== 'object' || keys === null)
-		throw new GraxiaConfigError(
-			'The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',
-		);
-	assertSigningKey(keys);
-	return (name, body) => signSubgraphToken({ name, key: keys, body });
-}
 
 /** Tells `onUnexpected` why the router could not start, as core tells it of a failed `setup`. */
 function report(
@@ -108,9 +90,14 @@ export function startRouter<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx>,
 	exposeErrors: boolean,
 ): Start<HostCtx> {
-	const sign = signerOf(options.keys);
+	const sign = signerOf(options.keys, options.signing);
+	const lists = resolvePropagate(options.propagate);
 	const hostPlugins = options.plugins ?? [];
-	const phases = createRouterPluginEngine(hostPlugins);
+	// The built-ins around the host's hooks: what crosses the router first, the signature last.
+	const phases = createRouterPluginEngine(hostPlugins, {
+		first: [propagation(lists)],
+		last: sign ? [signing(sign)] : [],
+	});
 	const lifecycle = createPluginLifecycle(hostPlugins);
 	const disposePlugins = () => lifecycle.dispose();
 	const onUnexpected = reporterOf(options.onUnexpected);
@@ -122,7 +109,7 @@ export function startRouter<HostCtx extends object>(
 				...(onUnexpected === undefined ? {} : { onUnexpected }),
 			},
 			exposeErrors,
-			{ sign, phases, plugins: lifecycle.next() },
+			{ phases, propagation: lists, plugins: lifecycle.next() },
 		).graxia;
 	if (options.supergraph !== undefined) {
 		const graxia = generate(options.supergraph);

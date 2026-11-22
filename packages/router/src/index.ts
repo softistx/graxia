@@ -31,6 +31,8 @@ export type {
 	SubgraphFetchInit,
 	SupergraphInfo,
 } from './plugins/types';
+export type { PropagateOptions, PropagateSubgraph } from './security/propagate';
+export type { SigningOptions } from './security/sign';
 export type {
 	CheckSubgraphs,
 	InProcessSubgraph,

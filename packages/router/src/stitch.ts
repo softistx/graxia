@@ -7,7 +7,6 @@ import {
 	Kind,
 	parse,
 } from 'graphql';
-import type { Signer } from './executor/call';
 import type { SubgraphExecutor } from './executor/executor';
 import { createHttpExecutor } from './executor/http';
 import { createInProcessExecutor } from './executor/in-process';
@@ -21,6 +20,10 @@ import {
 	type SubgraphOptions,
 	shown,
 } from './resolve';
+import {
+	assertPropagateSubgraphs,
+	type Propagation,
+} from './security/propagate';
 
 export type { RouterSubgraph } from './resolve';
 
@@ -29,9 +32,9 @@ export interface StitchOptions extends SubgraphOptions {
 	/** The supergraph SDL: the one given, or the one composed at start. */
 	readonly supergraph: string;
 	readonly forwardSubgraphErrors?: ForwardSubgraphErrors | undefined;
-	/** Signs each call to a subgraph, when the router has `keys`. */
-	readonly sign?: Signer | undefined;
-	/** The router phases of the host's plugins. */
+	/** The checked `propagate` option: its `perSubgraph` names are checked against the supergraph. */
+	readonly propagation?: Propagation | undefined;
+	/** The router phases: the host's plugins between the router's built-ins. */
 	readonly phases?: RouterPluginEngine | undefined;
 }
 
@@ -120,6 +123,8 @@ export function stitchSupergraph(
 	const graphs = readJoinGraphs(document);
 	const subgraphs = resolveSubgraphs(graphs.values(), options);
 	const forward = forwardOf(options.forwardSubgraphErrors, exposeErrors);
+	if (options.propagation)
+		assertPropagateSubgraphs(options.propagation, [...subgraphs.keys()]);
 	// One executor per subgraph, whatever the number of subschemas stitching makes of it.
 	const executors = new Map<string, SubgraphExecutor>();
 	const executorOf = (subgraph: RouterSubgraph): SubgraphExecutor => {
@@ -128,7 +133,6 @@ export function stitchSupergraph(
 			const shared = {
 				subgraph: subgraph.name,
 				timeoutMs: subgraph.timeoutMs,
-				sign: options.sign,
 				phases: options.phases,
 				forward,
 				exposeErrors,
