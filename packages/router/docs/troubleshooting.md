@@ -597,6 +597,7 @@ number of milliseconds, such as `600_000` for ten minutes (default `3_600_000`).
 ### planCache.warmup.budgetMs must be a whole number of at least 1 (`GraxiaConfigError`)
 
 `warmup.budgetMs`, the most a swap waits for the warm-up, was not a whole number of milliseconds of at least
+
 1. Use `2000`, or `warmup: false`; there is no way to make a swap wait without a bound.
 
 ### planCache.store must be a KeyValueCache (`GraxiaConfigError`)

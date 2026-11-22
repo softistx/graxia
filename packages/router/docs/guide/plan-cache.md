@@ -132,7 +132,10 @@ warm-up with it, off; the plan record and `explain` still work.
 
 ```ts
 // `supergraph` is the SDL of your composed supergraph, or `{ file }` / `{ url }`, as for any router.
-createRouter({ supergraph: { file: './supergraph.graphql' }, planCache: false });
+createRouter({
+	supergraph: { file: './supergraph.graphql' },
+	planCache: false,
+});
 ```
 
 ```ts
@@ -181,7 +184,10 @@ serves and, after a cold start and after each swap, plans the hottest ones again
 seen at least twice.
 
 ```ts
-createRouter({ supergraph, planCache: { warmup: { top: 50, budgetMs: 1000 } } });
+createRouter({
+	supergraph,
+	planCache: { warmup: { top: 50, budgetMs: 1000 } },
+});
 createRouter({ supergraph, planCache: { warmup: false } });
 ```
 
@@ -199,10 +205,10 @@ the record, for `explain` and for the warm-up, not as a performance feature.
 
 With a `store`, the router writes two kinds of value, both under `keyPrefix`:
 
-| Key                                            | Value                                                                                          | Written                                           |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `<keyPrefix><supergraph id>:<hash>:<name>`     | the steps of one plan, as JSON, with the cache's `ttlMs`; no variables, no document text       | for a document seen at least twice                |
-| `<keyPrefix>hot`                               | the hot list: the normalized text, operation name and hit count of up to 100 documents         | at each swap and every 30 seconds, with `ttlMs`   |
+| Key                                        | Value                                                                                    | Written                                         |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `<keyPrefix><supergraph id>:<hash>:<name>` | the steps of one plan, as JSON, with the cache's `ttlMs`; no variables, no document text | for a document seen at least twice              |
+| `<keyPrefix>hot`                           | the hot list: the normalized text, operation name and hit count of up to 100 documents   | at each swap and every 30 seconds, with `ttlMs` |
 
 The hot list holds a document's text so that a cold router can plan it. A document with an inline literal
 (a string, a number, a list or an object in the text, such as `user(id: "u1")`) may carry a value of its own,
@@ -253,13 +259,13 @@ spans and its calls do not share a parent.
 
 `planCache` is `false` or:
 
-| Option   | Type                           | Default                       | What it does                                                      |
-| -------- | ------------------------------ | ----------------------------- | ----------------------------------------------------------------- |
-| `store`  | `KeyValueCache<string>`        | memory only                   | Shares the plans and the hot list between routers.                |
-| `max`    | `number`                       | `500`                         | Plans the memory cache holds; the least recently used goes first. |
-| `ttlMs`  | `number`                       | `3_600_000`                   | How long a plan lives, in memory and in the store.                |
-| `warmup` | `false \| { top?, budgetMs? }` | `{ top: 20, budgetMs: 2000 }` | The warm-up after a cold start and a swap.                        |
-| `keyPrefix` | `string`                    | `'graxia:plan:'`              | Starts every key written to the store; non-empty.                 |
+| Option      | Type                           | Default                       | What it does                                                      |
+| ----------- | ------------------------------ | ----------------------------- | ----------------------------------------------------------------- |
+| `store`     | `KeyValueCache<string>`        | memory only                   | Shares the plans and the hot list between routers.                |
+| `max`       | `number`                       | `500`                         | Plans the memory cache holds; the least recently used goes first. |
+| `ttlMs`     | `number`                       | `3_600_000`                   | How long a plan lives, in memory and in the store.                |
+| `warmup`    | `false \| { top?, budgetMs? }` | `{ top: 20, budgetMs: 2000 }` | The warm-up after a cold start and a swap.                        |
+| `keyPrefix` | `string`                       | `'graxia:plan:'`              | Starts every key written to the store; non-empty.                 |
 
 Each number is a whole number of at least 1, else `createRouter` throws a `GraxiaConfigError` that names it
 (see [troubleshooting](../troubleshooting.md#plancachettlms-must-be-a-whole-number-of-at-least-1-graxiaconfigerror)).
