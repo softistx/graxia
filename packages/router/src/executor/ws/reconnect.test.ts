@@ -70,10 +70,16 @@ describe('reconnecting', () => {
 
 	test('a refused reopening ends the stream with the first error', async () => {
 		const first = aged();
+		const refused = new SubgraphError(
+			'SUBGRAPH_UNAVAILABLE',
+			'feed',
+			'refused',
+		);
 		const upstream = reconnecting(fake([], first), async () => {
-			throw new SubgraphError('SUBGRAPH_UNAVAILABLE', 'feed', 'refused');
+			throw refused;
 		});
 		await expect(drain(upstream)).rejects.toBe(first);
+		expect(first.cause).toBe(refused);
 	});
 
 	test('an early close that is not the age limit is not retried', async () => {

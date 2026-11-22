@@ -14,12 +14,12 @@ export const MIN_LIFE_MS = 500;
  *
  * It stays bounded: a `reopen` that rejects (the new socket was refused
  * before its acknowledgement) or gives `undefined` ends the stream with the
- * error of the socket that closed, and a reopened socket that is closed again
+ * error of the socket that closed (the refusal is its `cause`), and a reopened socket that is closed again
  * within `minLifeMs` of opening ends it too.
  */
 export function reconnecting(
 	first: Upstream,
-	reopen: () => Promise<Upstream | undefined>,
+	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 	minLifeMs = MIN_LIFE_MS,
 ): Upstream {
 	let current = first;
@@ -40,8 +40,17 @@ export function reconnecting(
 						performance.now() - openedAt < minLifeMs
 					)
 						throw error;
-					const next = await reopen().catch(() => undefined);
-					if (!next) throw error;
+					let cause: unknown;
+					const next = await reopen(error).catch((failed: unknown) => {
+						cause = failed;
+						return undefined;
+					});
+					if (!next) {
+						// The refusal of the new socket is kept as the cause of the ending error.
+						if (cause !== undefined && error.cause === undefined)
+							error.cause = cause;
+						throw error;
+					}
 					current = next;
 					openedAt = performance.now();
 					if (closed) await next.close();

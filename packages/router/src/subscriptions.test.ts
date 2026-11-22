@@ -295,4 +295,34 @@ describe('a socket that reaches the age limit of its subgraph', () => {
 		expect(aging.feed.params[0]).not.toEqual(aging.feed.params[1]);
 		await seen.leave();
 	}, 15_000);
+
+	test('runs the after-hooks of each socket once: two sockets, two runs', async () => {
+		const afters: string[] = [];
+		const plugin = defineRouterPlugin({
+			name: 'afters',
+			onSubgraphRequest: () => () => {
+				afters.push('after');
+			},
+		});
+		await using router = createRouter({
+			supergraph: aging.sdl,
+			subgraphs: { feed: { subscriptions: 'ws' } },
+			keys: KEY,
+			signing: { ttlSeconds: 1 },
+			plugins: [plugin],
+			onUnexpected: false,
+		});
+		const seen = await subscribeSse(router, JOINED);
+		await until(() => aging.feed.open() === 1);
+		await Bun.sleep(1_500);
+		await until(
+			() => aging.feed.log.filter((line) => line === 'open').length === 2,
+			5_000,
+		);
+		expect(afters).toHaveLength(1);
+		await seen.leave();
+		await until(() => afters.length === 2);
+		await Bun.sleep(200);
+		expect(afters).toHaveLength(2);
+	}, 15_000);
 });

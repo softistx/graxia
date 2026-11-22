@@ -195,8 +195,13 @@ export async function subscribeSubgraph(
 			return single(responded);
 		}
 		// A socket that reached its age limit is reopened with a new token: the
-		// request hooks run again (they sign), their after-hooks join the others.
-		const reopen = async () => {
+		// after-hooks of the socket it replaces run with its end, then the request
+		// hooks run again (they sign) and their after-hooks stand for the new one.
+		const reopen = async (aged: unknown) => {
+			await runAfters(afters.splice(0), {
+				error: aged,
+				retried: false,
+			}).catch(() => {});
 			const fresh = subscriptionHeaders(via);
 			const answered =
 				call &&

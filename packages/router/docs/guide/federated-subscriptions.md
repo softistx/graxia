@@ -60,7 +60,7 @@ subscription {
   `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation. `onSubgraphResponse` runs for each
   event; `onSubgraphError` runs when the subscription fails. A `retry()` from `onSubgraphError` is
   ignored: a stream that began cannot be replayed, the error stands. A result a hook sets there is the
-  last one the client gets. The after-hooks of every `onSubgraphRequest` run, once each, when the subscription ends.
+  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket reopened at its age limit, when that socket is replaced.
   See [router plugins](./router-plugins.md).
 
 ## Opening, ending and leaving

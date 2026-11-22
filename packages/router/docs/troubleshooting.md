@@ -56,6 +56,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [subgraphs.users has both app and url](#subgraphsusers-has-both-app-and-url-an-app-is-called-in-this-process-and-gives-its-own-sdl)
 - [The router has not started yet](#the-router-has-not-started-yet-await-routerready-before-using-routerschema)
 - [supergraph must be the SDL as a string, { file } or { url }](#supergraph-from-a-file-or-a-url)
+- [The supergraph url redirected to a url that is not a url, or not http or https](#the-router-could-not-read-the-supergraph-url--it-redirected-to-x-which-is-not-a-url)
 - [The router could not read the supergraph file or url](#the-router-could-not-read-the-supergraph-file-or-url)
 - [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
 - [The router was disposed while it reloaded](#the-router-was-disposed-while-it-reloaded)
@@ -756,6 +757,14 @@ Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergrap
 ### The router could not read the supergraph url "…": it redirected more than 5 times
 
 The url answered a chain of more than five redirects (or a loop). The router follows redirects by hand, checking each hop against the https rule before requesting it, and sends the `headers` option only to the origin it was given. Put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
+
+### The router could not read the supergraph url "…": it redirected to X, which is not a url
+
+The url answered a redirect whose `Location` cannot be read as a url (relative to the url it came from). The router follows redirects by hand and refuses the hop. Fix what the registry answers, or put the final url in `supergraph.url`. At start `router.ready` rejects with it; later the router keeps serving its current supergraph and reports it once to `onUnexpected`.
+
+### The router could not read the supergraph url "…": it redirected to X, which is not http or https
+
+The `Location` is a url of another scheme (`file:`, `ftp:`, `data:`…), which the router never follows: only `http:` and `https:` are read, and plain `http:` needs `allowInsecure: true`. Make the registry redirect to an `https:` url, or put the final url in `supergraph.url`. Same effect as above on `router.ready` and on a reload.
 
 ### The router could not read the supergraph file or url
 

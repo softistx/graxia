@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { SubgraphError } from './errors';
 import { openWs } from './executor/ws';
+import { SocketAged } from './executor/ws/state';
 import { closedUrl, serveRaw } from './fixtures.test-util';
 import { createRouter } from './index';
 import { startFeed, startStack } from './subscriptions.test-util';
@@ -237,6 +239,21 @@ describe('the ws client', () => {
 		});
 		await expect(openWs(target(server.url), request)).rejects.toThrow(
 			/refused the connection \(code 4401\)/,
+		);
+		await server.stop();
+	});
+
+	test('a subgraph that closes with 4403 before the ack is a refusal, not a socket age', async () => {
+		const server = serveWs((socket, message) => {
+			if (message.type === 'connection_init') socket.close(4403, 'Forbidden');
+		});
+		const failed = await openWs(target(server.url), request).catch(
+			(error: unknown) => error,
+		);
+		expect(failed).toBeInstanceOf(SubgraphError);
+		expect(failed).not.toBeInstanceOf(SocketAged);
+		expect((failed as Error).message).toMatch(
+			/refused the connection \(code 4403\)/,
 		);
 		await server.stop();
 	});
