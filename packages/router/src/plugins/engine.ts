@@ -1,0 +1,58 @@
+import { type GraxiaPlugin, sortByEnforce } from '@softistx/graxia';
+import type { RouterPhase, RouterPlugin } from './types';
+
+/** A phase hook of one plugin, bound to it. */
+export interface PhaseHook<Phase extends RouterPhase> {
+	/** The plugin's name. */
+	readonly plugin: string;
+	readonly run: NonNullable<RouterPlugin<any, any>[Phase]>;
+}
+
+/** The hooks of each phase, in execution order. */
+export type PhaseHooks = {
+	readonly [Phase in RouterPhase]: readonly PhaseHook<Phase>[];
+};
+
+/** The router phases of a plugin list: who hooks what, in which order. */
+export interface RouterPluginEngine {
+	readonly hooks: PhaseHooks;
+	/** Whether a plugin hooks a phase of an operation: the operation's state is then carried to the executors. */
+	readonly perOperation: boolean;
+	/** Whether a plugin hooks a phase around a subgraph call. */
+	readonly perCall: boolean;
+}
+
+/** An engine with no hook: what a router without router plugins runs. */
+export const NO_PHASES: RouterPluginEngine = createRouterPluginEngine([]);
+
+/**
+ * Reads the router phases of `plugins` (the host's list: a plain graxia
+ * plugin hooks none). The order is core's: `enforce: 'pre'` first, then the
+ * others, then `'post'`, declaration order inside a group.
+ */
+export function createRouterPluginEngine(
+	plugins: readonly GraxiaPlugin<any, any>[],
+): RouterPluginEngine {
+	const ordered: readonly RouterPlugin<any, any>[] = sortByEnforce(plugins);
+	const hooksOf = <Phase extends RouterPhase>(
+		phase: Phase,
+	): PhaseHook<Phase>[] =>
+		ordered.flatMap((plugin) => {
+			const fn = plugin[phase] as PhaseHook<Phase>['run'] | undefined;
+			return typeof fn === 'function'
+				? [{ plugin: plugin.name, run: fn.bind(plugin) as typeof fn }]
+				: [];
+		});
+	const hooks: PhaseHooks = {
+		onSupergraph: hooksOf('onSupergraph'),
+		onPlan: hooksOf('onPlan'),
+		onSubgraphRequest: hooksOf('onSubgraphRequest'),
+		onSubgraphResponse: hooksOf('onSubgraphResponse'),
+		onSubgraphError: hooksOf('onSubgraphError'),
+	};
+	const perCall =
+		hooks.onSubgraphRequest.length > 0 ||
+		hooks.onSubgraphResponse.length > 0 ||
+		hooks.onSubgraphError.length > 0;
+	return { hooks, perCall, perOperation: perCall || hooks.onPlan.length > 0 };
+}

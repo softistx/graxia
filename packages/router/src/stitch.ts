@@ -13,6 +13,8 @@ import { createHttpExecutor } from './executor/http';
 import { createInProcessExecutor } from './executor/in-process';
 import { guardResolvers } from './forward';
 import type { ForwardSubgraphErrors } from './options';
+import type { RouterPluginEngine } from './plugins/engine';
+import { wrapPlanBuilders } from './plugins/plan';
 import {
 	type RouterSubgraph,
 	resolveSubgraphs,
@@ -29,6 +31,8 @@ export interface StitchOptions extends SubgraphOptions {
 	readonly forwardSubgraphErrors?: ForwardSubgraphErrors | undefined;
 	/** Signs each call to a subgraph, when the router has `keys`. */
 	readonly sign?: Signer | undefined;
+	/** The router phases of the host's plugins. */
+	readonly phases?: RouterPluginEngine | undefined;
 }
 
 /** The public API schema and the subgraphs behind it. */
@@ -125,6 +129,7 @@ export function stitchSupergraph(
 				subgraph: subgraph.name,
 				timeoutMs: subgraph.timeoutMs,
 				sign: options.sign,
+				phases: options.phases,
 				forward,
 				exposeErrors,
 			};
@@ -156,5 +161,11 @@ export function stitchSupergraph(
 		);
 	}
 	guardResolvers(schema);
+	if (options.phases)
+		wrapPlanBuilders(
+			schema,
+			options.phases.hooks.onPlan,
+			(graph) => graphs.get(graph)?.name ?? graph,
+		);
 	return { schema, subgraphs: [...subgraphs.values()] };
 }

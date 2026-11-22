@@ -12,7 +12,7 @@ import {
 import type { GraphQLSchema } from 'graphql';
 import type { AnyRouterOptions } from './generation';
 import type { RouterOptions } from './options';
-import { type Start, startRouter } from './start';
+import { type Start, startRouter, thenDisposePlugins } from './start';
 import type { CheckSubgraphs } from './subgraphs';
 
 type PluginList = NonNullable<GraxiaOptions['plugins']>;
@@ -216,12 +216,17 @@ function build<HostCtx extends object>(
 		upgrade: (...args) => instanceOf(start, 'upgrade').upgrade(...args),
 		isUpgrade: (request) => instanceOf(start, 'isUpgrade').isUpgrade(request),
 		dispose: (disposeOptions) => {
-			if (start.graxia) return start.graxia.dispose(disposeOptions);
+			if (start.graxia) {
+				return thenDisposePlugins(start, start.graxia.dispose(disposeOptions));
+			}
 			// Still composing: the SDL reads are given up, not waited for.
 			start.cancel();
-			return start.loaded.then(
-				(graxia) => graxia.dispose(disposeOptions),
-				() => {},
+			return thenDisposePlugins(
+				start,
+				start.loaded.then(
+					(graxia) => graxia.dispose(disposeOptions),
+					() => {},
+				),
 			);
 		},
 		[Symbol.asyncDispose]: () => router.dispose(),

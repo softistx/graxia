@@ -2,6 +2,7 @@ export type { CheckedRouterOptions, Router } from './create-router';
 export { createRouter } from './create-router';
 export type { RouterErrorCode } from './errors';
 export { ROUTER_ERROR_CODES, SubgraphError } from './errors';
+export type { SubgraphResult } from './executor/response';
 export type {
 	ForwardSubgraphErrors,
 	RouterOptions,
@@ -14,6 +15,22 @@ export {
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';
+export { defineRouterPlugin } from './plugins/define';
+export { MAX_SUBGRAPH_ATTEMPTS } from './plugins/run';
+export type {
+	OnPlanDone,
+	OnPlanPayload,
+	OnSubgraphErrorPayload,
+	OnSubgraphRequestDone,
+	OnSubgraphRequestPayload,
+	OnSubgraphResponsePayload,
+	OnSupergraphPayload,
+	RouterPhase,
+	RouterPlugin,
+	SubgraphFetch,
+	SubgraphFetchInit,
+	SupergraphInfo,
+} from './plugins/types';
 export type {
 	CheckSubgraphs,
 	InProcessSubgraph,

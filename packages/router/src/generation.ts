@@ -7,6 +7,10 @@ import type { GraphQLSchema } from 'graphql';
 import { ROUTER_PLUGINS } from './critical';
 import type { Signer } from './executor/call';
 import type { RouterOptions } from './options';
+import { NO_PHASES, type RouterPluginEngine } from './plugins/engine';
+import { carryState } from './plugins/state';
+import { supergraphPlugins } from './plugins/supergraph';
+import type { SupergraphInfo } from './plugins/types';
 import { type RouterSubgraph, stitchSupergraph } from './stitch';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
@@ -25,18 +29,34 @@ export interface Generation<HostCtx extends object> {
 	/** The public API schema. */
 	readonly schema: GraphQLSchema;
 	readonly subgraphs: readonly RouterSubgraph[];
+	/** What `onSupergraph` was told of it, and will be told as `previous` of the next one. */
+	readonly info: SupergraphInfo;
 	readonly graxia: Graxia<HostCtx>;
+}
+
+/** What a generation takes from the router it belongs to. */
+export interface GenerationParts {
+	/** Signs each call to a subgraph, when the router has `keys`. */
+	readonly sign?: Signer | undefined;
+	/** The router phases of the host's plugins; none by default. */
+	readonly phases?: RouterPluginEngine | undefined;
+	/** The host's plugins as this generation runs them (see `createPluginLifecycle`); the `plugins` option by default. */
+	readonly plugins?: NonNullable<GraxiaOptions['plugins']> | undefined;
+	/** The supergraph this one replaces. */
+	readonly previous?: SupergraphInfo | undefined;
 }
 
 /**
  * Builds the generation of a supergraph (the one given, or the one composed
  * at start); the edge options go to `createGraxia` unchanged, the router's
- * own plugins as its `internalPlugins`.
+ * own plugins as its `internalPlugins`: the critical-error rule, the
+ * operation's state for the executors when a plugin hooks a phase of an
+ * operation, and the `onSupergraph` hooks.
  */
 export function createGeneration<HostCtx extends object>(
 	options: AnyRouterOptions<HostCtx> & { supergraph: string },
 	exposeErrors: boolean,
-	sign?: Signer,
+	parts: GenerationParts = {},
 ): Generation<HostCtx> {
 	const {
 		supergraph,
@@ -46,17 +66,37 @@ export function createGeneration<HostCtx extends object>(
 		keys: _keys,
 		...edge
 	} = options;
-	const stitched = stitchSupergraph({ ...options, sign }, exposeErrors);
+	const phases = parts.phases ?? NO_PHASES;
+	const stitched = stitchSupergraph(
+		{ ...options, sign: parts.sign, phases },
+		exposeErrors,
+	);
+	const info: SupergraphInfo = {
+		id: new Bun.CryptoHasher('sha256').update(supergraph).digest('hex'),
+		sdl: supergraph,
+		schema: stitched.schema,
+		subgraphs: stitched.subgraphs.map(({ name, url }) => ({ name, url })),
+	};
+	const { previous } = parts;
 	// The curried form keeps the host type; `createRouter` has checked the plugins' context.
 	const graxia = createGraxia<HostCtx>()({
 		...edge,
-		internalPlugins: ROUTER_PLUGINS,
+		...(parts.plugins ? { plugins: parts.plugins } : {}),
+		internalPlugins: [
+			...ROUTER_PLUGINS,
+			...(phases.perOperation ? [carryState] : []),
+			...supergraphPlugins(
+				phases.hooks.onSupergraph,
+				previous ? { ...info, previous } : info,
+			),
+		],
 		schema: stitched.schema,
 	});
 	return {
-		id: new Bun.CryptoHasher('sha256').update(supergraph).digest('hex'),
+		id: info.id,
 		schema: stitched.schema,
 		subgraphs: stitched.subgraphs,
+		info,
 		graxia,
 	};
 }

@@ -322,6 +322,27 @@ export function createMyServer(
 An application passes its plugins as `plugins`; `internalPlugins` is for the package between it and
 graxia.
 
+A package that adds hooks of its own to the host's plugins (stages core does not have) orders them like
+core with `sortByEnforce(plugins)`: `enforce: 'pre'` first, then the others, then `'post'`, the order of
+the list kept inside a group. It returns a new array and checks no name.
+[`@softistx/graxia-router`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-plugins.md) does both: its `onSupergraph`
+and `router:state` plugins go through `internalPlugins`, and the phases of `defineRouterPlugin` run in
+the `sortByEnforce` order of the host's list.
+
+```ts
+import { type GraxiaPlugin, sortByEnforce } from '@softistx/graxia';
+
+interface CachePlugin extends GraxiaPlugin {
+	onCacheMiss?(key: string): void;
+}
+
+export function missHooks(plugins: readonly CachePlugin[]) {
+	return sortByEnforce(plugins).flatMap((plugin) =>
+		plugin.onCacheMiss ? [plugin.onCacheMiss.bind(plugin)] : [],
+	);
+}
+```
+
 ## Per-request state
 
 Typed keys into a bag (`RequestState`: `get`, `set`, `has`, `require`, `responseHeaders`) every hook of

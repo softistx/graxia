@@ -156,13 +156,24 @@ The subgraphs keep their own limits and checks; a subgraph that must only answer
 
 ### The router's own plugins
 
-`createRouter` adds plugins of its own (today `router:critical-error`, which applies the
-[`data: null` rule](./errors.md#errors-that-null-the-whole-response)) through core's
+`createRouter` adds plugins of its own through core's
 [`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
 In every stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
 before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
 listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
 `router:…`. `createRouter` does not take `internalPlugins` itself.
+
+| Plugin                  | Added                                                         | What it does                                                                                      |
+| ----------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `router:critical-error` | always                                                        | applies the [`data: null` rule](./errors.md#errors-that-null-the-whole-response)                  |
+| `router:state`          | when a plugin of yours hooks a phase of an operation          | carries the operation's state to the subgraph calls, for the [router phases](./router-plugins.md) |
+| one per `onSupergraph`  | when a plugin of yours has the hook, under that plugin's name | runs the hook as its `setup`, so a hook that throws is named like a `setup` that throws           |
+
+The phases of a [router plugin](./router-plugins.md) (`onPlan`, `onSubgraphRequest`…) are not core stages
+and are not reached through this seam: they run in the order of your `plugins`.
+
+A plugin's `setup` runs once and its `onDispose` once in the life of the router. A router serves one
+supergraph today (replacing it comes later, roadmap Next), and this will hold whatever number it serves: see [`setup` and `onDispose`](./router-plugins.md#setup-and-ondispose).
 
 ### The host context and the plugins' context
 

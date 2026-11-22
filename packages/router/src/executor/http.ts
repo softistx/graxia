@@ -3,9 +3,8 @@ import type { SubgraphTarget, Transport } from './call';
 import { createExecutor, type SubgraphExecutor } from './executor';
 
 /** The transport over Bun's `fetch`: no redirect is followed. */
-export function httpTransport(url: string): Transport {
-	return (init) => fetch(url, { ...init, redirect: 'manual' });
-}
+export const httpTransport: Transport = (url, init) =>
+	fetch(url, { ...init, redirect: 'manual' });
 
 /** What {@link createHttpExecutor} needs to know about a subgraph. */
 export interface HttpExecutorOptions
@@ -26,6 +25,6 @@ export function createHttpExecutor(
 	return createExecutor({
 		...options,
 		where: `at ${options.url}`,
-		transport: httpTransport(options.url),
+		transport: httpTransport,
 	});
 }
