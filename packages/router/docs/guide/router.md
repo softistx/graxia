@@ -23,7 +23,7 @@ owns it and puts the answers together.
 
 The router needs the supergraph SDL: the schema composition produces from the subgraphs, with the
 `join__*` directives that say which subgraph owns which field and where each subgraph listens.
-`composeSupergraph` of [`@softistx/graxia-federation/compose`](../../../federation/docs/guide/composition.md)
+`composeSupergraph` of `@softistx/graxia-federation/compose` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`)
 makes it; any Federation 2 composition does.
 
 ```ts
@@ -156,12 +156,12 @@ const router = createRouter({
   [Errors and masking](./errors.md).
 
 The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
-[`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
+`subgraphAuth` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md`).
 
 ### The router's own plugins
 
 `createRouter` adds plugins of its own through core's
-[`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
+`internalPlugins` (`node_modules/@softistx/graxia/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia`).
 In every core stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
 before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
 listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
@@ -214,7 +214,7 @@ export default {
 Without `Host`, the same plugin is a type error on `plugins` ("plugin "needs-tenant" needs
 context.tenant, which nothing provides"). As with `createGraxia`, do not write `createRouter<Host>({ … })`
 with a type argument on the direct call: it turns inference, and so the check, off. See
-[core's context guide](../../../core/docs/guide/context.md#what-the-compiler-checks).
+core's context guide (`node_modules/@softistx/graxia/docs/guide/context.md#what-the-compiler-checks`).
 
 ## How subgraphs are called
 
@@ -284,7 +284,7 @@ days: the longest delay a timer holds). There is no way to turn it off.
 ## Options
 
 The router's own options; every other option is `createGraxia`'s, documented in
-[core's guides](../../../core/docs/README.md). Their types are exported: `RouterSharedOptions` (the options
+core's guides (`node_modules/@softistx/graxia/docs/README.md`). Their types are exported: `RouterSharedOptions` (the options
 below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
 of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
 
@@ -310,7 +310,7 @@ When `@softistx/telemetry` is installed the router also emits the `graphql.route
 
 The router serves incremental delivery with core's executor over the stitched schema, in the same
 formats as any graxia endpoint: `multipart/mixed` and server-sent events (see
-[`@defer` and `@stream`](../../../core/docs/guide/incremental.md)). A client that sends `@defer` and an
+`@defer` and `@stream` (`node_modules/@softistx/graxia/docs/guide/incremental.md`)). A client that sends `@defer` and an
 `Accept` for one of them gets the initial payload first and the deferred ones as they are ready.
 
 ```graphql
@@ -412,7 +412,7 @@ The cases the router does not pass:
 
 - **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
   share, the router returns the field of a member that only one of them knows, where the audit expects
-  `null`. The cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)).
+  `null`. The cause is being looked into (graxia#222).
 
 ## Subscriptions
 

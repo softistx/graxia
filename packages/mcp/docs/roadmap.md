@@ -4,11 +4,11 @@ Where `@softistx/graxia-mcp` is going, as what you get. A direction, not a commi
 
 ## Now
 
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-mcp` (it was `@graxia/mcp`). Same code and API; replace the dependency and the imports ([migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md)). The old name is deprecated.
+- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-mcp` (it was `@graxia/mcp`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
 - **Follow-ups from the first release** — sharper refusals: a nesting overflow answers with the fix
-  to flatten the query ([#90](https://github.com/softistx/graxia/issues/90)), and `allowedHosts`
+  to flatten the query (graxia#90), and `allowedHosts`
   entries are normalised at boot as a request's host is
-  ([#93](https://github.com/softistx/graxia/issues/93)).
+  (graxia#93).
 
 ## Not planned
 

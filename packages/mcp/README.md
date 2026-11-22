@@ -1,8 +1,8 @@
 # @softistx/graxia-mcp
 
-> Moved from `@graxia/mcp`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/mcp`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-A Model Context Protocol server for a [graxia](https://github.com/softistx/graxia) API. An agent
+A Model Context Protocol server for a [graxia](https://www.npmjs.com/package/@softistx/graxia) API. An agent
 (Claude, an IDE, any MCP client) connects over Streamable HTTP, reads the schema it is allowed to
 see, and runs GraphQL operations through your server, with every graxia protection on: limits,
 cost, trusted documents, error masking and rate limits.
@@ -171,4 +171,4 @@ See [`docs/`](./docs): [getting started](./docs/guide/getting-started.md), [auth
 [roadmap](./docs/roadmap.md). The schema and the body limit come from the graxia instance
 (`graxia.schema`, `graxia.limits`, core 0.5).
 
-To serve a federation, use [`routerMcp`](../router/docs/guide/mcp.md) of `@softistx/graxia-router/mcp`: the same server over the router's supergraph, rebuilt when the supergraph changes.
+To serve a federation, use `routerMcp` (`node_modules/@softistx/graxia-router/docs/guide/mcp.md`) of `@softistx/graxia-router/mcp`: the same server over the router's supergraph, rebuilt when the supergraph changes.

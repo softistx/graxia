@@ -42,7 +42,7 @@ export default config;
 
 The schema file keeps its `extend schema @link(...)`; codegen knows the federation directives.
 `contextType` points at the context written once with `InferContext`, as in graxia's
-[codegen guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/codegen.md).
+codegen guide (`node_modules/@softistx/graxia/docs/guide/codegen.md`).
 
 ### `SubgraphResolvers<Ctx, Resolvers>`
 

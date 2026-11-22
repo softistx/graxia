@@ -131,7 +131,7 @@ events.addEventListener('error', (event) => {
 
 `dev` turns the router's [`explain`](./plan-cache.md#explain-over-http) option on (set `explain: false` in the
 config to keep it off), so a request that sends `x-graxia-explain: 1` comes back with `extensions.queryPlan`. It
-also tells the [GraphiQL plugin](../../../graphiql/docs/guide/graphiql.md) it serves where it is: when your
+also tells the GraphiQL plugin (`node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md`) it serves where it is: when your
 `plugins` include `graphiql()`, the page then gets an **Explain** tab (the subgraph per field, the fetch
 order and the durations of the last run) and a **composition error overlay** fed by the event stream above, with
 no option of its own. Outside `dev` both stay off unless you set `explain` and `devEvents` on the plugin.

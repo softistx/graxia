@@ -32,7 +32,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
+`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of `@softistx/graxia-federation/compose` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
 
 ### Read it from a file or a url, and reload it
 
@@ -274,9 +274,9 @@ An AI agent reads the supergraph's public schema (never an `@inaccessible` field
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
 
-| suite                   | cases failing | why                                                                                                                                                                                                               |
-| ----------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)) |
+| suite                   | cases failing | why                                                                                                                                                                    |
+| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into (graxia#222) |
 
 When a field cannot be planned at all (the supergraph gives no subgraph that can resolve it), the router answers `data: null` for the whole response, with the error, as the audit expects: see [errors that null the whole response](./docs/guide/errors.md#errors-that-null-the-whole-response).
 

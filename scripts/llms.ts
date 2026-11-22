@@ -17,13 +17,17 @@ import {
 	ROOT,
 } from './package-docs';
 
-export const BASE_URL =
-	'https://raw.githubusercontent.com/softistx/graxia/develop';
+/**
+ * Where a page sits in a consumer's install. The repository is private, so no
+ * link points at a host; readers have the package installed.
+ */
+export const packagePath = (name: string, path: string): string =>
+	`node_modules/${name}/${path}`;
 export const FILES = ['llms.txt', 'llms-full.txt'] as const;
 export const FIX = 'run `bun run llms`';
 
 export type LlmsPage = {
-	/** Repository path, e.g. `packages/core/docs/guide/http.md`. */
+	/** Path inside the package, e.g. `docs/guide/http.md`. */
 	path: string;
 	title: string;
 	text: string;
@@ -43,8 +47,10 @@ export function renderLlms({ summary, packages }: LlmsInput): string {
 			'',
 			...pkg.pages.map((page) => {
 				const about = describe(firstParagraph(page.text));
-				const label = page.path.endsWith('/README.md') ? 'README' : page.title;
-				return `- [${label}](${BASE_URL}/${page.path})${about ? `: ${about}` : ''}`;
+				const label = /(^|\/)README\.md$/.test(page.path)
+					? 'README'
+					: page.title;
+				return `- [${label}](${packagePath(pkg.name, page.path)})${about ? `: ${about}` : ''}`;
 			}),
 			'',
 		]),
@@ -52,7 +58,7 @@ export function renderLlms({ summary, packages }: LlmsInput): string {
 }
 
 const FULL_INTRO =
-	'Every page of the graxia packages in full. Relative links inside a page are relative to the source path printed above it.';
+	'Every page of the graxia packages in full. Relative links inside a page are relative to the source path printed above it, which is where the page sits in an installed package.';
 
 /** `llms-full.txt`: every page in full under its own separator. */
 export function renderFull({ packages }: LlmsInput): string {
@@ -62,7 +68,7 @@ export function renderFull({ packages }: LlmsInput): string {
 				[
 					`# ${pkg.name} — ${page.title}`,
 					'',
-					`Source: ${page.path}`,
+					`Source: ${packagePath(pkg.name, page.path)}`,
 					'',
 					page.text.trim(),
 					'',
@@ -83,10 +89,10 @@ export function summaryOf(readme: string): string {
 export function readLlms(root = ROOT): LlmsInput {
 	return {
 		summary: summaryOf(readFileSync(join(root, 'README.md'), 'utf8')),
-		packages: publishedPackages(root).map(({ folder, manifest, pages }) => ({
+		packages: publishedPackages(root).map(({ manifest, pages }) => ({
 			name: manifest.name,
 			pages: pages.map((page) => ({
-				path: `packages/${folder}/${page.file}`,
+				path: page.file,
 				title: page.title,
 				text: page.text,
 			})),

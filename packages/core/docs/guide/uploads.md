@@ -120,7 +120,7 @@ const response = await graxia.fetch(
 - **Caching**: `@envelop/response-cache` hashes the variables, and a `File` serialises as `{}`, so a query taking a
   `File` would answer the first cached result for every file (and for every user with `session: () => null`). Do not
   cache operations with `File` arguments: use `enabled`, `shouldCacheResult` or `ignoredTypes`
-  (see the [Envelop guide](https://github.com/softistx/graxia/blob/develop/packages/envelop/docs/guide/envelop.md)).
+  (see the Envelop guide: `node_modules/@softistx/graxia-envelop/docs/guide/envelop.md`).
 - **graphql-upload**: there is no `createReadStream`; use `file.stream()`, `file.arrayBuffer()` or `file.text()`.
 
 ## Refusals

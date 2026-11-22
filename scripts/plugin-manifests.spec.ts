@@ -122,9 +122,19 @@ describe('the skill and the agent', () => {
 		}
 	});
 
-	test('no file names a CHANGELOG.md under node_modules (it is not shipped)', () => {
+	test('a CHANGELOG.md named under node_modules is shipped by its package', () => {
 		for (const file of named) {
-			expect(read(file), file).not.toMatch(/node_modules\/[^\s`]*CHANGELOG/);
+			for (const [, pkg] of read(file).matchAll(
+				/node_modules\/@softistx\/graxia(?:-([a-z]+))?\/CHANGELOG\.md/g,
+			)) {
+				const manifest = JSON.parse(
+					readFileSync(
+						join(ROOT, 'packages', pkg ?? 'core', 'package.json'),
+						'utf8',
+					),
+				);
+				expect(manifest.files, file).toContain('CHANGELOG.md');
+			}
 		}
 	});
 

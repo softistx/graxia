@@ -12,7 +12,7 @@ description: >-
 # Use graxia
 
 Coming from `@graxia/*`? The packages moved to `@softistx/graxia*`: follow
-https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md first (names, first versions, codemod).
+`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md` first (names, first versions, codemod).
 
 `@softistx/graxia` ships GraphQL over HTTP (`createGraxia`, `fetch`, `serve`),
 typed plugins, per-operation context and cancellation, error masking
@@ -51,8 +51,8 @@ Breaking defaults to know when adopting 0.3.0 (the changesets say how to turn ea
 - under `NODE_ENV=production` introspection and "Did you mean" hints are off,
   and trusted documents (when configured) are `strict`; `graxia.trustedDocuments` gives the mode in force.
 
-Breaking in 0.4.0 (pre-1.0; the changesets and the changelog on GitHub,
-`https://github.com/softistx/graxia/blob/develop/packages/core/CHANGELOG.md`, say how to migrate):
+Breaking in 0.4.0 (pre-1.0; the changelog,
+`node_modules/@softistx/graxia/CHANGELOG.md`, says how to migrate):
 
 - `createMemoryPubSub` became `createPubSub` with tuple topics
   (`node_modules/@softistx/graxia/docs/guide/pubsub.md#migrating-from-03`);

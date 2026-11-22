@@ -1,12 +1,12 @@
-Every page of the graxia packages in full. Relative links inside a page are relative to the source path printed above it.
+Every page of the graxia packages in full. Relative links inside a page are relative to the source path printed above it, which is where the page sits in an installed package.
 
 # @softistx/graxia — @softistx/graxia
 
-Source: packages/core/README.md
+Source: node_modules/@softistx/graxia/README.md
 
 # @softistx/graxia
 
-> Moved from `@graxia/core`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/core`: see the [migration guide](./docs/guide/migrating-from-graxia-scope.md).
 
 The Bun-native GraphQL server engine: typed plugins, graphql 17, GraphQL over HTTP, with no
 adapter layer. Pass a schema, get a `fetch` handler that follows the
@@ -576,7 +576,7 @@ MIT
 
 # @softistx/graxia — Ready for agents: `@softistx/graxia/agent`
 
-Source: packages/core/docs/guide/agent.md
+Source: node_modules/@softistx/graxia/docs/guide/agent.md
 
 # Ready for agents: `@softistx/graxia/agent`
 
@@ -734,7 +734,7 @@ carry the `fix` you give them; write one, so an agent can recover.
 
 # @softistx/graxia — Codegen
 
-Source: packages/core/docs/guide/codegen.md
+Source: node_modules/@softistx/graxia/docs/guide/codegen.md
 
 # Codegen
 
@@ -836,7 +836,7 @@ functions annotated with a different context are refused by the generated types 
 
 ## Federation subgraphs
 
-For a subgraph built with [`@softistx/graxia-federation`](https://github.com/softistx/graxia/tree/develop/packages/federation),
+For a subgraph built with `@softistx/graxia-federation` (`node_modules/@softistx/graxia-federation/README.md`),
 add `federation: true` to the config above. The generated `Resolvers` then types the `reference` of each
 entity's `__resolveReference` from its `@key`. Give it to `createSubgraphSchema` as its second generic,
 which adds the batched `__resolveReferences` with the same types (`SubgraphResolvers<AppContext, Resolvers>`
@@ -881,7 +881,7 @@ the details, and an `entity` helper for typing a key without codegen. That packa
 
 # @softistx/graxia — Context, cancellation and shutdown
 
-Source: packages/core/docs/guide/context.md
+Source: node_modules/@softistx/graxia/docs/guide/context.md
 
 # Context, cancellation and shutdown
 
@@ -1154,7 +1154,7 @@ process.on('SIGTERM', async () => {
    disposed. Every hook runs even when one throws; the first error is rethrown afterwards.
 
 A host that owns `Bun.serve` stops its server itself after `dispose()` (it stops only the servers `serve()` started); the
-[host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding) shows readiness, `dispose()` and `server.stop()` in order.
+[HTTP guide](./http.md) shows readiness going 503, `dispose()` and `server.stop()` in order.
 
 A second call returns the same promise. `graxia` also implements `Symbol.asyncDispose`:
 
@@ -1181,7 +1181,7 @@ const db = definePlugin({
 
 # @softistx/graxia — Errors
 
-Source: packages/core/docs/guide/errors.md
+Source: node_modules/@softistx/graxia/docs/guide/errors.md
 
 # Errors
 
@@ -1430,7 +1430,7 @@ added. Errors of a plugin's own executor (a replaced `executeFn`) are the plugin
 
 # @softistx/graxia — GraphQL over HTTP
 
-Source: packages/core/docs/guide/http.md
+Source: node_modules/@softistx/graxia/docs/guide/http.md
 
 # GraphQL over HTTP
 
@@ -1504,8 +1504,39 @@ Bun.serve({
 To serve WebSockets from your own server too, call `graxia.upgrade(request, server)` from `fetch` when `graxia.isUpgrade(request)` and
 pass `graxia.websocket` as `websocket` (see [Subscriptions over WebSocket](./websocket.md)); on the
 same path, `serve()` does it for you.
-A complete host (prefix, typed host context, headers and cookies, CORS, WebSocket and SSE, graceful shutdown) is the
-[host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding).
+A complete host (prefix, typed host context, headers and cookies, WebSocket and SSE, graceful shutdown) is a
+`Bun.serve` that routes the GraphQL path to `graxia`, mounts `graxia.websocket`, and drains on shutdown.
+`schema`, `context` and `host` are your own:
+
+```ts
+let stopping = false;
+
+const graxia = createGraxia({ schema, path: '/api/graphql', context });
+
+const server = Bun.serve({
+	routes: {
+		'/ready': () =>
+			new Response(stopping ? 'stopping' : 'ready', {
+				status: stopping ? 503 : 200,
+			}),
+		'/api/graphql': (request, server) =>
+			graxia.isUpgrade(request)
+				? graxia.upgrade(request, server, host(request))
+				: graxia.fetch(request, host(request)),
+	},
+	fetch: () => new Response('Not found', { status: 404 }),
+	websocket: graxia.websocket,
+});
+
+// on SIGTERM: readiness goes 503, graxia drains, then the server stops
+stopping = true;
+await graxia.dispose({ timeout: 5_000 });
+await server.stop(true);
+```
+
+`host(request)` builds your host context: the authenticated user and a response set for headers and cookies (a header
+bag and a `Bun.CookieMap` that you copy onto the response once `graxia.fetch` answers). CORS belongs to the host too: answer
+the preflight before `graxia.fetch`, and add the `access-control-*` headers to its response.
 
 The second argument is the `serverContext`, merged into every operation's context. With `path: false`
 graxia answers whatever path it is handed.
@@ -1670,7 +1701,7 @@ const log = definePlugin({
 
 # @softistx/graxia — `@defer` and `@stream`
 
-Source: packages/core/docs/guide/incremental.md
+Source: node_modules/@softistx/graxia/docs/guide/incremental.md
 
 # `@defer` and `@stream`
 
@@ -1828,7 +1859,7 @@ socket with 1001 and ends every operation on it.
 
 # @softistx/graxia — Limits and caches
 
-Source: packages/core/docs/guide/limits-and-caches.md
+Source: node_modules/@softistx/graxia/docs/guide/limits-and-caches.md
 
 # Limits and caches
 
@@ -2061,15 +2092,15 @@ Validation errors are graphql's own, each with `extensions.code = 'GRAPHQL_VALID
 
 # @softistx/graxia — Migrating from `@alxia/graphql`
 
-Source: packages/core/docs/guide/migrating-from-alxia-graphql.md
+Source: node_modules/@softistx/graxia/docs/guide/migrating-from-alxia-graphql.md
 
 # Migrating from `@alxia/graphql`
 
 `@alxia/graphql` mounts GraphQL Yoga on an alxia app. `@softistx/graxia` is its replacement for a host
 that owns `Bun.serve` (or any `fetch` router): the same protections and transports, on graphql 17,
 with no engine underneath that the host does not see. This page maps each option and says where
-graxia does something different on purpose. A runnable host is in
-[`examples/host-embedding`](https://github.com/softistx/graxia/tree/develop/examples/host-embedding).
+graxia does something different on purpose. A host that owns `Bun.serve`
+is shown in the [HTTP guide](./http.md).
 
 ## Why a major
 
@@ -2110,8 +2141,8 @@ Bun.serve({
 });
 ```
 
-`path` is the whole path the host routes (no prefix is added); `path: false` serves any path. The
-example adds a typed host context, headers and cookies, CORS and a graceful shutdown.
+`path` is the whole path the host routes (no prefix is added); `path: false` serves any path. A host that owns
+`Bun.serve` is shown in the [HTTP guide](./http.md), with a typed host context, headers and cookies, and a graceful shutdown.
 
 ## Options
 
@@ -2124,7 +2155,7 @@ example adds a typed host context, headers and cookies, CORS and a graceful shut
 | `parseCache`                           | `caches: { parse, validation }`, or `caches: false`                                                                                                                                                              |
 | `bodyLimit`                            | `limits: { bodyBytes }`                                                                                                                                                                                          |
 | `ws: true \| { path?, keepAlive? }`    | `subscriptions: { ws: true \| { keepAliveMs, maxPayloadBytes, onConnect, … } }` and `graxia.upgrade` (same path); `keepAlive: false` is `keepAliveMs: 0`                                                         |
-| `ide`, `graphiql`, `sandbox`           | the [`@softistx/graxia-graphiql`](https://github.com/softistx/graxia/tree/develop/packages/graphiql#readme) plugin, see [Explorer](#explorer)                                                                    |
+| `ide`, `graphiql`, `sandbox`           | the `@softistx/graxia-graphiql` plugin (`node_modules/@softistx/graxia-graphiql/README.md`), see [Explorer](#explorer)                                                                                           |
 | `plugins` (Envelop, Yoga)              | graxia `plugins` ([Plugins](./plugins.md)); Envelop plugins through `fromEnvelop` from `@softistx/graxia-envelop`                                                                                                |
 | Yoga `maskedErrors`                    | `maskErrors`, `maskError`, `onUnexpected` ([Errors](./errors.md))                                                                                                                                                |
 | Yoga `batching`                        | `batching: true \| { limit }` (`true` is 10)                                                                                                                                                                     |
@@ -2186,8 +2217,8 @@ for (const [name, value] of set) response.headers.append(name, value);
 ```
 
 Only a single result is still in the host's hands; a streamed response (SSE, multipart) has left, and
-a socket has none, so `set` is ignored there. The example does it with a header bag and
-`Bun.CookieMap`.
+a socket has none, so `set` is ignored there. The host snippet of the [HTTP guide](./http.md) keeps a
+response set on the host context (a header bag and a `Bun.CookieMap`) and applies it to the response.
 
 ## Reporting operations
 
@@ -2239,7 +2270,7 @@ follows its own dev flag moves over with a function, decided per request:
 
 graxia has no `cors` option: it never sets an `access-control-*` header and answers `OPTIONS` with
 405. CORS belongs to the host, which knows its origins, in front of `fetch` (a preflight answered,
-the headers added to the response). The example's `cors.ts` is a working one.
+the headers added to the response). The HTTP guide's host snippet shows where it goes.
 
 ## Peers
 
@@ -2277,7 +2308,7 @@ process.on('SIGTERM', () => graxia.dispose({ timeout: 10_000 }));
 ```
 
 `dispose()` stops only the servers `graxia.serve()` started; a host that owns `Bun.serve` stops it
-itself afterwards (`await server.stop()`). The example's `stop()` also turns its readiness route to
+itself afterwards (`await server.stop()`). The host snippet of the [HTTP guide](./http.md) turns its readiness route to
 503 first.
 
 ## Aborting an in-process execute
@@ -2319,9 +2350,8 @@ older clients). Upgrade `graphql` first, and any package that still pins 16.
 
 ## Parity with @alxia/graphql 0.16.4
 
-The 34 behaviours checked by the parity suite, each proved by a spec. The table is code,
-[`src/parity/checklist.ts`](https://github.com/softistx/graxia/blob/develop/packages/core/src/parity/checklist.ts),
-and `checklist.test.ts` fails when a referenced spec or test title disappears or a difference has
+The 34 behaviours checked by the parity suite, each proved by a spec. The table is code
+(`src/parity/checklist.ts`, in the repository only), and its spec fails when a referenced spec or test title disappears or a difference has
 no section above. `same` means the behaviour is kept; the others link to their section.
 
 | #   | Item                                                                                               | graxia                                                                     |
@@ -2364,7 +2394,7 @@ no section above. `same` means the behaviour is kept; the others link to their s
 
 # @softistx/graxia — Migrating from the `@graxia` scope
 
-Source: packages/core/docs/guide/migrating-from-graxia-scope.md
+Source: node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md
 
 # Migrating from the `@graxia` scope
 
@@ -2421,7 +2451,7 @@ publish workflow (`scripts/deprecate-moved.ts`), idempotently, and only after th
 
 # @softistx/graxia — Plugins
 
-Source: packages/core/docs/guide/plugins.md
+Source: node_modules/@softistx/graxia/docs/guide/plugins.md
 
 # Plugins
 
@@ -2750,7 +2780,7 @@ graxia.
 A package that adds hooks of its own to the host's plugins (stages core does not have) orders them like
 core with `sortByEnforce(plugins)`: `enforce: 'pre'` first, then the others, then `'post'`, the order of
 the list kept inside a group. It returns a new array and checks no name.
-[`@softistx/graxia-router`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-plugins.md) does both: its `onSupergraph`
+`@softistx/graxia-router` (`node_modules/@softistx/graxia-router/docs/guide/router-plugins.md`) does both: its `onSupergraph`
 and `router:state` plugins go through `internalPlugins`, and the phases of `defineRouterPlugin` run in
 the `sortByEnforce` order of the host's list.
 
@@ -2869,7 +2899,7 @@ Like the schema check, it stops with TS2589 at about 50 chained plugins.
 
 # @softistx/graxia — Production
 
-Source: packages/core/docs/guide/production.md
+Source: node_modules/@softistx/graxia/docs/guide/production.md
 
 # Production
 
@@ -3246,7 +3276,7 @@ generation: requests finish on the schema they started on and sockets close with
 
 # @softistx/graxia — PubSub
 
-Source: packages/core/docs/guide/pubsub.md
+Source: node_modules/@softistx/graxia/docs/guide/pubsub.md
 
 # PubSub
 
@@ -3404,7 +3434,7 @@ finished iterator and turns `publish()` into a no-op.
 
 # @softistx/graxia — Rate limiting fields
 
-Source: packages/core/docs/guide/rate-limiting.md
+Source: node_modules/@softistx/graxia/docs/guide/rate-limiting.md
 
 # Rate limiting fields
 
@@ -3531,7 +3561,7 @@ Put `request` in the context (`context: ({ request }) => ({ request })`) or use 
   comes from `store.policy`, from `policy`, or both when they agree.
 - `redisFieldLimit({ url, limit, windowMs })` from `@softistx/graxia-redis`: shared state across servers, a GCRA bucket
   timed by the Redis server, failing open when Redis is down. See the
-  [Redis guide](https://github.com/softistx/graxia/blob/develop/packages/redis/docs/guide/redis.md#field-rate-limit). Or your own `{ consume }`: any object that
+  Redis guide (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#field-rate-limit`). Or your own `{ consume }`: any object that
   answers `{ allowed, retryAfter }` for a key and a cost is a `FieldLimit`.
 
 ```ts
@@ -3578,7 +3608,7 @@ gateway).
 
 # @softistx/graxia — Schema
 
-Source: packages/core/docs/guide/schema.md
+Source: node_modules/@softistx/graxia/docs/guide/schema.md
 
 # Schema
 
@@ -3677,7 +3707,7 @@ map given for a scalar that is not a `GraphQLScalarType`, or an enum value the e
 
 # @softistx/graxia — Security: CSRF, origins, introspection
 
-Source: packages/core/docs/guide/security.md
+Source: node_modules/@softistx/graxia/docs/guide/security.md
 
 # Security: CSRF, origins, introspection
 
@@ -3856,7 +3886,7 @@ When `NODE_ENV` is unset both default to on, so set `NODE_ENV=production` (or
 
 # @softistx/graxia — Subscriptions over server-sent events
 
-Source: packages/core/docs/guide/subscriptions.md
+Source: node_modules/@softistx/graxia/docs/guide/subscriptions.md
 
 # Subscriptions over server-sent events
 
@@ -4017,7 +4047,7 @@ The call is a safeguard: in Bun 1.4.4 a probe of a silent streaming response was
 
 # @softistx/graxia — Telemetry
 
-Source: packages/core/docs/guide/telemetry.md
+Source: node_modules/@softistx/graxia/docs/guide/telemetry.md
 
 # Telemetry
 
@@ -4247,7 +4277,7 @@ An invalid value throws a `GraxiaConfigError` from `createGraxia`, before any pl
 
 # @softistx/graxia — Testing
 
-Source: packages/core/docs/guide/testing.md
+Source: node_modules/@softistx/graxia/docs/guide/testing.md
 
 # Testing
 
@@ -4462,7 +4492,7 @@ Without batching the answer is a 400 and `results` is empty.
 
 # @softistx/graxia — Trusted documents and persisted queries
 
-Source: packages/core/docs/guide/trusted-documents.md
+Source: node_modules/@softistx/graxia/docs/guide/trusted-documents.md
 
 # Trusted documents and persisted queries
 
@@ -4686,7 +4716,7 @@ See [Troubleshooting](../troubleshooting.md) for each message and the configurat
 
 # @softistx/graxia — File uploads
 
-Source: packages/core/docs/guide/uploads.md
+Source: node_modules/@softistx/graxia/docs/guide/uploads.md
 
 # File uploads
 
@@ -4810,7 +4840,7 @@ const response = await graxia.fetch(
 - **Caching**: `@envelop/response-cache` hashes the variables, and a `File` serialises as `{}`, so a query taking a
   `File` would answer the first cached result for every file (and for every user with `session: () => null`). Do not
   cache operations with `File` arguments: use `enabled`, `shouldCacheResult` or `ignoredTypes`
-  (see the [Envelop guide](https://github.com/softistx/graxia/blob/develop/packages/envelop/docs/guide/envelop.md)).
+  (see the Envelop guide: `node_modules/@softistx/graxia-envelop/docs/guide/envelop.md`).
 - **graphql-upload**: there is no `createReadStream`; use `file.stream()`, `file.arrayBuffer()` or `file.text()`.
 
 ## Refusals
@@ -4827,7 +4857,7 @@ See [Troubleshooting: file uploads](../troubleshooting-uploads.md) for each mess
 
 # @softistx/graxia — Subscriptions over WebSocket
 
-Source: packages/core/docs/guide/websocket.md
+Source: node_modules/@softistx/graxia/docs/guide/websocket.md
 
 # Subscriptions over WebSocket
 
@@ -5003,7 +5033,7 @@ missing subprotocol, shutdown), with the request id and the sealed headers. Guar
 `graxia.fetch`, so the hooks run once either way. `serverContext` is typed like `fetch`'s
 (required when the host type (`ContextInit<…>` on the `context` factory, or `createGraxia<Host>()`) has required keys, see [the host's `serverContext`](./context.md#the-hosts-servercontext)) and merged into every operation's context.
 
-The [host-embedding example](https://github.com/softistx/graxia/tree/develop/examples/host-embedding) serves WebSocket, SSE and HTTP on one route of its own `Bun.serve`.
+The host example of the [HTTP guide](./http.md) serves WebSocket, SSE and HTTP on one route of its own `Bun.serve`.
 
 `GraxiaSocketData` is the opaque type of `ws.data`; `serve()` returns `Bun.Server<GraxiaSocketData>`.
 You need it only to annotate your own server or `websocket` handler.
@@ -5116,7 +5146,7 @@ The last `next` (`errors`, no `data`) goes through `onResultChunk` first, like o
 
 # @softistx/graxia — Troubleshooting: HTTP, execute and testing
 
-Source: packages/core/docs/troubleshooting-http.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-http.md
 
 # Troubleshooting: HTTP, execute and testing
 
@@ -5270,7 +5300,7 @@ Every request-level refusal (413, 415, 400, 404, 405, 406) has a stable `extensi
 
 # @softistx/graxia — Troubleshooting: request limits
 
-Source: packages/core/docs/troubleshooting-limits.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-limits.md
 
 # Troubleshooting: request limits
 
@@ -5412,7 +5442,7 @@ createGraxia({ schema, batching: true }); // or { limit: 25 }
 
 # @softistx/graxia — Troubleshooting: plugins and context
 
-Source: packages/core/docs/troubleshooting-plugins.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-plugins.md
 
 # Troubleshooting: plugins and context
 
@@ -5604,7 +5634,7 @@ argument. See [Context](./guide/context.md).
 
 # @softistx/graxia — Troubleshooting: rate limits and telemetry
 
-Source: packages/core/docs/troubleshooting-rate-limits.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-rate-limits.md
 
 # Troubleshooting: rate limits and telemetry
 
@@ -5715,7 +5745,7 @@ appear".
 
 # @softistx/graxia — Troubleshooting: schema and resolvers
 
-Source: packages/core/docs/troubleshooting-schema.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-schema.md
 
 # Troubleshooting: schema and resolvers
 
@@ -5845,7 +5875,7 @@ else (a value, `null`) is refused. For a constant, write `() => value`.
 
 # @softistx/graxia — Troubleshooting: security
 
-Source: packages/core/docs/troubleshooting-security.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-security.md
 
 # Troubleshooting: security
 
@@ -6029,7 +6059,7 @@ The Apollo manifest has no `operations` list, or an entry is not an object.
 
 # @softistx/graxia — Troubleshooting: subscriptions and incremental delivery
 
-Source: packages/core/docs/troubleshooting-subscriptions.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-subscriptions.md
 
 # Troubleshooting: subscriptions and incremental delivery
 
@@ -6239,7 +6269,7 @@ Keep `subscriptions.sse.keepAliveMs` below the idle timeout of any proxy in fron
 
 # @softistx/graxia — Troubleshooting: file uploads
 
-Source: packages/core/docs/troubleshooting-uploads.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting-uploads.md
 
 # Troubleshooting: file uploads
 
@@ -6354,7 +6384,7 @@ literal was written in the document. Send the file as a multipart part.
 
 # @softistx/graxia — Troubleshooting
 
-Source: packages/core/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -6372,11 +6402,11 @@ The errors a consumer can hit, headed by the message as it appears. Find the top
 
 # @softistx/graxia-envelop — @softistx/graxia-envelop
 
-Source: packages/envelop/README.md
+Source: node_modules/@softistx/graxia-envelop/README.md
 
 # @softistx/graxia-envelop
 
-> Moved from `@graxia/envelop`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/envelop`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
 Run [Envelop](https://the-guild.dev/graphql/envelop) plugins inside graxia with one import and one call.
 
@@ -6429,7 +6459,7 @@ See [`docs/`](./docs): the [guide](./docs/guide/envelop.md), [troubleshooting](.
 
 # @softistx/graxia-envelop — Running Envelop plugins
 
-Source: packages/envelop/docs/guide/envelop.md
+Source: node_modules/@softistx/graxia-envelop/docs/guide/envelop.md
 
 # Running Envelop plugins
 
@@ -6533,7 +6563,7 @@ different files, the same answer) and the `enabled` fix (the resolver runs twice
 
 # @softistx/graxia-envelop — Troubleshooting
 
-Source: packages/envelop/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-envelop/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -6585,7 +6615,7 @@ This is not a `GraxiaConfigError` but an HTTP 400 response. A persisted-operatio
 
 # @softistx/graxia-federation — @softistx/graxia-federation
 
-Source: packages/federation/README.md
+Source: node_modules/@softistx/graxia-federation/README.md
 
 # @softistx/graxia-federation
 
@@ -6597,7 +6627,7 @@ replaces for breaking changes.
 
 > Status: 0.x, the API may change in a minor; follow the
 > [roadmap](./docs/roadmap.md). A worked example is in the
-> [router's guide](https://www.npmjs.com/package/@softistx/graxia-router). It builds the subgraph schema, serves `_service` and
+> router's federation example guide (`node_modules/@softistx/graxia-router/docs/guide/federation-example.md`). The package builds the subgraph schema, serves `_service` and
 > `_entities` with references typed from the keys, refuses the calls its router did not sign,
 > composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
 > one.
@@ -6909,8 +6939,7 @@ const schema = new GraphQLSchema({
 
 The subgraph is checked against [Apollo's subgraph compatibility suite](https://github.com/apollographql/apollo-federation-subgraph-compatibility)
 (`@apollo/federation-subgraph-compatibility` 3.0.1). Its `products` schema is a fixture subgraph in this
-repository ([`packages/federation/src/compat`](https://github.com/softistx/graxia/tree/develop/packages/federation/src/compat),
-not shipped in the installed package), and each of its cases is a spec that runs on every change.
+repository (`packages/federation/src/compat`, not shipped in the installed package), and each of its cases is a spec that runs on every change.
 
 | Suite case              | Required | Status        | What is checked                                                                                                                              |
 | ----------------------- | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -6957,7 +6986,7 @@ See [`docs/`](./docs) for the guides, troubleshooting and roadmap of this packag
 
 # @softistx/graxia-federation — Composition
 
-Source: packages/federation/docs/guide/composition.md
+Source: node_modules/@softistx/graxia-federation/docs/guide/composition.md
 
 # Composition
 
@@ -7297,7 +7326,7 @@ and its declaration is the one kept.
 
 # @softistx/graxia-federation — Entities
 
-Source: packages/federation/docs/guide/entities.md
+Source: node_modules/@softistx/graxia-federation/docs/guide/entities.md
 
 # Entities
 
@@ -7490,7 +7519,7 @@ For a subgraph moved from Apollo's library:
 
 # @softistx/graxia-federation — Securing a subgraph
 
-Source: packages/federation/docs/guide/securing-a-subgraph.md
+Source: node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md
 
 # Securing a subgraph
 
@@ -7595,7 +7624,7 @@ The codes are typed: importing `@softistx/graxia-federation` adds them to `Graxi
 
 `@softistx/graxia-router` signs for you: give `createRouter` the key in its `keys` option, and every call
 to every subgraph carries a token, the SDL read at start included (see the router's
-[signed calls](../../../router/docs/guide/router-security.md#signed-calls-keys-and-signing)). Each of its
+signed calls (`node_modules/@softistx/graxia-router/docs/guide/router-security.md#signed-calls-keys-and-signing`)). Each of its
 tokens has a nonce, so a subgraph with `nonces` accepts the router's calls. For anything else that calls a protected
 subgraph (a script that fetches the SDL for composition, a test, your own gateway), sign with the `./token`
 subpath, which has no dependency on the rest of the package:
@@ -7847,7 +7876,7 @@ socket.send(
 
 # @softistx/graxia-federation — Subgraph schema
 
-Source: packages/federation/docs/guide/subgraph.md
+Source: node_modules/@softistx/graxia-federation/docs/guide/subgraph.md
 
 # Subgraph schema
 
@@ -8104,7 +8133,7 @@ a position. [Troubleshooting](../troubleshooting.md) lists each message.
 
 # @softistx/graxia-federation — Typed entities
 
-Source: packages/federation/docs/guide/typed-entities.md
+Source: node_modules/@softistx/graxia-federation/docs/guide/typed-entities.md
 
 # Typed entities
 
@@ -8150,7 +8179,7 @@ export default config;
 
 The schema file keeps its `extend schema @link(...)`; codegen knows the federation directives.
 `contextType` points at the context written once with `InferContext`, as in graxia's
-[codegen guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/codegen.md).
+codegen guide (`node_modules/@softistx/graxia/docs/guide/codegen.md`).
 
 ### `SubgraphResolvers<Ctx, Resolvers>`
 
@@ -8337,7 +8366,7 @@ type and returns one `ReferenceResult` of the same result per reference.
 
 # @softistx/graxia-federation — Troubleshooting
 
-Source: packages/federation/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-federation/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -9055,11 +9084,11 @@ A change in the `join__` directives, a subgraph url or a `@key` is never listed.
 
 # @softistx/graxia-graphiql — @softistx/graxia-graphiql
 
-Source: packages/graphiql/README.md
+Source: node_modules/@softistx/graxia-graphiql/README.md
 
 # @softistx/graxia-graphiql
 
-> Moved from `@graxia/graphiql`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
 The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
@@ -9159,7 +9188,7 @@ and [roadmap](./docs/roadmap.md).
 
 # @softistx/graxia-graphiql — Apollo Sandbox
 
-Source: packages/graphiql/docs/guide/apollo-sandbox.md
+Source: node_modules/@softistx/graxia-graphiql/docs/guide/apollo-sandbox.md
 
 # Apollo Sandbox
 
@@ -9320,7 +9349,7 @@ See also [troubleshooting](../troubleshooting.md#apollo-sandbox).
 
 # @softistx/graxia-graphiql — GraphiQL
 
-Source: packages/graphiql/docs/guide/graphiql.md
+Source: node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md
 
 # GraphiQL
 
@@ -9371,7 +9400,7 @@ needed.
 - Everything else, a `POST`, a JSON `GET`, a WebSocket upgrade, is untouched.
 
 Browsers send neither request with a CSRF header. The plugin declares `csrfExempt` (see
-[core's Security guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/security.md#exempting-a-plugins-own-get-requests)) for
+core's Security guide (`node_modules/@softistx/graxia/docs/guide/security.md#exempting-a-plugins-own-get-requests`)) for
 exactly these two shapes of `GET`, and answers them itself. It needs `@softistx/graxia` 0.4 or later
 (`api.transports` too). The `Origin` check stays on: with `csrf.sameOrigin`, a cross-site or
 foreign-`Origin` request for the page is refused like any other request, and a same-origin
@@ -9405,13 +9434,13 @@ hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip
 
 ## Explain tab and error overlay
 
-Two development aids, both off by default. Under [`graxia-router dev`](../../../router/docs/guide/dev.md#graphiql-in-dev)
+Two development aids, both off by default. Under `graxia-router dev` (`node_modules/@softistx/graxia-router/docs/guide/dev.md#graphiql-in-dev`)
 the router switches both on for you.
 
 - `explain: true` adds an **Explain** tab. The page then sends `x-graxia-explain: 1` with every request, and the tab
   shows the `extensions.queryPlan` of the last response: the subgraph per field, the fetch order and the
   durations as a small waterfall. It needs a router with its `explain` option on (see
-  [explain over HTTP](../../../router/docs/guide/plan-cache.md#explain-over-http)); against any other endpoint
+  explain over HTTP (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#explain-over-http`)); against any other endpoint
   the tab says there is no plan. A streamed answer (`@defer`, `@stream`, a subscription) carries none.
 - `devEvents: '<path>'` opens an `EventSource` on that same-origin path and shows each composition `error` event as
   a dismissable overlay (code, message, file and line, fix). It clears on `recovered` or `reloaded`. The
@@ -9428,7 +9457,7 @@ two panels are part of the same script and stylesheet (about 6 KB raw, 2.4 KB gz
 GraphiQL sends `Accept: application/json, multipart/mixed`, and a query with `@defer` or `@stream` streams its
 payloads into the response pane as they arrive. This needs `@softistx/graxia` 0.4 or later: older versions answered
 `INCREMENTAL_NOT_SUPPORTED` because JSON was listed first. See core's
-[incremental delivery](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/incremental.md#which-accept-gets-what). `incremental: false` on
+incremental delivery (`node_modules/@softistx/graxia/docs/guide/incremental.md#which-accept-gets-what`). `incremental: false` on
 `createGraxia` turns it off.
 
 ## Subscriptions
@@ -9475,7 +9504,7 @@ it off in production). Keep it behind your own authentication, or leave it devel
 
 # @softistx/graxia-graphiql — Troubleshooting
 
-Source: packages/graphiql/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-graphiql/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -9503,7 +9532,7 @@ run `bun run build`.
 The page `GET` is exempt from the CSRF header only through `csrfExempt`, which needs `@softistx/graxia` 0.4
 or later, and only with `Accept: text/html` and no `query`. Upgrade core, or check that the request
 is the browser's navigation and not a script. See core's
-[troubleshooting](https://github.com/softistx/graxia/blob/develop/packages/core/docs/troubleshooting.md).
+troubleshooting (`node_modules/@softistx/graxia/docs/troubleshooting.md`).
 
 ## The page loads but shows no schema
 
@@ -9533,7 +9562,7 @@ number). Write `enabled: true`, `enabled: false` or `enabled: () => myDevFlag`.
 
 ### No query plan in the Explain tab
 
-The tab shows the plan the endpoint returns in `extensions.queryPlan`. A core endpoint has none; a router adds it only with its `explain` option on, outside production, for a request with `x-graxia-explain: 1` (the page sends it). Streamed results and subscriptions carry none. See [explain over HTTP](../../router/docs/guide/plan-cache.md#explain-over-http).
+The tab shows the plan the endpoint returns in `extensions.queryPlan`. A core endpoint has none; a router adds it only with its `explain` option on, outside production, for a request with `x-graxia-explain: 1` (the page sends it). Streamed results and subscriptions carry none. See explain over HTTP (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#explain-over-http`).
 
 ### `graphiql: devEvents must be a path on the same origin`
 
@@ -9565,13 +9594,13 @@ Both explorers answer the same `GET`. Install one, or disable the other (`enable
 
 # @softistx/graxia-mcp — @softistx/graxia-mcp
 
-Source: packages/mcp/README.md
+Source: node_modules/@softistx/graxia-mcp/README.md
 
 # @softistx/graxia-mcp
 
-> Moved from `@graxia/mcp`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/mcp`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-A Model Context Protocol server for a [graxia](https://github.com/softistx/graxia) API. An agent
+A Model Context Protocol server for a [graxia](https://www.npmjs.com/package/@softistx/graxia) API. An agent
 (Claude, an IDE, any MCP client) connects over Streamable HTTP, reads the schema it is allowed to
 see, and runs GraphQL operations through your server, with every graxia protection on: limits,
 cost, trusted documents, error masking and rate limits.
@@ -9740,11 +9769,11 @@ See [`docs/`](./docs): [getting started](./docs/guide/getting-started.md), [auth
 [roadmap](./docs/roadmap.md). The schema and the body limit come from the graxia instance
 (`graxia.schema`, `graxia.limits`, core 0.5).
 
-To serve a federation, use [`routerMcp`](../router/docs/guide/mcp.md) of `@softistx/graxia-router/mcp`: the same server over the router's supergraph, rebuilt when the supergraph changes.
+To serve a federation, use `routerMcp` (`node_modules/@softistx/graxia-router/docs/guide/mcp.md`) of `@softistx/graxia-router/mcp`: the same server over the router's supergraph, rebuilt when the supergraph changes.
 
 # @softistx/graxia-mcp — OAuth resource server
 
-Source: packages/mcp/docs/guide/auth.md
+Source: node_modules/@softistx/graxia-mcp/docs/guide/auth.md
 
 # OAuth resource server
 
@@ -9996,7 +10025,7 @@ const context = () => {
 
 # @softistx/graxia-mcp — Getting started
 
-Source: packages/mcp/docs/guide/getting-started.md
+Source: node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md
 
 # Getting started
 
@@ -10052,7 +10081,7 @@ OAuth support follow the 401 to the metadata ([auth](./auth.md)). Any other clie
 ## Host context
 
 `serverContext` is the second argument of `mcp.fetch`, typed like `graxia.fetch`'s (it is required
-when your host context has required keys, see core's [context guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/context.md)). Graxia
+when your host context has required keys, see core's context guide (`node_modules/@softistx/graxia/docs/guide/context.md`)). Graxia
 merges it into the context of every operation, and `can` receives it:
 
 ```ts
@@ -10083,7 +10112,7 @@ sentences. The tools already tell it to call `graphql_schema` first.
 
 # @softistx/graxia-mcp — Persisted operations as typed tools
 
-Source: packages/mcp/docs/guide/operations.md
+Source: node_modules/@softistx/graxia-mcp/docs/guide/operations.md
 
 # Persisted operations as typed tools
 
@@ -10151,7 +10180,7 @@ persisted queries file), an Apollo persisted query manifest
 (`{ format: 'apollo-persisted-query-manifest', version: 1, operations: [{ id, body }] }`), or a
 `Map`. It is usually the same object you give `trustedDocuments`, but it does not have to be.
 Your client toolchain writes it: core's
-[trusted documents guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/trusted-documents.md)
+trusted documents guide (`node_modules/@softistx/graxia/docs/guide/trusted-documents.md`)
 shows how for each one. A real client manifest holds every operation of the application, so the
 first boot lists the ones without a description: narrow it with `include`, or fill `descriptions`.
 
@@ -10324,7 +10353,7 @@ error goes to `onError`, and a call answers `The server failed to run the operat
 
 # @softistx/graxia-mcp — Security
 
-Source: packages/mcp/docs/guide/security.md
+Source: node_modules/@softistx/graxia-mcp/docs/guide/security.md
 
 # Security
 
@@ -10455,7 +10484,7 @@ agent-written documents itself in `strict` trusted-documents mode (above).
 
 # @softistx/graxia-mcp — Tools
 
-Source: packages/mcp/docs/guide/tools.md
+Source: node_modules/@softistx/graxia-mcp/docs/guide/tools.md
 
 # Tools
 
@@ -10562,7 +10591,7 @@ milliseconds per request. With `operations` the view decides which typed tools e
 
 # @softistx/graxia-mcp — Troubleshooting auth
 
-Source: packages/mcp/docs/troubleshooting-auth.md
+Source: node_modules/@softistx/graxia-mcp/docs/troubleshooting-auth.md
 
 # Troubleshooting auth
 
@@ -10668,7 +10697,7 @@ Thrown at startup. Every entry is an issuer URL with its scheme (`https://auth.e
 
 # @softistx/graxia-mcp — Troubleshooting
 
-Source: packages/mcp/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-mcp/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -10886,11 +10915,11 @@ is in `onError`.
 
 # @softistx/graxia-redis — @softistx/graxia-redis
 
-Source: packages/redis/README.md
+Source: node_modules/@softistx/graxia-redis/README.md
 
 # @softistx/graxia-redis
 
-> Moved from `@graxia/redis`: see the [migration guide](https://github.com/softistx/graxia/blob/develop/packages/core/docs/guide/migrating-from-graxia-scope.md).
+> Moved from `@graxia/redis`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
 Redis PubSub, cache and field rate limit for graxia, on [`@softistx/redis`](https://www.npmjs.com/package/@softistx/redis)
 (one shared client per URI, one reconnecting subscriber connection, server-timed rate limits) over Bun's built-in
@@ -11039,7 +11068,7 @@ and the [roadmap](./docs/roadmap.md).
 
 # @softistx/graxia-redis — Redis PubSub, cache and field rate limit
 
-Source: packages/redis/docs/guide/redis.md
+Source: node_modules/@softistx/graxia-redis/docs/guide/redis.md
 
 # Redis PubSub, cache and field rate limit
 
@@ -11166,7 +11195,7 @@ A plan is stored under `<prefix>:graxia:plan:<supergraph id>:<document hash>:<op
 steps only, for a document seen at least twice), the hot list under `<prefix>:graxia:plan:hot` (documents with
 no inline literal, with a ttl), and a swap changes the supergraph id, so nothing is invalidated. Set the
 router's `planCache.keyPrefix` to give a family of routers its own keys in a shared Redis. A Redis that fails or answers after 100 ms
-costs a miss, never a request. See the router's [plan cache guide](../../../router/docs/guide/plan-cache.md).
+costs a miss, never a request. See the router's plan cache guide (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md`).
 
 ## Field rate limit
 
@@ -11232,7 +11261,7 @@ integration tests; the contracts are the same.
 
 # @softistx/graxia-redis — Troubleshooting
 
-Source: packages/redis/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-redis/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -11332,7 +11361,7 @@ milliseconds of 1 or more, or leave it out.
 
 # @softistx/graxia-router — @softistx/graxia-router
 
-Source: packages/router/README.md
+Source: node_modules/@softistx/graxia-router/README.md
 
 # @softistx/graxia-router
 
@@ -11368,7 +11397,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of [`@softistx/graxia-federation/compose`](../federation/docs/guide/composition.md) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
+`supergraph` is the supergraph SDL: the `supergraphSdl` that `composeSupergraph` of `@softistx/graxia-federation/compose` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) returns, or the output of any Federation 2 composition. It names each subgraph and its url. Without it, the router [composes one at start](#in-process-subgraphs-and-composition-at-start) from `subgraphs`.
 
 ### Read it from a file or a url, and reload it
 
@@ -11610,9 +11639,9 @@ An AI agent reads the supergraph's public schema (never an `@inaccessible` field
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
 
-| suite                   | cases failing | why                                                                                                                                                                                                               |
-| ----------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)) |
+| suite                   | cases failing | why                                                                                                                                                                    |
+| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into (graxia#222) |
 
 When a field cannot be planned at all (the supergraph gives no subgraph that can resolve it), the router answers `data: null` for the whole response, with the error, as the audit expects: see [errors that null the whole response](./docs/guide/errors.md#errors-that-null-the-whole-response).
 
@@ -11636,7 +11665,7 @@ The [documentation index](./docs/README.md) says which page to read when.
 
 # @softistx/graxia-router — The graxia-router CLI
 
-Source: packages/router/docs/guide/cli.md
+Source: node_modules/@softistx/graxia-router/docs/guide/cli.md
 
 # The graxia-router CLI
 
@@ -11667,7 +11696,7 @@ bunx graxia-router --version
 - **`compose`** reads the config's `subgraphs`, composes them as the router does at start and prints the
   supergraph SDL, or writes it to `--out`. The config needs `subgraphs`: a `supergraph` is already composed.
   With `--check <previous.graphql>` the new supergraph is compared with the previous one, with
-  [`checkSupergraph`](../../../federation/docs/guide/composition.md); every change is printed on stderr
+  `checkSupergraph` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`); every change is printed on stderr
   with its fix, and a breaking one exits 1.
 - **`check`** validates the config and composes and builds the router, without serving it.
 
@@ -11714,7 +11743,7 @@ Exit `1` prints each breaking change with a `Fix:` line. Once the change is acce
 
 # @softistx/graxia-router — The router config
 
-Source: packages/router/docs/guide/config.md
+Source: node_modules/@softistx/graxia-router/docs/guide/config.md
 
 # The router config
 
@@ -11762,7 +11791,7 @@ imported with Bun, so a `.ts` config needs no build. Its default export is the c
 
 Everything `createRouter` takes as data is accepted; the options below are the router's own, and the
 core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`, `shutdownTimeout`,
-`plugins`, …) keep the meaning they have in [`createGraxia`](../../../core/docs/README.md).
+`plugins`, …) keep the meaning they have in `createGraxia` (`node_modules/@softistx/graxia/docs/README.md`).
 
 | Key                                          | Notes                                                                                                                                                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -11808,7 +11837,7 @@ router.serve({ port: server?.port ?? 4000 });
 
 # @softistx/graxia-router — graxia-router dev
 
-Source: packages/router/docs/guide/dev.md
+Source: node_modules/@softistx/graxia-router/docs/guide/dev.md
 
 # graxia-router dev
 
@@ -11943,7 +11972,7 @@ events.addEventListener('error', (event) => {
 
 `dev` turns the router's [`explain`](./plan-cache.md#explain-over-http) option on (set `explain: false` in the
 config to keep it off), so a request that sends `x-graxia-explain: 1` comes back with `extensions.queryPlan`. It
-also tells the [GraphiQL plugin](../../../graphiql/docs/guide/graphiql.md) it serves where it is: when your
+also tells the GraphiQL plugin (`node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md`) it serves where it is: when your
 `plugins` include `graphiql()`, the page then gets an **Explain** tab (the subgraph per field, the fetch
 order and the durations of the last run) and a **composition error overlay** fed by the event stream above, with
 no option of its own. Outside `dev` both stay off unless you set `explain` and `devEvents` on the plugin.
@@ -11980,7 +12009,7 @@ signal during startup cancels it the same way.
 
 # @softistx/graxia-router — Errors and masking
 
-Source: packages/router/docs/guide/errors.md
+Source: node_modules/@softistx/graxia-router/docs/guide/errors.md
 
 # Errors and masking
 
@@ -12137,7 +12166,7 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
   environment: the client reads their message and the mark, with `NODE_ENV=production` too, and
   `maskError` is not called for them. So the planner's wording, with the name of the field, reaches
   production clients today; masking it and reporting it to `onUnexpected` is tracked in
-  [#225](https://github.com/softistx/graxia/issues/225). A marked error that is masked (its cause is not a `GraphQLError`)
+  graxia#225. A marked error that is masked (its cause is not a `GraphQLError`)
   still gives `data: null`, and the client reads `Unexpected error.` without the mark.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
@@ -12182,7 +12211,7 @@ call that failed behind several fields (one `_entities` call for twenty entities
 of them and is reported once. A subgraph response that held several errors the router does not forward
 reports each of them, though the field shows one, when the first of them is one the router does not
 forward; behind a first error that is forwarded, the others are not reported yet
-([#230](https://github.com/softistx/graxia/issues/230)).
+(graxia#230).
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';
@@ -12215,7 +12244,7 @@ masker.
 
 # @softistx/graxia-router — Federated subscriptions
 
-Source: packages/router/docs/guide/federated-subscriptions.md
+Source: node_modules/@softistx/graxia-router/docs/guide/federated-subscriptions.md
 
 # Federated subscriptions
 
@@ -12314,12 +12343,12 @@ subscription {
 
 # @softistx/graxia-router — A worked example: three subgraphs and a router
 
-Source: packages/router/docs/guide/federation-example.md
+Source: node_modules/@softistx/graxia-router/docs/guide/federation-example.md
 
 # A worked example: three subgraphs and a router
 
-The repository's `examples/federation` is a small shop run as one federated API. It is private and
-never published; this page says what it holds, so you can rebuild each part in your own project.
+The repository's `examples/federation` is a small shop run as one federated API. It lives in the repository, not in the installed
+package, and is private: only org members with a checkout can run it. This page says what it holds, so you can rebuild each part in your own project.
 
 ## Layout
 
@@ -12351,7 +12380,7 @@ port. See [in-process subgraphs](./in-process-subgraphs.md).
 
 ## Run it
 
-From a checkout of the repository, build once, then:
+From a checkout of the repository (the example is not in the installed package), build once, then:
 
 ```sh
 bun install && bun run build
@@ -12377,7 +12406,7 @@ secret: a deployment sets `SUBGRAPH_SECRET` (32 bytes or more, `openssl rand -ba
 
 # @softistx/graxia-router — In-process subgraphs and composition at start
 
-Source: packages/router/docs/guide/in-process-subgraphs.md
+Source: node_modules/@softistx/graxia-router/docs/guide/in-process-subgraphs.md
 
 # In-process subgraphs and composition at start
 
@@ -12443,7 +12472,7 @@ The router does not own the apps: `router.dispose()` leaves them running, and yo
 ## Composition at start, and `ready`
 
 Without `supergraph`, the router composes one from `subgraphs` when it is created. Composition is
-[`composeSupergraph`](../../../federation/docs/guide/composition.md) of `@softistx/graxia-federation/compose`,
+`composeSupergraph` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) of `@softistx/graxia-federation/compose`,
 so `@theguild/federation-composition` must be installed:
 
 ```sh
@@ -12554,7 +12583,7 @@ derived from each request. To pass headers of the client to a subgraph, name the
 
 ## Signed calls: `keys`
 
-A subgraph that uses [`subgraphAuth`](../../../federation/README.md#calls-signed-by-the-router) refuses
+A subgraph that uses `subgraphAuth` (`node_modules/@softistx/graxia-federation/README.md#calls-signed-by-the-router`) refuses
 what the router did not sign, the SDL read included. Give the router the key:
 
 ```ts
@@ -12589,7 +12618,7 @@ off. Without `keys` nothing is signed.
   `GraxiaConfigError` thrown by `createRouter`, not a failure of the first call.
 - **A nonce and a short life.** Each token has its own nonce and expires after 30 seconds
   (`signing: { ttlSeconds }` changes it), so a subgraph whose `subgraphAuth` has
-  [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay) accepts the router's calls,
+  `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts the router's calls,
   each once.
 
 [Router security](./router-security.md) has the rest: refusing direct calls, rotating the key, and the
@@ -12736,11 +12765,11 @@ request's body and returns `Response.json({ data: { _service: { sdl } } })` for 
 
 # @softistx/graxia-router — MCP over the supergraph
 
-Source: packages/router/docs/guide/mcp.md
+Source: node_modules/@softistx/graxia-router/docs/guide/mcp.md
 
 # MCP over the supergraph
 
-`routerMcp(router, options)` serves the router's supergraph to an AI agent over the Model Context Protocol, from the `@softistx/graxia-router/mcp` subpath. It builds a [`createMcp`](../../../mcp/docs/guide/getting-started.md) server over the supergraph's public schema, and each tool call runs through the router: the plan, the subgraphs, the plugins, the limits and the trusted documents apply as they do to an HTTP request. When the supergraph changes, the tools follow.
+`routerMcp(router, options)` serves the router's supergraph to an AI agent over the Model Context Protocol, from the `@softistx/graxia-router/mcp` subpath. It builds a `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`) server over the supergraph's public schema, and each tool call runs through the router: the plan, the subgraphs, the plugins, the limits and the trusted documents apply as they do to an HTTP request. When the supergraph changes, the tools follow.
 
 ## Install
 
@@ -12768,7 +12797,7 @@ Bun.serve({
 });
 ```
 
-The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in [`createMcp`](../../../mcp/docs/guide/getting-started.md).
+The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`).
 
 `routerMcp` takes every option of `createMcp` (`name`, `can`, `auth`, `operations`, `mutations`, `genericTools`, `onError`, origins…) and three more: `operations` may be a function of the supergraph, `tags` and `drainMs`. Point an MCP client at the endpoint: `graphql_schema` and `graphql_query` are there, and one typed tool per persisted operation.
 
@@ -12847,7 +12876,7 @@ When there are no tools to serve (before the first build, after a failed build, 
 
 ## Trusted documents
 
-The router's `trustedDocuments` apply to the tools. In `strict` mode the generic `graphql_query` tool is not listed, and the typed tools run the manifest's documents, as [`createMcp` does](../../../mcp/docs/guide/operations.md).
+The router's `trustedDocuments` apply to the tools. In `strict` mode the generic `graphql_query` tool is not listed, and the typed tools run the manifest's documents, as `createMcp` does (`node_modules/@softistx/graxia-mcp/docs/guide/operations.md`).
 
 ## Errors
 
@@ -12860,7 +12889,7 @@ Both are `RouterMcpError` (`code`, `supergraphId`, `previousId`, `fix`). See [tr
 
 # @softistx/graxia-router — Plan record, plan cache and spans
 
-Source: packages/router/docs/guide/plan-cache.md
+Source: node_modules/@softistx/graxia-router/docs/guide/plan-cache.md
 
 # Plan record, plan cache and spans
 
@@ -13030,7 +13059,7 @@ createRouter({
 The store needs `get`, `set` and `delete`. `keyPrefix` (default `graxia:plan:`) starts every key the router
 writes, the hot list included; give each family of routers its own when they share one store.
 A store that fails or does not answer within 100 ms costs a miss, never a request: the router goes on
-with its memory cache. See the [Redis recipe](../../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+with its memory cache. See the Redis recipe (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#plan-cache-for-the-router`).
 
 ## Warm-up
 
@@ -13211,7 +13240,7 @@ Each number is a whole number of at least 1, else `createRouter` throws a `Graxi
 
 # @softistx/graxia-router — Router plugins
 
-Source: packages/router/docs/guide/router-plugins.md
+Source: node_modules/@softistx/graxia-router/docs/guide/router-plugins.md
 
 # Router plugins
 
@@ -13219,7 +13248,7 @@ A router plugin is a graxia plugin with five more hooks, the **phases** only a r
 it serves, the steps of an operation's plan, and each call to a subgraph. `defineRouterPlugin` builds one,
 and `createRouter` takes it in `plugins`, beside plain graxia plugins and Envelop plugins.
 
-Every hook of [`definePlugin`](../../../core/docs/guide/plugins.md) is still there (`onRequest`,
+Every hook of `definePlugin` (`node_modules/@softistx/graxia/docs/guide/plugins.md`) is still there (`onRequest`,
 `onContext`, `onExecute`…), and the rules are the same: hooks run in plugin order, a hook may return an
 after-hook, and one typed state is shared by every hook of a request.
 
@@ -13346,7 +13375,7 @@ run after yours there; the two built-ins above wrap the router phases.
 
 ## Per-request state
 
-The `state` of a phase is the [`RequestState`](../../../core/docs/guide/plugins.md#per-request-state) of
+The `state` of a phase is the `RequestState` (`node_modules/@softistx/graxia/docs/guide/plugins.md#per-request-state`) of
 the operation: what `onRequest`, `onContext` or any earlier hook wrote under a key is read in the phases,
 and what a phase writes is read by the later phases and by the core after-hooks of the same operation.
 
@@ -13616,7 +13645,7 @@ A client that leaves is not a failure of the subgraph: `onSubgraphError` does no
 
 - In `onPlan`, `onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError` or an after-hook, what is
   thrown fails the fields that needed the call, as a resolver's error would. An
-  [`exposedError`](../../../core/docs/guide/errors.md) reaches the client with its code; anything else is
+  `exposedError` (`node_modules/@softistx/graxia/docs/guide/errors.md`) reaches the client with its code; anything else is
   masked (`Unexpected error.`) and handed to `onUnexpected`. The other subgraphs' data is still returned.
 - A throw in `onPlan` fails the whole step, and none of its fetches is made. For an entity step, the
   hook still ran once: the fields the step would have fetched fail in **every** object it completes, each
@@ -13716,7 +13745,7 @@ phases find the operation's state there. Without it, every router fails the call
 
 # @softistx/graxia-router — Router security: headers and signed calls
 
-Source: packages/router/docs/guide/router-security.md
+Source: node_modules/@softistx/graxia-router/docs/guide/router-security.md
 
 # Router security: headers and signed calls
 
@@ -13725,7 +13754,7 @@ A router stands between the clients and the subgraphs. Two things decide what cr
 - **`propagate`** names the headers that cross: the client's request headers a subgraph receives, and the
   subgraphs' response headers the client reads. Nothing crosses unless it is named.
 - **`keys`** signs every call the router makes, so a subgraph that uses
-  [`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md) answers the router and refuses
+  `subgraphAuth` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md`) answers the router and refuses
   everything else.
 
 - [What a subgraph receives by default](#what-a-subgraph-receives-by-default)
@@ -13855,7 +13884,7 @@ also the `x-request-id` of the router's response and the id in its logs. A subgr
 follow one client request through every subgraph.
 
 The router generates the id, as any graxia instance does; a plugin reads it with
-[`getRequestId(state)`](../../../core/docs/guide/http.md#request-id). An `x-request-id` the client sent
+`getRequestId(state)` (`node_modules/@softistx/graxia/docs/guide/http.md#request-id`). An `x-request-id` the client sent
 is never trusted: it is not forwarded to a subgraph, and cannot be named in `propagate.headers`.
 
 The SDL read at start (`{ _service { sdl } }`) belongs to no client request and carries no id.
@@ -13884,7 +13913,7 @@ carries `x-graxia-subgraph-token`:
   `subgraphs`, or its name in the supergraph) and covers the exact bytes of the body sent. It is refused by
   another subgraph and for another body.
 - **A nonce in each token.** Every token has its own random nonce, so a subgraph whose `subgraphAuth` has
-  [`nonces`](../../../federation/docs/guide/securing-a-subgraph.md#replay) accepts each token once, and a
+  `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts each token once, and a
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
 - **A short life.** A token expires `signing.ttlSeconds` after it was signed, 30 seconds by default. A
   subgraph refuses a token that claims more than its `maxTtlSeconds` (300 by default), so keep the two in
@@ -13942,7 +13971,7 @@ A client cannot pass a token through the router either: `x-graxia-subgraph-token
 the router's own token replaces whatever the call carried.
 
 A subgraph that runs in several processes shares its nonce cache, or a token is accepted once per process:
-see [Replay](../../../federation/docs/guide/securing-a-subgraph.md#replay).
+see Replay (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`).
 
 ## Rotate the key
 
@@ -14024,7 +14053,7 @@ The payload of `onSubgraphRequest` has `body`, the JSON text the call sends and 
 
 # @softistx/graxia-router — The router
 
-Source: packages/router/docs/guide/router.md
+Source: node_modules/@softistx/graxia-router/docs/guide/router.md
 
 # The router
 
@@ -14051,7 +14080,7 @@ owns it and puts the answers together.
 
 The router needs the supergraph SDL: the schema composition produces from the subgraphs, with the
 `join__*` directives that say which subgraph owns which field and where each subgraph listens.
-`composeSupergraph` of [`@softistx/graxia-federation/compose`](../../../federation/docs/guide/composition.md)
+`composeSupergraph` of `@softistx/graxia-federation/compose` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`)
 makes it; any Federation 2 composition does.
 
 ```ts
@@ -14184,12 +14213,12 @@ const router = createRouter({
   [Errors and masking](./errors.md).
 
 The subgraphs keep their own limits and checks; a subgraph that must only answer the router uses
-[`subgraphAuth`](../../../federation/docs/guide/securing-a-subgraph.md).
+`subgraphAuth` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md`).
 
 ### The router's own plugins
 
 `createRouter` adds plugins of its own through core's
-[`internalPlugins`](../../../core/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia).
+`internalPlugins` (`node_modules/@softistx/graxia/docs/guide/plugins.md#internal-plugins-of-a-package-built-on-graxia`).
 In every core stage they run after all of yours, `enforce: 'post'` ones included, so their after-hooks run
 before yours and the execute function they wrap goes around the one a plugin of yours set. They are not
 listed in `setup({ plugins })`, and they take no name from you: a plugin of yours may be named
@@ -14242,7 +14271,7 @@ export default {
 Without `Host`, the same plugin is a type error on `plugins` ("plugin "needs-tenant" needs
 context.tenant, which nothing provides"). As with `createGraxia`, do not write `createRouter<Host>({ … })`
 with a type argument on the direct call: it turns inference, and so the check, off. See
-[core's context guide](../../../core/docs/guide/context.md#what-the-compiler-checks).
+core's context guide (`node_modules/@softistx/graxia/docs/guide/context.md#what-the-compiler-checks`).
 
 ## How subgraphs are called
 
@@ -14312,7 +14341,7 @@ days: the longest delay a timer holds). There is no way to turn it off.
 ## Options
 
 The router's own options; every other option is `createGraxia`'s, documented in
-[core's guides](../../../core/docs/README.md). Their types are exported: `RouterSharedOptions` (the options
+core's guides (`node_modules/@softistx/graxia/docs/README.md`). Their types are exported: `RouterSharedOptions` (the options
 below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
 of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
 
@@ -14338,7 +14367,7 @@ When `@softistx/telemetry` is installed the router also emits the `graphql.route
 
 The router serves incremental delivery with core's executor over the stitched schema, in the same
 formats as any graxia endpoint: `multipart/mixed` and server-sent events (see
-[`@defer` and `@stream`](../../../core/docs/guide/incremental.md)). A client that sends `@defer` and an
+`@defer` and `@stream` (`node_modules/@softistx/graxia/docs/guide/incremental.md`)). A client that sends `@defer` and an
 `Accept` for one of them gets the initial payload first and the deferred ones as they are ready.
 
 ```graphql
@@ -14440,7 +14469,7 @@ The cases the router does not pass:
 
 - **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
   share, the router returns the field of a member that only one of them knows, where the audit expects
-  `null`. The cause is being looked into ([#222](https://github.com/softistx/graxia/issues/222)).
+  `null`. The cause is being looked into (graxia#222).
 
 ## Subscriptions
 
@@ -14461,7 +14490,7 @@ Further off, under Later on the [roadmap](../roadmap.md): `@defer` and `@stream`
 
 # @softistx/graxia-router — The supergraph from a file or a url, and hot reload
 
-Source: packages/router/docs/guide/supergraph-and-hot-reload.md
+Source: node_modules/@softistx/graxia-router/docs/guide/supergraph-and-hot-reload.md
 
 # The supergraph from a file or a url, and hot reload
 
@@ -14581,7 +14610,7 @@ A value that is not a whole number of milliseconds from its minimum to 214748364
 
 # @softistx/graxia-router — Troubleshooting
 
-Source: packages/router/docs/troubleshooting.md
+Source: node_modules/@softistx/graxia-router/docs/troubleshooting.md
 
 # Troubleshooting
 
@@ -14855,7 +14884,7 @@ await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
 The message is the planner's own and names the field. It reaches the client as it is, with
-`NODE_ENV=production` too; masking it is tracked in [#225](https://github.com/softistx/graxia/issues/225).
+`NODE_ENV=production` too; masking it is tracked in graxia#225.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 
@@ -15225,7 +15254,7 @@ number of milliseconds, such as `600_000` for ten minutes (default `3_600_000`).
 
 `store` lacks one of `get`, `set` and `delete`: the router checks all three. Pass a core `KeyValueCache`
 such as `redisCache` from `@softistx/graxia-redis`; see the
-[Redis recipe](../../redis/docs/guide/redis.md#plan-cache-for-the-router).
+Redis recipe (`node_modules/@softistx/graxia-redis/docs/guide/redis.md#plan-cache-for-the-router`).
 
 ### planCache.keyPrefix must be a non-empty string (`GraxiaConfigError`)
 
@@ -15316,7 +15345,7 @@ reported to `onUnexpected`, `fetch` answers the `503` `SHUTTING_DOWN` of a dispo
 
 `router.ready` rejected: the SDLs were read, and composition refused them. The message goes on with one
 block per error (the subgraph, the composer's code, its message and a `Fix:` line), as
-[`formatCompositionErrors`](../../federation/docs/guide/composition.md) prints them; the errors
+`formatCompositionErrors` (`node_modules/@softistx/graxia-federation/docs/guide/composition.md`) prints them; the errors
 themselves are the `cause`. Fix the subgraph schemas the blocks name. The router serves nothing until it
 is created again: `fetch` answers a `500`.
 
@@ -15403,7 +15432,7 @@ createRouter({ supergraph, plugins: [auth, needsUser] });
 createRouter<{ user: string }>()({ supergraph, plugins: [needsUser] });
 ```
 
-See [core's troubleshooting](../../core/docs/troubleshooting.md) for the other messages of the check.
+See core's troubleshooting (`node_modules/@softistx/graxia/docs/troubleshooting.md`) for the other messages of the check.
 
 ## Router plugins
 

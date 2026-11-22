@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import {
-	BASE_URL,
 	buildLlms,
 	FILES,
 	FIX,
 	type LlmsInput,
+	packagePath,
 	renderFull,
 	renderLlms,
 	summaryOf,
@@ -24,7 +24,7 @@ const input: LlmsInput = {
 			name: '@x/b',
 			pages: [
 				{
-					path: 'packages/b/README.md',
+					path: 'README.md',
 					title: '@x/b',
 					text: '# @x/b\n\nB does things. More text.\n',
 				},
@@ -71,9 +71,12 @@ describe('renderLlms', () => {
 	test('has the title, the summary and a link list per package', () => {
 		expect(out.startsWith('# graxia\n\n> A summary.\n')).toBe(true);
 		expect(out).toContain(
-			`- [README](${BASE_URL}/packages/b/README.md): B does things. More text.`,
+			'- [README](node_modules/@x/b/README.md): B does things. More text.',
 		);
-		expect(BASE_URL).toStartWith('https://raw.githubusercontent.com/');
+		expect(packagePath('@x/b', 'docs/g.md')).toBe(
+			'node_modules/@x/b/docs/g.md',
+		);
+		expect(out).not.toMatch(/https?:\/\//);
 	});
 
 	test('a package without docs gets an empty section, in order', () => {
@@ -96,7 +99,7 @@ describe('renderFull', () => {
 	test('puts each page in full under a package separator with its source', () => {
 		const out = renderFull(input);
 		expect(out).toContain(
-			'# @x/b — @x/b\n\nSource: packages/b/README.md\n\n# @x/b\n\nB does things. More text.',
+			'# @x/b — @x/b\n\nSource: node_modules/@x/b/README.md\n\n# @x/b\n\nB does things. More text.',
 		);
 	});
 });

@@ -1,6 +1,6 @@
 # MCP over the supergraph
 
-`routerMcp(router, options)` serves the router's supergraph to an AI agent over the Model Context Protocol, from the `@softistx/graxia-router/mcp` subpath. It builds a [`createMcp`](../../../mcp/docs/guide/getting-started.md) server over the supergraph's public schema, and each tool call runs through the router: the plan, the subgraphs, the plugins, the limits and the trusted documents apply as they do to an HTTP request. When the supergraph changes, the tools follow.
+`routerMcp(router, options)` serves the router's supergraph to an AI agent over the Model Context Protocol, from the `@softistx/graxia-router/mcp` subpath. It builds a `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`) server over the supergraph's public schema, and each tool call runs through the router: the plan, the subgraphs, the plugins, the limits and the trusted documents apply as they do to an HTTP request. When the supergraph changes, the tools follow.
 
 ## Install
 
@@ -28,7 +28,7 @@ Bun.serve({
 });
 ```
 
-The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in [`createMcp`](../../../mcp/docs/guide/getting-started.md).
+The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`).
 
 `routerMcp` takes every option of `createMcp` (`name`, `can`, `auth`, `operations`, `mutations`, `genericTools`, `onError`, origins…) and three more: `operations` may be a function of the supergraph, `tags` and `drainMs`. Point an MCP client at the endpoint: `graphql_schema` and `graphql_query` are there, and one typed tool per persisted operation.
 
@@ -107,7 +107,7 @@ When there are no tools to serve (before the first build, after a failed build, 
 
 ## Trusted documents
 
-The router's `trustedDocuments` apply to the tools. In `strict` mode the generic `graphql_query` tool is not listed, and the typed tools run the manifest's documents, as [`createMcp` does](../../../mcp/docs/guide/operations.md).
+The router's `trustedDocuments` apply to the tools. In `strict` mode the generic `graphql_query` tool is not listed, and the typed tools run the manifest's documents, as `createMcp` does (`node_modules/@softistx/graxia-mcp/docs/guide/operations.md`).
 
 ## Errors
 

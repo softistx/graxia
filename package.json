@@ -22,6 +22,7 @@
 		"verify:artifacts": "bun run scripts/verify-artifacts.ts",
 		"plugin:index": "bun run scripts/plugin-index.ts",
 		"llms": "bun run scripts/llms.ts",
+		"links": "bun run scripts/private-links.ts",
 		"conformance:subgraph": "bun run scripts/conformance-subgraph.ts"
 	},
 	"devDependencies": {
