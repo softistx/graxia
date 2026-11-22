@@ -1,15 +1,7 @@
 import { z } from 'zod';
+import { isRecord, MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
-import {
-	byShape,
-	count,
-	isObject,
-	MAX_TIMER_MS,
-	must,
-	shape,
-	text,
-	whole,
-} from './kit';
+import { byShape, count, must, shape, text, whole } from './kit';
 
 const CMD = must<string[]>(
 	(value) =>
@@ -21,7 +13,7 @@ const CMD = must<string[]>(
 
 const ENV = must<Record<string, string>>(
 	(value) =>
-		isObject(value) && Object.values(value).every((v) => typeof v === 'string'),
+		isRecord(value) && Object.values(value).every((v) => typeof v === 'string'),
 	'an object of variable names and string values, such as { LOG_LEVEL: "debug" }',
 );
 
@@ -108,7 +100,7 @@ export function checkDev(config: WithDev, ctx: z.RefinementCtx): void {
 					path,
 					message: `names a subgraph the config does not have. Its subgraphs are: ${known}. Fix: use one of them, or add subgraphs.${name}.`,
 				});
-			else if (key === 'commands' && !(isObject(entry) && 'url' in entry))
+			else if (key === 'commands' && !(isRecord(entry) && 'url' in entry))
 				ctx.addIssue({
 					code: 'custom',
 					path,
@@ -119,7 +111,7 @@ export function checkDev(config: WithDev, ctx: z.RefinementCtx): void {
 
 /** Paths the router answers: its endpoint and its health probes (the CLI's defaults when `health` is not an object). */
 function takenPaths(config: WithDev): Map<string, string> {
-	const health = isObject(config.health) ? config.health : {};
+	const health = isRecord(config.health) ? config.health : {};
 	const taken = new Map<string, string>([
 		[config.path ?? '/graphql', 'the router endpoint (path)'],
 		[

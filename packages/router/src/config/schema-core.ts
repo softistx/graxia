@@ -1,12 +1,11 @@
 import { z } from 'zod';
+import { isRecord, MAX_TIMER_MS } from '../internal';
 import {
 	byShape,
 	count,
 	countOrFalse,
 	flag,
 	fn,
-	isObject,
-	MAX_TIMER_MS,
 	must,
 	oneOf,
 	shape,
@@ -20,7 +19,7 @@ function flagOr(options: z.ZodType, example: string) {
 	return byShape((value) =>
 		typeof value === 'boolean'
 			? z.boolean()
-			: isObject(value)
+			: isRecord(value)
 				? options
 				: `must be true, false or an object, such as ${example}.`,
 	);
@@ -208,7 +207,7 @@ export const CORE_KEYS = {
 	asyncContext: flag('true').optional(),
 	shutdownTimeout: whole(0, MAX_TIMER_MS, '10000').optional(),
 	plugins: must<unknown[]>(
-		(value) => Array.isArray(value) && value.every(isObject),
+		(value) => Array.isArray(value) && value.every(isRecord),
 		'a list of plugins, such as [useAuth()]',
 	).optional(),
 	limits: LIMITS.optional(),

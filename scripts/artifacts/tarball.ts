@@ -4,6 +4,8 @@ export type Tarball = {
 	manifest: Record<string, unknown>;
 	/** Every path in the tarball, `package/` prefix included. */
 	entries: string[];
+	/** The packed `.tgz`, when it is on disk (its contents are scanned). */
+	tgz?: string;
 };
 
 /** A packed tarball's `package.json` and the list of what it holds. */
@@ -13,6 +15,7 @@ export async function readTarball(tgz: string): Promise<Tarball> {
 	return {
 		manifest: JSON.parse(raw),
 		entries: listing.split('\n').filter(Boolean),
+		tgz,
 	};
 }
 

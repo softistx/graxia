@@ -44,23 +44,33 @@ export interface TokenWindow {
 	maxTtlSeconds: number;
 }
 
-/** @throws {GraxiaConfigError} on a skew or a longest life that is not a number in range. */
-export function resolveWindow(options: {
-	skewSeconds?: number | undefined;
-	maxTtlSeconds?: number | undefined;
-}): TokenWindow {
+/**
+ * The skew and the longest life of a token, defaults applied and checked: the
+ * one place their bounds and messages live. `owner` names the caller in the
+ * message (`subgraphAuth`), which then starts with it.
+ *
+ * @throws {GraxiaConfigError} on a skew or a longest life that is not a number in range.
+ */
+export function resolveWindow(
+	options: {
+		skewSeconds?: number | undefined;
+		maxTtlSeconds?: number | undefined;
+	},
+	owner?: string,
+): TokenWindow {
+	const by = owner === undefined ? '' : `${owner}: `;
 	const {
 		skewSeconds = DEFAULT_SKEW_SECONDS,
 		maxTtlSeconds = DEFAULT_MAX_TTL_SECONDS,
 	} = options;
 	if (!Number.isFinite(skewSeconds) || skewSeconds < 0) {
 		throw new GraxiaConfigError(
-			'"skewSeconds" must be zero or a positive number of seconds, such as 5.',
+			`${by}"skewSeconds" must be zero or a positive number of seconds, such as 5.`,
 		);
 	}
 	if (!Number.isFinite(maxTtlSeconds) || maxTtlSeconds <= 0) {
 		throw new GraxiaConfigError(
-			'"maxTtlSeconds" must be a positive number of seconds, such as 300.',
+			`${by}"maxTtlSeconds" must be a positive number of seconds, such as 300.`,
 		);
 	}
 	return { skewSeconds, maxTtlSeconds };

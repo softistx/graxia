@@ -409,13 +409,13 @@ A `GraxiaConfigError` from `signSubgraphToken`: `nonce` is a string that is empt
 or has a character outside `A-Z`, `a-z`, `0-9`, `-` and `_` (a `.` would split the token). Pass
 `nonce: true` to draw a random one.
 
-## "skewSeconds" must be zero or a positive number of seconds
+## "skewSeconds" must be zero or a positive number of seconds, such as 5.
 
 A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
 `verifySubgraphToken`: `skewSeconds` is negative, `NaN` or infinite. An environment variable read with
 `Number()` gives `NaN` when it is not set: `skewSeconds: Number(process.env['SKEW'] ?? 5)`.
 
-## "maxTtlSeconds" must be a positive number of seconds
+## "maxTtlSeconds" must be a positive number of seconds, such as 300.
 
 A `GraxiaConfigError` from `subgraphAuth` (the message starts with `subgraphAuth:`) or
 `verifySubgraphToken`: `maxTtlSeconds` is zero, negative, `NaN` or infinite. Leave it out for the

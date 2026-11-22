@@ -15,6 +15,7 @@ import { supergraphPlugins } from './plugins/supergraph';
 import type { SupergraphInfo } from './plugins/types';
 import type { Propagation } from './security/propagate';
 import { forwardOf, type RouterSubgraph, stitchSupergraph } from './stitch';
+import { warnerOf } from './warn';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
 export type AnyRouterOptions<HostCtx extends object> = RouterOptions<
@@ -84,7 +85,12 @@ export function createGeneration<HostCtx extends object>(
 	} = options;
 	const phases = parts.phases ?? NO_PHASES;
 	const stitched = stitchSupergraph(
-		{ ...options, propagation: parts.propagation, phases },
+		{
+			...options,
+			propagation: parts.propagation,
+			phases,
+			onWarning: warnerOf(options.onUnexpected),
+		},
 		exposeErrors,
 	);
 	const info: SupergraphInfo = {

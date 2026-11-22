@@ -1,5 +1,6 @@
 import type { GraphQLFormattedError } from 'graphql';
 import { SubgraphError } from '../errors';
+import { isRecord } from '../internal';
 
 /** The GraphQL response of a subgraph, as far as the router reads it. */
 export interface SubgraphResult {
@@ -9,10 +10,6 @@ export interface SubgraphResult {
 
 /** The statuses a proxy answers for a subgraph that is down. */
 const DOWN = new Set([502, 503, 504]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isErrorList(value: unknown): value is GraphQLFormattedError[] {
 	return (

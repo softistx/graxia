@@ -4,6 +4,7 @@ import {
 	getRequestId,
 } from '@softistx/graxia';
 import { SUBGRAPH_TOKEN_HEADER } from '@softistx/graxia-federation/token';
+import { isRecord } from '../internal';
 import type { RouterPlugin } from '../plugins/types';
 
 /** The headers the router forwards for one subgraph. */
@@ -113,9 +114,6 @@ function listOf(
 	}
 	return [...names];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-	typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Checks the `propagate` option. Throws a `GraxiaConfigError` for a value

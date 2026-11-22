@@ -25,6 +25,28 @@ function failure(text: string): string {
 	return `${text}\n\ngraxia-router dev: the last good supergraph keeps serving. Fix the error and save.`;
 }
 
+/** What the loop says on the terminal and the event stream: a failure, and the first success after it. */
+function announcer(events: DevEvents | undefined, io: Io) {
+	let failing = false;
+	return {
+		fail(errors: readonly DevError[], text: string): void {
+			failing = true;
+			io.err(failure(text));
+			events?.publish({ type: 'error', errors, text });
+		},
+		succeed(id: string, changed: boolean): void {
+			if (failing) {
+				failing = false;
+				io.out('graxia-router dev: recovered, the supergraph composes again.');
+				events?.publish({ type: 'recovered', id });
+			} else if (changed) {
+				io.out('graxia-router dev: supergraph reloaded.');
+				events?.publish({ type: 'reloaded', id });
+			}
+		},
+	};
+}
+
 /**
  * The recompose loop of `graxia-router dev`: composes, swaps a new supergraph
  * in, and says so on the terminal and the event stream. A failure keeps the
@@ -38,27 +60,11 @@ export function createLoop(
 ): DevLoop {
 	const { compose, apply, events, io } = parts;
 	let serving = first;
-	let failing = false;
 	let running: Promise<void> | undefined;
 	let again = false;
 	let closed = false;
 
-	const fail = (errors: readonly DevError[], text: string) => {
-		failing = true;
-		io.err(failure(text));
-		events?.publish({ type: 'error', errors, text });
-	};
-
-	const succeed = (id: string, changed: boolean) => {
-		if (failing) {
-			failing = false;
-			io.out('graxia-router dev: recovered, the supergraph composes again.');
-			events?.publish({ type: 'recovered', id });
-		} else if (changed) {
-			io.out('graxia-router dev: supergraph reloaded.');
-			events?.publish({ type: 'reloaded', id });
-		}
-	};
+	const { fail, succeed } = announcer(events, io);
 
 	async function once(): Promise<void> {
 		const composed = await compose();

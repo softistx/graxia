@@ -13,7 +13,7 @@ import { createInProcessExecutor } from './executor/in-process';
 import { guardResolvers } from './forward';
 import type { ForwardSubgraphErrors } from './options';
 import type { RouterPluginEngine } from './plugins/engine';
-import { wrapPlanBuilders } from './plugins/plan';
+import { wrapPlanBuilders } from './plugins/plan-builders';
 import {
 	type RouterSubgraph,
 	resolveSubgraphs,
@@ -36,6 +36,8 @@ export interface StitchOptions extends SubgraphOptions {
 	readonly propagation?: Propagation | undefined;
 	/** The router phases: the host's plugins between the router's built-ins. */
 	readonly phases?: RouterPluginEngine | undefined;
+	/** Told once when the stitching internals the router reads have changed shape. */
+	readonly onWarning?: ((message: string) => void) | undefined;
 }
 
 /** The public API schema and the subgraphs behind it. */
@@ -174,6 +176,7 @@ export function stitchSupergraph(
 			schema,
 			options.phases.hooks.onPlan,
 			(graph) => graphs.get(graph)?.name ?? graph,
+			options.onWarning,
 		);
 	// The stitched schema lacks `@defer` and `@stream`; core's executor serves them.
 	return {

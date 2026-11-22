@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { byShape, isObject, must, shape, text, whole } from './kit';
+import { isRecord } from '../internal';
+import { byShape, must, shape, text, whole } from './kit';
 
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
@@ -60,7 +61,7 @@ const KEY_SET = shape(
 
 /** `keys`: a key, or a key set for a rotation. */
 export const KEYS = byShape((value) =>
-	isObject(value) && 'current' in value ? KEY_SET : KEY,
+	isRecord(value) && 'current' in value ? KEY_SET : KEY,
 );
 
 /** `signing`. */
@@ -77,7 +78,7 @@ export const SIGNING = shape(
 
 const STORE = must<object>(
 	(value) =>
-		isObject(value) &&
+		isRecord(value) &&
 		['get', 'set', 'delete'].every((name) => typeof value[name] === 'function'),
 	'a KeyValueCache (get, set, delete), such as redisCache() from @softistx/graxia-redis',
 );

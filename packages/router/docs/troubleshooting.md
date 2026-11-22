@@ -693,6 +693,15 @@ createRouter({
 });
 ```
 
+### supergraph.url must be an http or https url; got "file:".
+
+A `GraxiaConfigError` at `createRouter` (or in the config check): the url parses, but its scheme is not `http:` or `https:` (`file:`, `ftp:`, `data:`). The registry is fetched with `fetch` and polled, so only an http(s) endpoint is accepted. The message ends with the scheme it found. Give a registry url, or read a local file with `supergraph: { file }`:
+
+```ts
+createRouter({ supergraph: { url: 'https://registry.example.com/sdl' } });
+createRouter({ supergraph: { file: 'supergraph.graphql' } });
+```
+
 ### The router could not read the supergraph file or url
 
 Also `… is empty`, `… it answered 503`, `… answered an empty body`. The path is wrong, the process cannot
@@ -1133,3 +1142,15 @@ The first build failed (`MCP_START_FAILED`): `mcp.ready` rejects and the endpoin
 ### routerMcp could not read the supergraph's @tag directives
 
 `tags` is set and the public schema could not be rebuilt with its tags read as permissions. The message ends with the schema error. It is reported as `MCP_SWAP_FAILED` or `MCP_START_FAILED` with this text as the reason. Remove `tags` to serve without it, and file the supergraph that triggers it as an issue.
+
+### routerMcp needs a router made by createRouter: this object does not expose the generation it serves.
+
+A `GraxiaConfigError` from `routerMcp`: the value passed as `router` is not what `createRouter` returned (a wrapper that copies a few methods, a spread of the router, a mock, or a plain `createGraxia` instance). `routerMcp` reads the supergraph generation the router serves through an internal handle, which only the router itself carries, and follows it on every supergraph swap. Pass the router as `createRouter` returned it:
+
+```ts
+import { createRouter } from '@softistx/graxia-router';
+import { routerMcp } from '@softistx/graxia-router/mcp';
+
+const router = createRouter({ supergraph: { file: 'supergraph.graphql' } });
+const mcp = routerMcp(router);
+```

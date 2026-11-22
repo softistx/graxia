@@ -1,8 +1,6 @@
 import { GraxiaConfigError } from '@softistx/graxia';
+import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
-
-/** The longest interval or delay a timer holds, in milliseconds: about 24.8 days. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** How long a read of the url may take: 30 seconds. */
 const URL_TIMEOUT_MS = 30_000;

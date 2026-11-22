@@ -760,6 +760,15 @@ describe('subgraphAuth: options', () => {
 		expect(bad(options)).toThrow(GraxiaConfigError);
 	});
 
+	test("the window checks are the token verifier's, named subgraphAuth", () => {
+		expect(bad({ name: NAME, keys: [key], skewSeconds: -1 })).toThrow(
+			'subgraphAuth: "skewSeconds" must be zero or a positive number of seconds, such as 5.',
+		);
+		expect(bad({ name: NAME, keys: [key], maxTtlSeconds: 0 })).toThrow(
+			'subgraphAuth: "maxTtlSeconds" must be a positive number of seconds, such as 300.',
+		);
+	});
+
 	test('the plugin is named and runs first', () => {
 		const plugin = subgraphAuth({ name: NAME, keys: [key] });
 		expect(plugin.name).toBe('subgraph-auth');

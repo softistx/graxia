@@ -1,7 +1,7 @@
 import { GraxiaConfigError, type KeyValueCache } from '@softistx/graxia';
 import { listKeys, type SubgraphKey, type SubgraphKeys } from '../token/keys';
 import { assertName } from '../token/payload';
-import { DEFAULT_MAX_TTL_SECONDS, DEFAULT_SKEW_SECONDS } from '../token/verify';
+import { resolveWindow } from '../token/verify';
 
 /** The largest body `subgraphAuth` hashes when `maxBodyBytes` is not given: core's default body limit. */
 export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
@@ -64,28 +64,14 @@ export function resolveSubgraphAuth(
 			'subgraphAuth needs its options: subgraphAuth({ name, keys }).',
 		);
 	}
-	const {
-		protect = 'all',
-		skewSeconds = DEFAULT_SKEW_SECONDS,
-		maxTtlSeconds = DEFAULT_MAX_TTL_SECONDS,
-		maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
-	} = options;
+	const { protect = 'all', maxBodyBytes = DEFAULT_MAX_BODY_BYTES } = options;
 	assertName(options.name);
 	if (protect !== 'all' && protect !== 'federation') {
 		throw new GraxiaConfigError(
 			`subgraphAuth: "protect" is 'all' or 'federation', not ${JSON.stringify(protect)}.`,
 		);
 	}
-	if (!Number.isFinite(skewSeconds) || skewSeconds < 0) {
-		throw new GraxiaConfigError(
-			'subgraphAuth: "skewSeconds" must be zero or a positive number of seconds.',
-		);
-	}
-	if (!Number.isFinite(maxTtlSeconds) || maxTtlSeconds <= 0) {
-		throw new GraxiaConfigError(
-			'subgraphAuth: "maxTtlSeconds" must be a positive number of seconds.',
-		);
-	}
+	const { skewSeconds, maxTtlSeconds } = resolveWindow(options, 'subgraphAuth');
 	if (!Number.isInteger(maxBodyBytes) || maxBodyBytes <= 0) {
 		throw new GraxiaConfigError(
 			'subgraphAuth: "maxBodyBytes" must be a positive whole number of bytes.',
