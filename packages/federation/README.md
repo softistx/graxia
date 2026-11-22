@@ -6,8 +6,8 @@ resolve entities for `_entities`, one by one or in one batched call per type, co
 a supergraph with errors that say where and what to fix, and check a supergraph against the one it
 replaces for breaking changes.
 
-> Status: not published yet. This package is private while the federation work lands; follow the
-> [roadmap](./docs/roadmap.md). Today it builds the subgraph schema, serves `_service` and
+> Status: ready for its first release (0.1.0, restricted access like the other packages); follow the
+> [roadmap](./docs/roadmap.md). A worked example is in [`examples/federation`](../../examples/federation). Today it builds the subgraph schema, serves `_service` and
 > `_entities` with references typed from the keys, refuses the calls its router did not sign, 
 > composes subgraphs into a supergraph, and checks a supergraph for breaking changes against the previous
 > one.

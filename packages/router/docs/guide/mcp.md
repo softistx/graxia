@@ -34,11 +34,11 @@ The second argument of `mcp.fetch` is the server context: `{ server }` hands `ca
 
 The returned object is an `Mcp` (`fetch`, `metadata`, `metadataPath`, `dispose`) with three additions:
 
-| Member         | What it is                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| Member         | What it is                                                                                                                                                                 |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ready`        | resolves when the tools of the first supergraph are built; rejects with a `RouterMcpError` when they cannot be, or with the router's own error when `router.ready` rejects |
-| `supergraphId` | the id of the supergraph the tools serve now (`undefined` before `ready`)                                      |
-| `refresh()`    | rebuilds the tools now if the router serves another supergraph, and tries a failed one again                   |
+| `supergraphId` | the id of the supergraph the tools serve now (`undefined` before `ready`)                                                                                                  |
+| `refresh()`    | rebuilds the tools now if the router serves another supergraph, and tries a failed one again                                                                               |
 
 ## A tool across subgraphs
 
@@ -79,7 +79,10 @@ When there are no tools to serve (before the first build, after a failed build, 
 	"error": {
 		"code": -32000,
 		"message": "The MCP tools of supergraph 1a2b3c4d are stopped: supergraph 5e6f7a8b cannot be served as tools. …",
-		"data": { "code": "MCP_SWAP_FAILED", "fix": "Fix the persisted operations … then call mcp.refresh(). …" }
+		"data": {
+			"code": "MCP_SWAP_FAILED",
+			"fix": "Fix the persisted operations … then call mcp.refresh(). …"
+		}
 	}
 }
 ```
@@ -108,9 +111,9 @@ The router's `trustedDocuments` apply to the tools. In `strict` mode the generic
 
 ## Errors
 
-| Code               | When                                                                        |
-| ------------------ | --------------------------------------------------------------------------- |
+| Code               | When                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
 | `MCP_SWAP_FAILED`  | a new supergraph cannot be served as tools; the previous tools are stopped and the endpoint answers 503 |
-| `MCP_START_FAILED` | the first supergraph cannot be served as tools; the endpoint answers 503    |
+| `MCP_START_FAILED` | the first supergraph cannot be served as tools; the endpoint answers 503                                |
 
 Both are `RouterMcpError` (`code`, `supergraphId`, `previousId`, `fix`). See [troubleshooting](../troubleshooting.md#the-mcp-tools-of-supergraph-id-are-stopped-supergraph-id-cannot-be-served-as-tools).

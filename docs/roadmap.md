@@ -14,6 +14,7 @@ Where graxia is going, as what you get. A direction, not a commitment.
   - A typed `graxia-router.config.ts` and the `graxia-router` command: `start` with `/healthz` and `/readyz`, `compose` with a breaking-change check, and `check`, with exit codes for CI.
   - One command runs subgraphs and router in watch, with a query-plan view in GraphiQL.
   - Later: schema registry adapters, a response cache, subgraph-level `@defer`.
+  - Ready for the first release (0.1.0 of both packages): a worked example in `examples/federation`, a federation section in the production guide, and the packages are no longer private.
 
 ## Not planned
 

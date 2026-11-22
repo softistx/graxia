@@ -93,4 +93,3 @@ describe('before the supergraph is served', () => {
 		expect((await bodyOf(response)).error.data.fix).toContain('Retry');
 	});
 });
-

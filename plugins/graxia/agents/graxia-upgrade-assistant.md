@@ -16,7 +16,7 @@ Upgrade an application's `@softistx/graxia*` packages from one version to anothe
    Then continue with the steps below on the new names.
 1. Read the installed versions (`bun pm ls`, `package.json`) and the target
    ones. The packages move together: `@softistx/graxia-redis`, `@softistx/graxia-graphiql` and
-   `@softistx/graxia-mcp` peer on `@softistx/graxia`, so bump core first and keep every
+   `@softistx/graxia-mcp`, `@softistx/graxia-federation` and `@softistx/graxia-router` peer on `@softistx/graxia`, so bump core first and keep every
    range on a version that accepts it. A pre-1.0 minor (`0.x` to `0.y`) may
    break: `^0.x` ranges do not follow it, move them by hand.
 2. Collect what changed between the two versions. The installed packages ship

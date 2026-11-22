@@ -228,6 +228,127 @@ const server = Bun.serve({
 });
 ```
 
+## Federation: the router in production
+
+A router (`@softistx/graxia-router`) is a graxia instance, so everything above applies to it: set
+`NODE_ENV=production`, size the limits, use trusted documents. This section is what a router adds.
+The [federation example](https://github.com/softistx/graxia/tree/develop/examples/federation) runs all of it in one process.
+
+### What production changes in the router
+
+With `NODE_ENV=production`, read once when `createRouter` runs:
+
+- **Errors are masked.** A subgraph that is down, slow or answers garbage gives `Unexpected error.` with a
+  correlation id (the codes `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` and `SUBGRAPH_BAD_RESPONSE` are
+  masked like any unexpected error and reported to `onUnexpected`). An error a subgraph returned reaches
+  the client only when it carries an `extensions.code` of its own, reduced to `message`, `path`, `code` and
+  `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'` opts out: use it only when
+  every subgraph masks its own errors. See [router errors](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/errors.md).
+- **Explain is off.** `explain: true` and `x-graxia-explain: 1` add no `extensions.queryPlan`. Monitor
+  with the [spans](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#spans-and-trace-context), not with explain.
+- **Introspection and suggestions are off**, and trusted documents are `strict`, as for any instance.
+- **`graxia-router dev` is not production.** Its event stream, its explain and the GraphiQL overlay exist
+  only there; run [`graxia-router start`](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/cli.md) or your own `Bun.serve`.
+
+### Behind a proxy
+
+The router sits at the edge, so the advice of [Behind a proxy](#behind-a-proxy) is for the router, not
+the subgraphs: its limits, CSRF, `allowedOrigins` and rate limit apply once, there.
+
+- **Subgraphs on the private network only.** Nothing but the router reaches them: no public route, no
+  ingress. Signed calls (below) are the second lock, not the first.
+- **Client headers do not cross by default.** Name the ones a subgraph needs in `propagate.headers`
+  (`authorization`, `accept-language`), per subgraph with `propagate.perSubgraph`. The client's address is
+  not forwarded: put the header your proxy sets in the list if a subgraph needs it. See
+  [router security](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md).
+- **Subgraph timeouts below the proxy's.** `subgraphTimeoutMs` (30 s) must stay under the proxy's request
+  timeout, or the client sees a gateway timeout in place of `SUBGRAPH_TIMEOUT`. A federated subscription
+  holds one upstream connection per client: raise the proxy's idle timeout as for any SSE or WebSocket
+  endpoint, and give a `ws` subgraph an `https:` url outside a trusted network.
+
+### Signing keys and rotation
+
+Give the router `keys` and each subgraph `subgraphAuth` with the same key, so a subgraph refuses a call the
+router did not sign (and a signed `{ _service { sdl } }`, the only way to read its schema, is answered).
+
+```ts
+// router
+const secret = process.env['SUBGRAPH_SECRET'];
+if (!secret) throw new Error('Set SUBGRAPH_SECRET (openssl rand -base64 48).');
+const router = createRouter({
+	subgraphs,
+	keys: { current: { kid: '2026-12', secret } },
+});
+```
+
+- The secret is 32 bytes or more and lives in the secret store of the deployment, never in the repository
+  or the image. A key that cannot sign is a `GraxiaConfigError` at start, not a failed first call.
+- **Rotate without a refused request**, in three deploys, subgraphs first: (1) every subgraph gets the new
+  key as `current` and the old one as `previous`, and accepts both; (2) the router signs with the new key;
+  (3) the subgraphs drop `previous`. The token's `kid` picks the key, so old and new router processes
+  can run side by side. See
+  [rotate the key](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/router-security.md#rotate-the-key).
+- Give each subgraph a `nonces` cache (Redis through `@softistx/graxia-redis`, not memory, when a subgraph
+  runs several instances) so a captured token cannot be sent again, and keep the router's
+  `signing.ttlSeconds` (30 s) under the subgraphs' `maxTtlSeconds` (300 s).
+
+### The plan cache in Redis
+
+Each instance plans an operation the first time it sees it. To plan it once for all instances, and to
+keep the plans across a deploy, give the router a shared store:
+
+```ts
+import { redisCache } from '@softistx/graxia-redis';
+
+const router = createRouter({
+	supergraph: { file: 'supergraph.graphql' },
+	planCache: {
+		store: redisCache({ url: process.env['REDIS_URL'], prefix: 'router:' }),
+		warmup: { top: 20 },
+	},
+});
+```
+
+The store holds plan shapes and the list of the most used documents, never data or variables. Plans are
+keyed by the supergraph's id, so a new supergraph never reads the old one's plans, and `warmup` re-plans
+the most used documents after a cold start and a swap. A store that fails or is slow (100 ms) costs a
+miss, not a request. See [plan cache](https://github.com/softistx/graxia/blob/develop/packages/router/docs/guide/plan-cache.md#a-shared-store).
+
+### Health probes
+
+`createRouter({ health: true })` (on by default in the `graxia-router` CLI) answers, before any plugin or
+limit, on the router's own `serve`:
+
+| Path       | Use       | Answer                                                                                               |
+| ---------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `/healthz` | liveness  | `200 {"status":"ok"}` while the process answers                                                      |
+| `/readyz`  | readiness | `200` once a supergraph is served; `503` with `starting` before it and `disposing` once a stop began |
+
+Point the liveness probe at `/healthz` and the readiness probe at `/readyz`. A router whose supergraph
+cannot load stays `503` on `/readyz` and never receives traffic. Probe the router only: a subgraph's own
+health is its own route.
+
+### Drain on deploy
+
+On `SIGTERM` call `router.dispose()` (the CLI does). `/readyz` turns `503` first and the listener stays up
+for `health.drainDelayMs` (1 s), so the load balancer takes the instance out of rotation before the port
+closes. Requests in flight then finish up to `shutdownTimeout`, subscriptions end, and the plugins are
+disposed of. The router does not own in-process subgraphs: dispose them afterwards. Set the orchestrator's
+grace period above `drainDelayMs + 2 x shutdownTimeout`.
+
+A supergraph reload (`router.reload()`, a watched file, a polled url) drains the same way for the old
+generation: requests finish on the schema they started on and sockets close with `1001` at
+`reload.drainMs`. A bad supergraph is kept out and reported; the previous one keeps serving.
+
+### Before you ship a router
+
+- [ ] `NODE_ENV=production`: a failed subgraph call answers `Unexpected error.` and `onUnexpected` gets it.
+- [ ] `x-graxia-explain: 1` returns no `queryPlan`; introspection is refused.
+- [ ] A direct, unsigned call to each subgraph is refused, and the router is answered.
+- [ ] `SUBGRAPH_SECRET` comes from the secret store, with a rotation plan.
+- [ ] `/readyz` is `503` until the supergraph is served, and after `SIGTERM`.
+- [ ] A supergraph check (`graxia-router compose --check`) runs in CI against the deployed one.
+
 ## Before you ship
 
 - [ ] `NODE_ENV=production` is set in the running process.

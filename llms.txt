@@ -42,6 +42,16 @@
 - [Running Envelop plugins](https://raw.githubusercontent.com/softistx/graxia/develop/packages/envelop/docs/guide/envelop.md): `fromEnvelop(plugins, options?)` takes the list you would give `envelop()` and returns one graxia plugin.
 - [Troubleshooting](https://raw.githubusercontent.com/softistx/graxia/develop/packages/envelop/docs/troubleshooting.md): The errors a consumer can hit, headed by the message as it appears. All are a `GraxiaConfigError` thrown by `fromEnvelop` at boot, unless said otherwise.
 
+## @softistx/graxia-federation
+
+- [README](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/README.md): Apollo Federation v2 subgraphs on graxia: build a subgraph schema from SDL with its federation `@link`, get the directive definitions of the linked version…
+- [Composition](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/guide/composition.md): A router serves one schema, the supergraph, built from the SDL of every subgraph.
+- [Entities](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/guide/entities.md): An entity is a type another subgraph can point at through a key.
+- [Securing a subgraph](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/guide/securing-a-subgraph.md): A subgraph is built to be called by the router.
+- [Subgraph schema](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/guide/subgraph.md): `createSubgraphSchema` builds the `GraphQLSchema` of an Apollo Federation v2 subgraph. It is graxia's `createSchema` plus four things:
+- [Typed entities](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/guide/typed-entities.md): In the loose resolver map, the `reference` of `__resolveReference` is `any`.
+- [Troubleshooting](https://raw.githubusercontent.com/softistx/graxia/develop/packages/federation/docs/troubleshooting.md): The errors a consumer can hit, headed by the message as it appears.
+
 ## @softistx/graxia-graphiql
 
 - [README](https://raw.githubusercontent.com/softistx/graxia/develop/packages/graphiql/README.md): The GraphiQL 4 page for graxia, bundled at build time: it runs under a strict content security policy, with no CDN, no external font and no analytics.
@@ -65,3 +75,20 @@
 - [README](https://raw.githubusercontent.com/softistx/graxia/develop/packages/redis/README.md): Redis PubSub, cache and field rate limit for graxia, on `@softistx/redis` (one shared client per URI, one reconnecting subscriber connection, server-timed…
 - [Redis PubSub, cache and field rate limit](https://raw.githubusercontent.com/softistx/graxia/develop/packages/redis/docs/guide/redis.md): Both adapters take `{ url }` or `{ client }`, never both (see troubleshooting).
 - [Troubleshooting](https://raw.githubusercontent.com/softistx/graxia/develop/packages/redis/docs/troubleshooting.md): The errors a consumer can hit, headed by the message as it appears.
+
+## @softistx/graxia-router
+
+- [README](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/README.md): A federation router on graxia: `createRouter` serves a Federation 2 supergraph as one GraphQL API on Bun, and resolves each field by calling the subgraph that…
+- [The graxia-router CLI](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/cli.md): `graxia-router` starts a router from a config file, composes its supergraph and checks it in CI.
+- [The router config](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/config.md): A router run by the `graxia-router` CLI reads its options from a config file.
+- [graxia-router dev](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/dev.md): `graxia-router dev` is the command for working on a federation: it starts the subgraphs you list, composes them, serves the router, and composes again each…
+- [Errors and masking](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/errors.md): A failure in one subgraph does not fail the response.
+- [Federated subscriptions](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/federated-subscriptions.md): A subscription sent to the router reaches the subgraph that owns its root field, and each event it sends is answered as a whole: the fields that belong to…
+- [In-process subgraphs and composition at start](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/in-process-subgraphs.md): A subgraph does not have to be another server.
+- [MCP over the supergraph](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/mcp.md): `routerMcp(router, options)` serves the router's supergraph to an AI agent over the Model Context Protocol, from the `@softistx/graxia-router/mcp` subpath.
+- [Plan record, plan cache and spans](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/plan-cache.md): The router plans an operation as it executes it, step by step.
+- [Router plugins](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/router-plugins.md): A router plugin is a graxia plugin with five more hooks, the **phases** only a router has: the supergraph it serves, the steps of an operation's plan, and…
+- [Router security: headers and signed calls](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/router-security.md): A router stands between the clients and the subgraphs. Two things decide what crosses it:
+- [The router](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/router.md): `createRouter` serves a Federation 2 supergraph as one GraphQL API.
+- [The supergraph from a file or a url, and hot reload](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/guide/supergraph-and-hot-reload.md): `supergraph` takes the SDL as a string, a file or a url.
+- [Troubleshooting](https://raw.githubusercontent.com/softistx/graxia/develop/packages/router/docs/troubleshooting.md): The errors a consumer can hit, headed by the message as it appears.

@@ -83,7 +83,7 @@ Not published yet.
 
 ## Next
 
-- First publish to npm, with `@softistx/graxia-federation`.
+- The first release, 0.1.0, with `@softistx/graxia-federation`: the package is ready (no `private` flag, packed and installed in the artifact check), and goes out with the Version PR.
 
 ## Later
 
@@ -98,4 +98,4 @@ Not published yet.
 
 ## Shipped
 
-Nothing published yet.
+Ready for the first release; nothing is published yet.

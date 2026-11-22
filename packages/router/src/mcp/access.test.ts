@@ -5,10 +5,10 @@ import { supergraphFile } from '../supergraph/versions.test-util';
 import {
 	callTool,
 	catalogue,
-	REVIEWS,
 	DOCUMENTS as documents,
-	startSubgraphs,
+	REVIEWS,
 	type Subgraphs,
+	startSubgraphs,
 	toolNames,
 } from './fixtures.test-util';
 import { routerMcp } from './router-mcp';
@@ -197,4 +197,3 @@ describe('strict trusted documents', () => {
 		await dir.remove();
 	});
 });
-

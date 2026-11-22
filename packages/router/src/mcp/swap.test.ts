@@ -9,8 +9,8 @@ import {
 	DOCUMENTS as documents,
 	EXTRA,
 	rpc,
-	startSubgraphs,
 	type Subgraphs,
+	startSubgraphs,
 	toolNames,
 } from './fixtures.test-util';
 import { routerMcp } from './router-mcp';
@@ -191,8 +191,7 @@ describe('a supergraph swap', () => {
 		const mcp = routerMcp(router, {
 			name: 'shop',
 			onError: false,
-			operations: (info) =>
-				fixed ? { documents } : failsOnV2(info),
+			operations: (info) => (fixed ? { documents } : failsOnV2(info)),
 		});
 		await mcp.ready;
 		await dir.replace(v2);
