@@ -168,7 +168,7 @@ const router = createRouter({
 The `fetch` of an [in-process subgraph](./guide/in-process-subgraphs.md) threw, or its promise rejected,
 instead of answering a `Response`. A graxia instance never does: the app is a handler of your own, or it
 was wrapped by one. The thrown value is the `cause` of the `SubgraphError` that `onUnexpected` receives
-in production; outside production, catch it in the handler to see it. A handler that fails should answer
+on a masked router; on an unmasked one (`maskErrors: false`), catch it in the handler to see it. A handler that fails should answer
 a `Response` with a GraphQL `errors` body.
 
 ### The users subgraph is unavailable: its endpoint answered 503 (`SUBGRAPH_UNAVAILABLE`)
@@ -238,6 +238,30 @@ export function orderNotFound(id: string) {
 - A crash: read it in `onUnexpected`, by the `correlationId` of the response.
 - To forward everything as the subgraphs wrote it, see
   [`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk.
+
+### A subgraph error is masked in development, or `queryPlan` is missing after an upgrade
+
+`createRouter` and `graxia-router start` now mask subgraph errors by default, following core's `maskErrors`:
+the client reads `Unexpected error.` for a `SUBGRAPH_*` failure and for an error with no code of its own, and
+`extensions.queryPlan` is never added. `NODE_ENV` is no longer read for this. `graxia-router dev` is unmasked.
+
+To read the details outside `dev`, unmask the router, and `explain` works again with it (it needs
+`maskErrors: false`):
+
+```ts
+createRouter({ supergraph, maskErrors: false, explain: true });
+```
+
+To forward every subgraph error as the subgraph wrote it, say so too (see
+[`forwardSubgraphErrors`](./guide/errors.md#forwardsubgrapherrors) and its risk):
+
+```ts
+createRouter({
+	supergraph,
+	maskErrors: false,
+	forwardSubgraphErrors: 'verbatim',
+});
+```
 
 ### An error of a subgraph has lost its extensions
 

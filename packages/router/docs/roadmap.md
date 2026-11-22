@@ -31,7 +31,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
     introspection policy, plugins and telemetry apply at the router with `createGraxia`'s own options, and a
     plugin's required context is checked as `createGraxia` checks it. A subgraph that is down, slow or
     answers something else gives `SUBGRAPH_UNAVAILABLE`, `SUBGRAPH_TIMEOUT` or `SUBGRAPH_BAD_RESPONSE`.
-  - **Subgraph errors masked in production** — with `NODE_ENV=production` a client reads only the errors a
+  - **Subgraph errors masked** — on a masked router (unless `maskErrors` is `false`) a client reads only the errors a
     subgraph gave a code of its own, reduced to their message, path, code and fix. The three `SUBGRAPH_*`
     failures, and any error a subgraph returned without a code or with `INTERNAL_SERVER_ERROR`, are masked
     like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so an uncoded error of a
@@ -97,5 +97,5 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
     serves a plan of a previous supergraph. With `@softistx/telemetry` the router emits `graphql.router.plan`
     and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph. See
     [plan record, plan cache and spans](./guide/plan-cache.md).
-  - **Explain over HTTP** — with the `explain` option on (and under `graxia-router dev`), a request with the header `x-graxia-explain: 1` gets `extensions.queryPlan`: the subgraph per field, the fetch order and the durations. Never in production, never without the header. GraphiQL shows it in its Explain tab. See [explain over HTTP](./guide/plan-cache.md#explain-over-http) and [dev](./guide/dev.md#graphiql-in-dev).
+  - **Explain over HTTP** — with the `explain` option on (and under `graxia-router dev`), a request with the header `x-graxia-explain: 1` gets `extensions.queryPlan`: the subgraph per field, the fetch order and the durations. Only with `maskErrors: false`, never without the header. GraphiQL shows it in its Explain tab. See [explain over HTTP](./guide/plan-cache.md#explain-over-http) and [dev](./guide/dev.md#graphiql-in-dev).
   - **MCP over the supergraph** — `routerMcp(router, options)` (subpath `@softistx/graxia-router/mcp`, optional peer `@softistx/graxia-mcp`) serves the supergraph to an AI agent: tool calls run through the router, the tools are rebuilt when the supergraph changes, each tool runs on the generation it was built for, a supergraph the persisted operations do not fit stops the previous tools and answers 503 (`MCP_SWAP_FAILED`), `router.dispose()` disposes of it, `@inaccessible` is never visible and `@tag` can drive `can`. See [MCP over the supergraph](./guide/mcp.md).

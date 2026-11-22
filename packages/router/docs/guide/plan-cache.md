@@ -267,7 +267,7 @@ name an internal subgraph URL.
 The extension is added only when all three hold: the `explain` option is on, core's `maskErrors` is `false` (`graxia-router dev` sets it), and
 the request has the header `x-graxia-explain: 1`. A result that streams (`@defer`, `@stream`) and a subscription
 get none. `graxia-router dev` turns the option on, and GraphiQL's Explain tab reads it (see [dev](./dev.md#graphiql-in-dev)).
-The router never answers it in production: do not rely on it for monitoring, use [spans](#spans-and-trace-context).
+A masked router (the default outside `dev`) never answers it: do not rely on it for monitoring, use [spans](#spans-and-trace-context).
 
 ## What the cache is for
 
