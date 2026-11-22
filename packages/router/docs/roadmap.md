@@ -78,6 +78,7 @@ Not published yet.
   serves a plan of a previous supergraph. With `@softistx/telemetry` the router emits `graphql.router.plan`
   and `graphql.subgraph.request` spans and sends `traceparent` to each subgraph. See
   [plan record, plan cache and spans](./guide/plan-cache.md).
+- **Explain over HTTP** — with the `explain` option on (and under `graxia-router dev`), a request with the header `x-graxia-explain: 1` gets `extensions.queryPlan`: the subgraph per field, the fetch order and the durations. Never in production, never without the header. GraphiQL shows it in its Explain tab. See [explain over HTTP](./guide/plan-cache.md#explain-over-http) and [dev](./guide/dev.md#graphiql-in-dev).
 
 ## Next
 
@@ -86,7 +87,6 @@ Not published yet.
 ## Later
 
 - `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
-- A query-plan view in GraphiQL.
 - Reconnecting a subscription when its upstream drops, with the events replayed from the last one seen: today the stream ends with `SUBGRAPH_UNAVAILABLE` and the client resubscribes.
 - One upstream socket shared by several subscriptions to the same subgraph.
 

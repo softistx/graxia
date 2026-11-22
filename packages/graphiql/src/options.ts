@@ -1,3 +1,5 @@
+import { GraxiaConfigError } from '@softistx/graxia';
+
 /** How the page runs subscriptions. */
 export type Subscriptions = 'ws' | 'sse' | false;
 
@@ -26,6 +28,20 @@ export interface GraphiQLOptions {
 	 * is on, else `false`. An explicit value wins.
 	 */
 	subscriptions?: Subscriptions;
+	/**
+	 * Add an Explain tab: the page sends `x-graxia-explain: 1` and shows the
+	 * `extensions.queryPlan` of the last response (the subgraph per field, the
+	 * fetch order and the durations). Default `false`; `graxia-router dev`
+	 * turns it on. The router adds the extension only when its own `explain`
+	 * option is on, outside production.
+	 */
+	explain?: boolean;
+	/**
+	 * The path of a dev event stream on the same origin, such as
+	 * `/__graxia/dev/events`: the page shows composition errors from it as an
+	 * overlay. `false` or unset: no stream. `graxia-router dev` sets it.
+	 */
+	devEvents?: string | false;
 }
 
 /** The config the page hands its script, as JSON. */
@@ -35,6 +51,46 @@ export interface ClientConfig {
 	headers?: Record<string, string>;
 	shouldPersistHeaders: boolean;
 	subscriptions: Subscriptions;
+	/** Present (`true`) only when the Explain tab is on. */
+	explain?: true;
+	/** Present only when the overlay is on: the stream's path. */
+	devEvents?: string;
+}
+
+/**
+ * The server-context key under which `graxia-router dev` hands the plugin
+ * `{ explain, events }`. A copy of the key in the router's `dev/serve.ts`
+ * (see AGENTS.md, "Deliberate duplication").
+ */
+export const DEV_HINT = 'graxia.dev';
+
+/** What `graxia-router dev` says about itself: the plan extension is on, and where its event stream is. */
+export interface DevHint {
+	readonly explain: boolean;
+	readonly events: string | false;
+}
+
+/** The hint in a request's server context, or `undefined` when there is none or it is malformed. */
+export function devHintOf(
+	serverContext: Readonly<Record<string, unknown>>,
+): DevHint | undefined {
+	const hint = serverContext[DEV_HINT] as Partial<DevHint> | undefined;
+	if (typeof hint !== 'object' || hint === null) return undefined;
+	return {
+		explain: hint.explain === true,
+		events: typeof hint.events === 'string' ? hint.events : false,
+	};
+}
+
+const SAME_ORIGIN_PATH = /^\/(?!\/)\S*$/;
+
+/** Throws when `devEvents` is not a path on the same origin (`/…`, not `//host` or a URL). */
+export function checkDevEvents(value: string | false | undefined): void {
+	if (value === undefined || value === false) return;
+	if (!SAME_ORIGIN_PATH.test(value))
+		throw new GraxiaConfigError(
+			`graphiql: devEvents must be a path on the same origin, such as "/__graxia/dev/events"; got ${JSON.stringify(value)}. The page's CSP allows no other origin.`,
+		);
 }
 
 /** The transport to use when `subscriptions` is not set: the best one the instance has on. */
@@ -48,7 +104,10 @@ export function detectSubscriptions(transports: {
 export function clientConfig(
 	options: GraphiQLOptions,
 	detected: Subscriptions,
+	hint?: DevHint,
 ): ClientConfig {
+	const explain = options.explain ?? hint?.explain ?? false;
+	const events = options.devEvents ?? hint?.events ?? false;
 	return {
 		title: options.title ?? 'GraphiQL',
 		...(options.defaultQuery !== undefined
@@ -57,5 +116,7 @@ export function clientConfig(
 		...(options.headers ? { headers: options.headers } : {}),
 		shouldPersistHeaders: options.shouldPersistHeaders ?? false,
 		subscriptions: options.subscriptions ?? detected,
+		...(explain ? { explain: true as const } : {}),
+		...(events === false ? {} : { devEvents: events }),
 	};
 }

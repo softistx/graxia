@@ -9,6 +9,7 @@ the **plan cache** and its warm-up, and the **spans** the router emits on `@soft
 - [The plan cache](#the-plan-cache)
 - [A shared store](#a-shared-store)
 - [Warm-up](#warm-up)
+- [Explain over HTTP](#explain-over-http)
 - [What the cache is for](#what-the-cache-is-for)
 - [What is written to the store](#what-is-written-to-the-store)
 - [Spans and trace context](#spans-and-trace-context)
@@ -193,6 +194,75 @@ createRouter({ supergraph, planCache: { warmup: false } });
 
 The budget is checked between two documents: a swap goes ahead as soon as it is spent, and the document being
 planned then finishes in the background.
+
+## Explain over HTTP
+
+`router.explain` plans a document without running it. To see the plan of a request that really ran, with its calls
+and their durations, turn on `explain` and send `x-graxia-explain: 1`:
+
+```ts
+const router = createRouter({ supergraph, explain: true });
+```
+
+```sh
+curl -s localhost:4000/graphql -H 'content-type: application/json' -H 'x-graxia-explain: 1' \
+  -d '{"query":"{ latestReview { body author { name } } }"}'
+```
+
+```json
+{
+	"data": { "latestReview": { "body": "…", "author": { "name": "…" } } },
+	"extensions": {
+		"queryPlan": {
+			"supergraph": "9f2c…",
+			"operationName": null,
+			"cache": "miss",
+			"fields": [
+				{
+					"type": "Query",
+					"field": "latestReview",
+					"subgraphs": ["reviews"],
+					"step": 0
+				},
+				{
+					"type": "Review",
+					"field": "author",
+					"subgraphs": ["users"],
+					"step": 1
+				}
+			],
+			"fetches": [
+				{
+					"order": 1,
+					"subgraph": "reviews",
+					"transport": "http",
+					"startMs": 0,
+					"durationMs": 3.4,
+					"status": "ok"
+				},
+				{
+					"order": 2,
+					"subgraph": "users",
+					"transport": "http",
+					"startMs": 3.9,
+					"durationMs": 2.1,
+					"status": "ok"
+				}
+			],
+			"totalMs": 6
+		}
+	}
+}
+```
+
+`fields` lists each field of the plan with the subgraphs fetched for it and its plan `step`; `fetches` lists the
+calls in the order they started (`startMs` counts from the first call; a failed call has `status: "error"` and an
+`error`). It is built from the [plan record](#the-plan-record), so `cache` and `steps` mean what they mean there.
+
+The extension is added only when all three hold: the `explain` option is on, `NODE_ENV` is not `production`, and
+the request has the header `x-graxia-explain: 1`. A result that streams (`@defer`, `@stream`) and a subscription
+get none. `graxia-router dev` turns the option on, and GraphiQL's Explain tab reads it (see [dev](./dev.md#graphiql-in-dev)).
+The router never answers it in production: do not rely on it for monitoring, use [spans](#spans-and-trace-context).
 
 ## What the cache is for
 

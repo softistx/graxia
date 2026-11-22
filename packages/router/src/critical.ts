@@ -18,7 +18,7 @@ import { deferScope } from './defer-scope';
 export const CRITICAL_ERROR = 'CRITICAL_ERROR';
 
 /** Whether the output is one result, not a stream of them (`@defer`, a subscription). A copy of core's internal `isSingleResult` (see AGENTS.md, "Deliberate duplication"). */
-function isSingle(output: ExecutionOutput): output is ExecutionResult {
+export function isSingle(output: ExecutionOutput): output is ExecutionResult {
 	return !('initialResult' in output) && !(Symbol.asyncIterator in output);
 }
 

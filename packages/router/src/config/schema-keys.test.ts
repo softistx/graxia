@@ -38,6 +38,7 @@ const VALID: Record<string, unknown> = {
 	maskError: (error: unknown) => error,
 	maskErrors: true,
 	errorHttp: true,
+	explain: true,
 };
 
 describe('every option of the schema', () => {

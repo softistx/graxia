@@ -50,6 +50,8 @@ async function bootRouter(
 	await Bun.write(file, sdl);
 	const router = createRouter({
 		...options,
+		// The query plan extension: on in dev unless the config says false (still never in production).
+		explain: options.explain ?? true,
 		supergraph: { file, watch: false },
 		onUnexpected: options.onUnexpected ?? false,
 	});
@@ -181,7 +183,7 @@ export async function startDev(
 		cancelled.throwIfAborted();
 		const parts = { config, files, dev, io, router, file, first: first.sdl };
 		const { events, loop } = wire(parts, undo);
-		const server = serveDev(router, events, {
+		const server = serveDev(router, events, config.explain !== false, {
 			port: where.port,
 			hostname: where.hostname ?? LOOPBACK,
 		});

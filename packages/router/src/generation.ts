@@ -5,6 +5,7 @@ import {
 } from '@softistx/graxia';
 import type { GraphQLSchema } from 'graphql';
 import { ROUTER_PLUGINS } from './critical';
+import { explainPlugin } from './dev/explain';
 import type { RouterOptions } from './options';
 import type { PlanRuntime } from './plan/planner';
 import { planPlugin } from './plan/plugin';
@@ -76,6 +77,7 @@ export function createGeneration<HostCtx extends object>(
 		signing: _signing,
 		propagate: _propagate,
 		planCache: _planCache,
+		explain,
 		health: _health,
 		reload: _reload,
 		...edge
@@ -102,6 +104,7 @@ export function createGeneration<HostCtx extends object>(
 			...(parts.plan
 				? [planPlugin(parts.plan, { id: info.id, schema: stitched.schema })]
 				: []),
+			...(explain && exposeErrors ? [explainPlugin()] : []),
 			...phases.internal,
 			...supergraphPlugins(
 				phases.hooks.onSupergraph,

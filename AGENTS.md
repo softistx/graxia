@@ -116,6 +116,7 @@ At a package's first publish, drop its "not published yet" wording from README.m
   `engine/index.ts`: core runs both per instance and keeps them internal, while a router runs `setup` and
   `onDispose` once across the instances it builds. Change core's dispose order or what it counts as set up,
   change the copies (`plugins/lifecycle.test.ts` pins them).
+- `packages/graphiql/src/options.ts` repeats the `DEV_HINT` key (`'graxia.dev'`) and the hint's shape that `packages/router/src/dev/serve.ts` puts in the server context: graphiql cannot import the router (the router depends on nothing of graphiql, and graphiql must stay usable under core alone). `packages/graphiql/src/explain.test.ts` pins the graphiql side; change one, change the other.
 
 ## Divergences from nxgt-data
 
