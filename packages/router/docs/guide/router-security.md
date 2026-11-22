@@ -126,7 +126,7 @@ allow-list names it. A subgraph does the same for its response: a header its own
 is not sent back.
 
 The client's headers are read once, as a snapshot, when the router builds the operation's context: edits a
-plugin of yours makes to the request's headers before that (in `onRequest`) are forwarded, later ones are not.
+plugin of yours makes to the request's headers before that (in `onRequest` or your own `onContext`) are forwarded, later ones are not.
 
 ## The request id
 

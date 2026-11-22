@@ -474,10 +474,8 @@ A graxia plugin and an Envelop plugin hook the router's own request (parse, vali
 not see the calls to the subgraphs. Only a router plugin's phases do.
 
 An Envelop plugin that replaces the execute function must pass on the `contextValue` it was given: the
-phases find the operation's state there. Without it, a router with a plugin that hooks a call
-(`onSubgraphRequest`, `onSubgraphResponse`, `onSubgraphError`) fails the call; see
+phases find the operation's state there. Without it, every router fails the call (its built-ins need the state); see
 [troubleshooting](../troubleshooting.md#a-subgraph-call-was-made-without-the-context-of-its-operation-so-the-router-cannot-forward-its-headers-or-run-its-plugins).
-A router whose plugins hook only `onPlan` throws nothing: `onPlan` is just not called for that operation.
 
 ## Limits
 

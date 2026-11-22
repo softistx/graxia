@@ -446,12 +446,12 @@ const router = createRouter({
 A list of request headers (`propagate.headers` or `propagate.perSubgraph.<name>.headers`) names a header
 the router never forwards. The end of the message says why:
 
-| Named                                                                                                                                        | The message ends with                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `proxy-connection`, `te`, `trailer`, `transfer-encoding`, `upgrade` | `it is a hop-by-hop header, which belongs to one connection.` |
-| `host`, `content-length`, `content-type`, `accept`                                                                                           | `the router sets it itself on each call.`                     |
-| `x-request-id`                                                                                                                               | `the router sends its own request id to the subgraphs.`       |
-| `x-graxia-subgraph-token`                                                                                                                    | `the router signs its calls itself (the keys option).`        |
+| Named                                                                                                                                                  | The message ends with                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `connection`, `keep-alive`, `proxy-authenticate`, `proxy-authorization`, `proxy-connection`, `te`, `trailer`, `transfer-encoding`, `upgrade`, `expect` | `it is a hop-by-hop header, which belongs to one connection.` |
+| `host`, `content-length`, `content-type`, `content-encoding`, `accept`                                                                                 | `the router sets it itself on each call.`                     |
+| `x-request-id`                                                                                                                                         | `the router sends its own request id to the subgraphs.`       |
+| `x-graxia-subgraph-token`                                                                                                                              | `the router signs its calls itself (the keys option).`        |
 
 Remove the name. To give subgraphs a value of your own on each call, set it in a
 [router plugin](./guide/router-plugins.md#onsubgraphrequest) under another header name.
@@ -462,7 +462,8 @@ A list of response headers (`propagate.responseHeaders` or `propagate.perSubgrap
 names a header the router never takes from a subgraph: `content-length`, `content-type` and
 `content-encoding` describe the router's own response body; `x-request-id` (`the router answers with its
 own request id.`) is the router's; and the hop-by-hop headers (`it is a hop-by-hop header, which belongs
-to one connection.`) belong to the connection between the router and the subgraph. Remove the name.
+to one connection.`) belong to the connection between the router and the subgraph. A header the subgraph
+names in its own `Connection` response header is not sent back either, even when listed. Remove the name.
 
 ### propagate.perSubgraph names "billing", which the supergraph does not have. Its subgraphs are: users, products.
 
