@@ -1,5 +1,6 @@
 import type { Graxia, NoPlugins } from '@softistx/graxia';
 import { disposeHooks, ON_DISPOSE } from './dispose-hooks';
+import { EXPOSES_ERRORS } from './expose-errors';
 import type { AnyRouterOptions } from './generation';
 import type {
 	CheckedRouterOptions,
@@ -149,6 +150,8 @@ function build<HostCtx extends object>(
 				CSRF_HEADER
 			],
 	});
+	// `routerMcp` words its 503 body by it: the cause stays out of a masked router's answer.
+	Object.defineProperty(router, EXPOSES_ERRORS, { value: exposeErrors });
 	// `routerMcp` registers its teardown here, to run with `dispose()`.
 	Object.defineProperty(router, ON_DISPOSE, { value: hooks.add });
 	// `routerMcp` binds its tools to the generation they were built for.
