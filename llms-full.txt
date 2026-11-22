@@ -4968,6 +4968,31 @@ export const requireClientHeader = definePlugin()({
 });
 ```
 
+### Closing a socket from a plugin
+
+For a socket's operation, `state.get(webSocketKey)` holds a `WebSocketHandle`: `close(code, reason)` closes
+the socket (idempotent, reason cut to 123 bytes) and `signal` aborts when it closes, whoever closed it, so a
+timer you started for the socket can be cleared. It is `undefined` over HTTP and SSE.
+
+```ts
+import { definePlugin, webSocketKey } from '@softistx/graxia';
+
+export const maxAge = definePlugin()({
+	name: 'max-age',
+	onParams: ({ state, connectionParams }) => {
+		const socket = state.get(webSocketKey);
+		if (!connectionParams || !socket) return;
+		const timer = setTimeout(() => socket.close(4403, 'Too old'), 60_000);
+		socket.signal.addEventListener('abort', () => clearTimeout(timer), {
+			once: true,
+		});
+	},
+});
+```
+
+Run the setup once per socket (key it on the `connectionParams` object, which is the same for every operation
+of one socket), not once per operation.
+
 Don't skip on the request's `Upgrade: websocket` header: any HTTP client can send it, so the check would be forgeable.
 A socket opened with no payload gets no skip either; refuse such a socket in `onConnect` (`return connectionParams !== undefined`).
 
@@ -5040,17 +5065,17 @@ You need it only to annotate your own server or `websocket` handler.
 
 ## Close codes
 
-| code | reason                               | when                                                          |
-| ---- | ------------------------------------ | ------------------------------------------------------------- |
-| 1001 | `Going away`                         | `dispose()` closes every open socket                          |
-| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                    |
-| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed  |
-| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload |
-| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                           |
-| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error        |
-| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`       |
-| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                |
-| 4429 | `Too many initialisation requests`   | a second `connection_init`                                    |
+| code | reason                               | when                                                                                                                                                 |
+| ---- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1001 | `Going away`                         | `dispose()` closes every open socket                                                                                                                 |
+| 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                                                                                                           |
+| 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed                                                                                         |
+| 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload                                                                                        |
+| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                                                                                                                  |
+| 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error, or a plugin closed the socket with this code (`subgraphAuth`: a socket past its token's age) |
+| 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`                                                                                              |
+| 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                                                                                                       |
+| 4429 | `Too many initialisation requests`   | a second `connection_init`                                                                                                                           |
 
 ## Observe each socket operation
 
@@ -7562,16 +7587,17 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option          | Type                                       | Default    | Effect                                                                                                  |
-| --------------- | ------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------- |
-| `name`          | `string`                                   | required   | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
-| `keys`          | `{ current, previous? }` or a list of keys | required   | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
-| `protect`       | `'all'` or `'federation'`                  | `'all'`    | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
-| `skewSeconds`   | `number`, zero or more                     | `5`        | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
-| `maxTtlSeconds` | `number`, above zero                       | `300`      | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
-| `nonces`        | `KeyValueCache`                            | none       | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
-| `maxBodyBytes`  | whole `number`, above zero                 | `1048576`  | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
-| `now`           | `() => number`                             | `Date.now` | The clock, in milliseconds. For tests.                                                                  |
+| Option                    | Type                                       | Default         | Effect                                                                                                  |
+| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------- |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket opened with a token stays open. See [WebSocket](#websocket).                    |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                  |
 
 ## What `protect` refuses
 
@@ -7598,7 +7624,7 @@ Each is a `401` with `cache-control: no-store`, `www-authenticate: GraxiaSubgrap
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                                                                                                                                    |
 | `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice or without a nonce (with `nonces`), sent with a `GET`, over a body larger than `maxBodyBytes`, or set to expire later than `maxTtlSeconds` allows. |
-| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew.                                                                                                                                                                                   |
+| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew, or a socket sends an operation after its age limit (see [WebSocket](#websocket)).                                                                                                 |
 
 ```json
 {
@@ -7825,8 +7851,16 @@ socket.send(
 );
 ```
 
-- The token is checked when the socket sends its first operation, and holds for the connection: a
-  long-lived subscription is not cut when the token expires.
+- The token is checked when the socket sends its first operation, and holds for the connection, within
+  the age limit below.
+- **A socket does not outlive its token for ever.** From that first operation, the socket lives until
+  the sooner of `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) and the token's expiry
+  plus `skewSeconds`. Then subgraphAuth closes it with `4403` and the reason "The connection outlived its
+  subgraph token: reconnect with a new one.", subscriptions included, and an operation that still
+  arrives past that moment is refused with `SUBGRAPH_TOKEN_EXPIRED`. The router (or any client) reconnects
+  with a new token. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`, and sign tokens with a longer
+  `ttlSeconds`) for sockets that must live longer; a token's own expiry still caps the socket, so a token
+  signed for 30 seconds closes its socket after 35. The timer is cleared when the socket closes.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`
@@ -8726,6 +8760,29 @@ A `401` with the code `SUBGRAPH_TOKEN_EXPIRED`: the signature is good, and the t
 (30 seconds after signing by default) plus the subgraph's `skewSeconds` (5). Sign a new token for each
 call rather than reusing one. If fresh tokens expire, the two machines' clocks differ: synchronize them
 (NTP), or raise `skewSeconds` on the subgraph.
+
+## The connection outlived its subgraph token: reconnect with a new one.
+
+A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
+lives until the sooner of `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by
+default) and the token's expiry plus the skew, so a leaked token cannot keep a socket for ever. Reconnect
+with a new token: a client that reconnects on close resubscribes, but events published while it is disconnected are not replayed. To keep sockets longer, raise
+`maxConnectionAgeSeconds` and sign the tokens with a longer `ttlSeconds` (up to `maxTtlSeconds`).
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	maxTtlSeconds: 3600,
+	maxConnectionAgeSeconds: 3600,
+});
+```
+
+## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
+
+A `GraxiaConfigError` from `subgraphAuth`: the option is zero, negative, fractional, not a number or too
+large for a timer (about 24.8 days). Leave it out to follow `maxTtlSeconds`.
 
 ## The secret of the subgraph key "2026-11" must be at least 32 bytes
 
