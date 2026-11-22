@@ -63,7 +63,7 @@ graxia-router dev listening on http://localhost:4000/
 3. **The first composition.** With `dev.sdl` a subgraph is composed from its file; any other subgraph is asked
    for `{ _service { sdl } }`, or uses the `sdl` the config gives. If it fails, `dev` exits `1`: there is no
    supergraph to serve yet.
-4. **The router,** on `server.port`, `PORT` or `4000`, with the event stream. There are no `/healthz` and `/readyz`
+4. **The router,** on `127.0.0.1` (unless `server.hostname` says otherwise), on `server.port`, `PORT` or `4000`, with the event stream. There are no `/healthz` and `/readyz`
    probes: nothing probes a dev server.
 
 A subgraph that exits later is reported (`[name] exited with code N`); the router keeps running.

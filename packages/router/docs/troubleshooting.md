@@ -117,7 +117,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [graxia-router dev: a watcher failed: \<message>. Restart dev to watch again.](#graxia-router-dev-a-watcher-failed-message-restart-dev-to-watch-again)
 - [graxia-router dev: the event stream at \<path> is open on \<hostname>](#graxia-router-dev-the-event-stream-at-path-is-open-on-hostname)
 - [[\<name>] exited with code N. The router keeps running](#name-exited-with-code-n-the-router-keeps-running)
-- [router config: dev.events is \<path>, which is the router's endpoint](#router-config-devevents-is-path-which-is-the-routers-endpoint)
+- [router config: dev.events is \<path>, which is the router endpoint (path)](#router-config-devevents-is-path-which-is-the-router-endpoint-path)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
 With `NODE_ENV=production` a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
@@ -1091,7 +1091,7 @@ A subgraph started by `dev` ended after the router was up. Requests to its field
 
 ### graxia-router dev: recomposition failed: \<message>
 
-`dev` could not run a recomposition at all (as opposed to a composition error): the temporary supergraph file could not be written, or the router refused the new supergraph (`SUPERGRAPH_REFUSED` on the event stream). The previous supergraph keeps serving and its file is restored. Read the message, fix its cause and save again.
+`dev` could not run a recomposition at all (as opposed to a composition error): an unexpected failure, such as the temporary supergraph file that could not be written. The previous supergraph keeps serving. (A supergraph the router refuses is the case of [the last good supergraph keeps serving](#graxia-router-dev-the-last-good-supergraph-keeps-serving).) Read the message, fix its cause and save again.
 
 ### graxia-router dev: a watcher failed: \<message>. Restart dev to watch again.
 
@@ -1101,9 +1101,9 @@ A file watcher stopped (a watched directory was removed or renamed, or the syste
 
 `server.hostname` makes `dev` listen beyond the loopback address, and the event stream has no authentication and carries file paths. Leave `server.hostname` unset (`dev` then listens on `127.0.0.1`), or set `dev.events` to `false`.
 
-### router config: dev.events is \<path>, which is the router's endpoint
+### router config: dev.events is \<path>, which is the router endpoint (path)
 
-`dev.events` may not be the router's `path` (`/graphql` by default) or a health path (`/healthz`, `/readyz` by default): the stream would hide it. Use another path, such as `/__graxia/dev/events`, or `false`. Exit code `2`.
+The message ends `which is the router endpoint (path)`, `which is the liveness probe (health.livePath)` or `which is the readiness probe (health.readyPath)`. `dev.events` may not be the router's `path` (`/graphql` by default), the liveness probe (`/healthz`) or the readiness probe (`/readyz`): the stream would hide it. Use another path, such as `/__graxia/dev/events`, or `false`. Exit code `2`.
 
 ### dev: cannot watch the files of dev.sdl and dev.watch
 
