@@ -18,6 +18,8 @@ declare module '@softistx/graxia' {
 		SUBGRAPH_TIMEOUT: true;
 		/** Emitted by @softistx/graxia-router: the subgraph answered something that is not a GraphQL response. */
 		SUBGRAPH_BAD_RESPONSE: true;
+		/** Emitted by @softistx/graxia-router: `@stream` on a root field, which no subgraph serves through the router (400). */
+		STREAM_ON_ROOT_FIELD_NOT_SUPPORTED: true;
 	}
 }
 

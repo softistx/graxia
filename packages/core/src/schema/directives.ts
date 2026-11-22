@@ -5,9 +5,10 @@ import {
 } from 'graphql';
 
 /**
- * Adds `@defer` and `@stream` to a schema built from SDL, unless the SDL
- * declares them itself (graphql's SDL builder only adds the directives
- * defined by the specification).
+ * Adds `@defer` and `@stream` to a schema built outside `createSchema`
+ * (from SDL, stitched or federated), unless it declares them itself
+ * (graphql's SDL builder only adds the directives defined by the
+ * specification). `createSchema` calls it too, so both share one copy.
  */
 export function withIncrementalDirectives(
 	schema: GraphQLSchema,

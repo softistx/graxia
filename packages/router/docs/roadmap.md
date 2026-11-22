@@ -47,16 +47,21 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   reported, and a WebSocket stays on the generation that upgraded it until the drain ends (`1001`).
   `router.reload()` and `router.supergraph` ask for or read it. See
   [supergraph and hot reload](./guide/supergraph-and-hot-reload.md).
+- **`@defer` and `@stream` across subgraphs** — core's incremental executor runs over the stitched schema, in
+  `multipart/mixed` and server-sent events: the initial payload leaves before a deferred entity fetch ends,
+  and a client that leaves cancels the pending subgraph fetch. See
+  [`@defer` and `@stream`](./guide/router.md#defer-and-stream).
 
 Not published yet.
 
 ## Next
 
-- `@defer` across subgraphs, and subscriptions over SSE and WebSocket.
+- Subscriptions over SSE and WebSocket.
 - First publish to npm, with `@softistx/graxia-federation`.
 
 ## Later
 
+- `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
 - A query-plan view in GraphiQL.
 
 ## Not planned

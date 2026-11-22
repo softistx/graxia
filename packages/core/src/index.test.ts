@@ -20,6 +20,7 @@ describe('public exports', () => {
 		for (const name of [
 			'createGraxia',
 			'createSchema',
+			'withIncrementalDirectives',
 			'definePlugin',
 			'createStateKey',
 			'getRequestId',

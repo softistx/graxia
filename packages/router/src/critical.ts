@@ -4,6 +4,7 @@ import {
 	type GraxiaOptions,
 } from '@softistx/graxia';
 import type { ExecutionResult } from 'graphql';
+import { deferScope } from './defer-scope';
 
 /**
  * The extension stitching sets to `true` on an error that leaves the whole
@@ -62,4 +63,5 @@ export const criticalErrors = definePlugin({
  */
 export const ROUTER_PLUGINS: NonNullable<GraxiaOptions['internalPlugins']> = [
 	criticalErrors,
+	deferScope,
 ];
