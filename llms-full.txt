@@ -4938,6 +4938,7 @@ createGraxia({
   Any other throw is reported through `onUnexpected` and closes with **1011**.
 - Return an object to send it as the `connection_ack` payload (what `graphql-ws` does).
 - `onDisconnect` runs once for each connection that was acknowledged, whatever the close code.
+- `connectionInitWaitTimeout` runs until the acknowledgement, not only until `connection_init` arrives: a plugin hook or an `onConnect` that has not settled by then closes the socket with 4408.
 - A plugin can gate the connection too, with its `onConnect` hook: it runs at `connection_init`,
   before this option, and `refuse()` closes the socket with **4401** `Unauthorized`. The hook gets
   `connectionParams`, the upgrade `request`, its `state` and the `serverContext`; throwing an

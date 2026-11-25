@@ -81,6 +81,7 @@ async function init(c: Conn, payload: Record<string, unknown> | undefined) {
 		return io.close(CloseCode.InternalError, 'Internal error');
 	}
 	if (permitted === false) return io.close(CloseCode.Forbidden, 'Forbidden');
+	if (c.gone.signal.aborted) return;
 	c.acknowledged = true;
 	await io.send({
 		type: 'connection_ack',
@@ -145,7 +146,7 @@ async function dispatch(c: Conn, message: ClientMessage) {
 
 /**
  * Starts the protocol on an open socket: waits for `connection_init`
- * (`connectionInitWaitTimeout`), acknowledges it, pings every `keepAliveMs`,
+ * (`connectionInitWaitTimeout`, which runs until the acknowledgement), acknowledges it, pings every `keepAliveMs`,
  * runs each `subscribe` as an operation and tears everything down on close.
  */
 export function createConnection(
@@ -166,7 +167,7 @@ export function createConnection(
 		connectionParams: undefined,
 	};
 	const initTimer = setTimeout(() => {
-		if (!c.initReceived)
+		if (!c.acknowledged)
 			io.close(CloseCode.InitTimeout, 'Connection initialisation timeout');
 	}, config.connectionInitWaitTimeout);
 	const pingTimer =
@@ -182,8 +183,8 @@ export function createConnection(
 				const message = parseMessage(raw);
 				if (typeof message === 'string')
 					return io.close(CloseCode.BadRequest, message);
-				if (message.type === 'connection_init') clearTimeout(initTimer);
 				await dispatch(c, message);
+				if (c.acknowledged) clearTimeout(initTimer);
 			} catch (error) {
 				rt.unexpected.report(error, ws.data.state, 'request');
 				io.close(CloseCode.InternalError, 'Internal error');

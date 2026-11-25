@@ -101,7 +101,7 @@ export interface OnRequestDone {
  * and before `subscriptions.ws.onConnect`. `refuse` closes the socket with
  * 4401 `Unauthorized` and ends the stage; later plugins' hooks and the
  * option do not run. Throwing an `exposedError` closes with 4403, any other
- * error with 4500 (reported to `onUnexpected`).
+ * error with 1011 (reported to `onUnexpected`).
  */
 export interface OnConnectPayload extends WithServerContext {
 	/** The upgrade request (the `onRequest` hooks already ran on it). */

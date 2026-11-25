@@ -98,6 +98,23 @@ describe('the onConnect plugin hook', () => {
 		expect((await unexpected.closed).code).toBe(1011);
 	});
 
+	test('a hook that never settles closes the socket on connectionInitWaitTimeout', async () => {
+		const plugin = definePlugin({
+			name: 'hang',
+			onConnect: () => new Promise<void>(() => {}),
+		});
+		const { url } = start({
+			plugins: [plugin],
+			subscriptions: { ws: { connectionInitWaitTimeout: 100 } },
+		});
+		const socket = raw(url);
+		await socket.send({ type: 'connection_init' });
+		expect(await socket.closed).toMatchObject({
+			code: 4408,
+			reason: 'Connection initialisation timeout',
+		});
+	});
+
 	test('a refused socket never counts as acknowledged: onDisconnect does not run', async () => {
 		let disconnects = 0;
 		const plugin = definePlugin({
