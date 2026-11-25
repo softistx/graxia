@@ -54,16 +54,17 @@ a deliberate change, named in its PR. Up to 0.14 the packages were published as 
 
 Three files are generated and never edited by hand; a spec fails when one is stale.
 
-| script                    | owns                                                      | command                            |
-| ------------------------- | --------------------------------------------------------- | ---------------------------------- |
-| `scripts/plugin-index.ts` | `plugins/graxia/skills/use-graxia/references/packages.md` | `bun run plugin:index` (`--check`) |
-| `scripts/llms.ts`         | `llms.txt` and `llms-full.txt` at the repository root     | `bun run llms` (`--check`)         |
+| script                         | owns                                                       | command                                                            |
+| ------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| `scripts/plugin-index.ts`      | `plugins/graxia/skills/use-graxia/references/packages.md`  | `bun run plugin:index` (`--check`)                                 |
+| `scripts/llms.ts`              | `llms.txt` and `llms-full.txt` at the repository root      | `bun run llms` (`--check`)                                         |
+| `codegen-fixture/generated.ts` | `packages/core/src/schema/` and `packages/federation/src/` | `bun run codegen:fixture` in the package (`codegen:fixture:check`) |
 
 Run them after a change to a published package's `package.json` (version, description, peers,
 `exports`), its public exports, its README, `docs/guide/*.md` or `docs/troubleshooting*.md`.
 `bun run changeset:version` regenerates them too: commit the result on the Version PR branch, or the
 stale specs fail. `llms.ts` writes two files, `llms.txt` and `llms-full.txt`. `bun test ./scripts/` (in CI)
-runs `plugin-index.spec.ts`, `llms.spec.ts`, `plugin-manifests.spec.ts` and `private-links.spec.ts`. The index reads the
+runs `plugin-index.spec.ts`, `llms.spec.ts`, `codegen-fixtures.spec.ts`, `plugin-manifests.spec.ts` and `private-links.spec.ts`. The index reads the
 public names from the source of each `exports` entry; the roadmap pages are not in `llms*.txt`.
 
 The repository and the packages are private, so a shipped file (README, `docs/`, the plugin, `llms*.txt`, a changeset) never links to
