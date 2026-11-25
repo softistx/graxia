@@ -844,15 +844,86 @@ describe('subgraphAuth: onRefused', () => {
 
 	test('the reason has control and non-ASCII characters escaped and is cut', () => {
 		expect(escapeReason('a\nb\u00e9')).toBe('a\\u{a}b\\u{e9}');
+		// A literal backslash is escaped too, so typed text cannot pass for an escape.
+		expect(escapeReason('\\u{a}')).toBe('\\u{5c}u{a}');
 		expect(escapeReason('x'.repeat(500))).toHaveLength(201);
 	});
 
-	test('the reason is never in the answer', async () => {
-		const graxia = subgraph({ onRefused: () => {} });
+	test('the reason is never in the answer, over HTTP', async () => {
+		const seen: Seen[] = [];
+		const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
 		const answer = await post(graxia, bodyOf('{ hello }'), {
 			[SUBGRAPH_TOKEN_HEADER]: 'nonsense',
 		});
+		expect(seen).toHaveLength(1);
+		expect(JSON.stringify(answer)).not.toContain(seen[0]?.reason);
 		expect(JSON.stringify(answer)).not.toContain('segments');
+	});
+
+	test('the HTTP path calls the callback exactly once', async () => {
+		const seen: Seen[] = [];
+		const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
+		await post(graxia, bodyOf('{ hello }'));
+		expect(seen).toHaveLength(1);
+	});
+
+	describe('on the onValidate path', () => {
+		const servers: { stop(force?: boolean): unknown }[] = [];
+		afterEach(() => {
+			for (const server of servers.splice(0)) server.stop(true);
+		});
+
+		test('a missing token under protect federation: once, with its code and reason, and not in the answer', async () => {
+			const seen: Seen[] = [];
+			const graxia = subgraph({
+				protect: 'federation',
+				onRefused: (call) => void seen.push(call),
+			});
+			const answer = await post(graxia, bodyOf('{ _service { sdl } }'));
+			expect(seen).toHaveLength(1);
+			expect(seen[0]?.code).toBe('SUBGRAPH_TOKEN_REQUIRED');
+			expect(seen[0]?.reason).toBe('the request has no subgraph token');
+			expect(JSON.stringify(answer)).not.toContain(seen[0]?.reason);
+		});
+
+		test('a refused socket operation: once, with its code and reason, and not in the answer', async () => {
+			const seen: Seen[] = [];
+			const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
+			const messages = await socketRun(
+				servers,
+				graxia,
+				{ graxiaSubgraphToken: 'nonsense' },
+				['{ hello }'],
+			);
+			expect(seen).toHaveLength(1);
+			expect(seen[0]?.code).toBe('SUBGRAPH_TOKEN_INVALID');
+			expect(seen[0]?.reason).toBe('the token does not have 4 or 5 segments');
+			expect(socketErrorCode(messages.find((m) => m['id'] === '0'))).toBe(
+				'SUBGRAPH_TOKEN_INVALID',
+			);
+			expect(JSON.stringify(messages)).not.toContain(seen[0]?.reason);
+		});
+
+		test('a throwing callback leaves the refusal unchanged', async () => {
+			const graxia = subgraph({
+				protect: 'federation',
+				onRefused: () => {
+					throw new Error('boom');
+				},
+			});
+			const answer = await post(graxia, bodyOf('{ _service { sdl } }'));
+			expect(answer.status).toBe(401);
+			expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+			const messages = await socketRun(
+				servers,
+				graxia,
+				{ graxiaSubgraphToken: 'nonsense' },
+				['{ hello }'],
+			);
+			expect(socketErrorCode(messages.find((m) => m['id'] === '0'))).toBe(
+				'SUBGRAPH_TOKEN_INVALID',
+			);
+		});
 	});
 });
 

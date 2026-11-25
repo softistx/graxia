@@ -16,10 +16,10 @@ export interface Refusal {
 
 const MAX_REASON_LENGTH = 200;
 
-/** A reason made safe to log: control and non-ASCII characters escaped as `\u{…}`, cut at 200 characters. */
+/** A reason made safe to log: control, non-ASCII and backslash characters escaped as `\u{…}`, cut at 200 characters. */
 export function escapeReason(reason: string): string {
 	const escaped = reason.replace(
-		/[^\x20-\x7e]/gu,
+		/[^\x20-\x7e]|\\/gu,
 		(char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
 	);
 	return escaped.length > MAX_REASON_LENGTH

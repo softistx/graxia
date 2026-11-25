@@ -49,7 +49,7 @@ const graxia = createGraxia({
 | `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams). |
 | `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                |
 | `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                     |
-| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it. See [See why a call was refused](#see-why-a-call-was-refused).                               |
+| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).     |
 | `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                      |
 
 ## What `protect` refuses
@@ -112,8 +112,8 @@ subgraphAuth({
 
 The `reason` is for your logs and is never sent to the caller. It is the verifier's reason (or, for the
 checks around it, such as a used nonce, a `GET` or a body over `maxBodyBytes`, a short phrase) with
-control and non-ASCII characters escaped as `\u{…}` and cut at 200 characters, so it is safe in a log line. The
-callback is awaited before the refusal is answered; keep it fast. A callback that throws or rejects is
+control, non-ASCII and backslash characters escaped as `\u{…}` and cut at 200 characters, so it is safe in a log line. The
+callback is awaited before the refusal is answered, so keep it fast and bounded: a callback that never settles holds the 401. A callback that throws or rejects is
 ignored: the refusal is answered as usual. It is not called for an event stream that ends at its age
 limit, which is not a refusal of a call.
 
