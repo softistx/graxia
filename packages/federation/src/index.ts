@@ -1,4 +1,4 @@
-export type { SubgraphAuthOptions } from './auth/options';
+export type { RefusedCall, SubgraphAuthOptions } from './auth/options';
 export { subgraphAuth } from './auth/subgraph-auth';
 export type { SubgraphSchemaOptions } from './create-subgraph-schema';
 export { createSubgraphSchema } from './create-subgraph-schema';

@@ -192,6 +192,7 @@ const graxia = createGraxia({
 				current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 			},
 			// protect: 'federation' keeps the public fields open
+			// onRefused: ({ code, reason }) => logger.warn({ code, reason }), to see why a call was refused; the refusal waits for it, so keep it fast and bounded
 		}),
 	],
 });

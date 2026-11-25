@@ -330,7 +330,7 @@ Otherwise, check in this order:
   default) is refused until it is within that life. Sign with a shorter `ttlSeconds`, or raise
   `maxTtlSeconds`. A router whose clock runs far ahead of the subgraph's gives this too.
 
-To read the reason on the subgraph's side:
+To read the reason on the subgraph's side, pass `onRefused` to `subgraphAuth` (see [See why a call was refused](./guide/securing-a-subgraph.md#see-why-a-call-was-refused)), or check a token yourself:
 
 ```ts
 import { verifySubgraphToken } from '@softistx/graxia-federation/token';

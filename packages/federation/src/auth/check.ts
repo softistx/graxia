@@ -42,6 +42,7 @@ async function spendNonce(
 	if (verdict.nonce === undefined) {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
+			reason: 'the token has no nonce and this subgraph keeps a nonce cache',
 			fix: 'This subgraph keeps a nonce cache: sign each call with signSubgraphToken({ nonce: true }).',
 		});
 	}
@@ -57,6 +58,7 @@ async function spendNonce(
 	if (!fresh) {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
+			reason: 'the nonce was already used',
 			fix: 'This token was already used: sign a new token, with a new nonce, for each call.',
 		});
 	}
@@ -67,7 +69,9 @@ const standingOf = (
 	config: ResolvedSubgraphAuth,
 	verdict: SubgraphTokenVerdict,
 ): Standing | Promise<Standing> =>
-	verdict.ok ? spendNonce(config, verdict) : refused({ code: verdict.code });
+	verdict.ok
+		? spendNonce(config, verdict)
+		: refused({ code: verdict.code, reason: verdict.reason });
 
 /** Checks the token of an HTTP call against the body the request carries. */
 export async function checkHttp(
@@ -78,18 +82,20 @@ export async function checkHttp(
 	if (request.method !== 'POST') {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
+			reason: `the method is ${request.method}, not POST`,
 			fix: 'Send a signed call with POST: the token covers the request body, and a GET has none.',
 		});
 	}
 	// The shape and the key id first: a token that cannot be right costs no body read and no hash.
 	const opened = openToken(token, config.keys);
 	if (typeof opened === 'string') {
-		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
 	const body = await readBody(request, config.maxBodyBytes);
 	if (!body) {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
+			reason: `the body is over ${config.maxBodyBytes} bytes`,
 			fix: `The body is over the ${config.maxBodyBytes} bytes subgraphAuth hashes; send a smaller operation or raise maxBodyBytes (and limits.bodyBytes).`,
 		});
 	}
@@ -121,11 +127,14 @@ async function checkSocket(
 	token: unknown,
 ): Promise<Standing> {
 	if (token === undefined || token === null) {
-		return refused({ code: 'SUBGRAPH_TOKEN_REQUIRED' });
+		return refused({
+			code: 'SUBGRAPH_TOKEN_REQUIRED',
+			reason: 'the connection_init payload has no token',
+		});
 	}
 	const opened = openToken(token, config.keys);
 	if (typeof opened === 'string') {
-		return refused({ code: 'SUBGRAPH_TOKEN_INVALID' });
+		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
 	return standingOf(
 		config,
