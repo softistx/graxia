@@ -220,7 +220,7 @@ await fetch('https://products.internal/graphql', {
 ```
 
 The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
-life a token may claim, a nonce cache against replay and the WebSocket form (a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
+life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
 ## Compose a supergraph

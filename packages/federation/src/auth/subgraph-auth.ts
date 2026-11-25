@@ -24,6 +24,11 @@ const REQUIRED: Refusal = {
 	reason: 'the request has no subgraph token',
 };
 
+const SOCKET_REQUIRED: Refusal = {
+	code: 'SUBGRAPH_TOKEN_REQUIRED',
+	reason: 'the connection_init has no payload, so no token',
+};
+
 /** A WebSocket handshake is a GET: an `Upgrade` header on a POST is an HTTP call like any other. */
 const isUpgrade = (request: Request): boolean =>
 	request.method === 'GET' &&
@@ -43,9 +48,12 @@ const isUpgrade = (request: Request): boolean =>
  * - `_service { sdl }` therefore answers signed calls only, and answers them
  *   when `introspection` is off too: the router reads the SDL in production.
  * - Over a WebSocket the token comes in the `connection_init` payload
- *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
- *   socket's first operation and holds for the connection, a refusal
- *   included: a refused socket reconnects with a new token.
+ *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at
+ *   `connection_init`, before the acknowledgement (needs `@softistx/graxia`
+ *   0.18): a wrong token, or none under `protect: 'all'`, closes the socket
+ *   with 4401. Under `protect: 'federation'` an unsigned socket still opens
+ *   and only its federation fields are refused. The standing holds for the
+ *   connection: a refused socket reconnects with a new token.
  * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
  *   default) from its first operation, whatever its token's expiry (which
  *   only gates the acceptance): then it closes with 4403, and an operation
@@ -55,7 +63,7 @@ const isUpgrade = (request: Request): boolean =>
  *   ends with a last `next` event whose error has the code
  *   `SUBGRAPH_TOKEN_EXPIRED`, then `complete`.
  * - `nonces` makes each token single-use.
- * - `onRefused` is told of each refused call (its code, a log-safe reason, the
+ * - `onRefused` is told of each refused call (a socket refused at `connection_init` included) (its code, a log-safe reason, the
  *   request), for logs and metrics; it never changes the answer.
  *
  * Put it first in `plugins`.
@@ -111,6 +119,21 @@ export function subgraphAuth(
 			else {
 				await report(request, standing.refusal);
 				respond(refusalResponse(request, standing.refusal));
+			}
+		},
+		// A socket is judged once, at connection_init, before the acknowledgement:
+		// a wrong token (or none, under protect: 'all') closes it with 4401. The
+		// standing is kept per payload object, so the operations reuse it and the
+		// token's nonce is spent once.
+		async onConnect({ connectionParams, request, refuse }) {
+			// No payload, no token: the same refusal as a payload without one.
+			const standing = connectionParams
+				? await checkSocket(connectionParams)
+				: ({ signed: false, refusal: SOCKET_REQUIRED } as const);
+			if (standing.signed) return;
+			if (everything || standing.refusal.code !== 'SUBGRAPH_TOKEN_REQUIRED') {
+				await report(request, standing.refusal);
+				refuse();
 			}
 		},
 		async onParams({ state, connectionParams }) {

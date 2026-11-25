@@ -286,7 +286,9 @@ several keys. An empty tuple is refused too.
 A `401` with the code `SUBGRAPH_TOKEN_REQUIRED`, from `subgraphAuth`: the request has no
 `x-graxia-subgraph-token` header (over a WebSocket, no `graxiaSubgraphToken` in the `connection_init`
 payload). With `protect: 'all'` every unsigned request gets it; with `protect: 'federation'`, only a
-document that selects `_entities` or `_service`.
+document that selects `_entities` or `_service`. Over a WebSocket, `protect: 'all'` refuses at
+`connection_init`: the socket closes with `4401` `Unauthorized` and no `connection_ack`, so a client sees a
+close code, not an error message (the subgraph's `onRefused` hears the code and the reason).
 
 Query the router instead. A script or a test that has to call the subgraph signs its call:
 
@@ -359,7 +361,8 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 ## The connection outlived its subgraph token: reconnect with a new one.
 
-A `ws` WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+A `ws` WebSocket closed with the code `4403` (a socket closed with `4401` was refused at `connection_init`:
+see "This subgraph answers calls signed by its router only." and "The subgraph token is not valid."), or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
 lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
 its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
