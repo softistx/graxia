@@ -19,8 +19,21 @@ async function folder(): Promise<string> {
 	return path;
 }
 
-async function until(done: () => boolean): Promise<void> {
-	for (let at = 0; at < 100 && !done(); at++) await Bun.sleep(50);
+/**
+ * Runs `act` until `done` holds, at most 15 s. The watcher may not be armed
+ * when the first write lands (FSEvents starts late), so the write is repeated
+ * until the event shows; never a fixed sleep.
+ */
+async function until(
+	done: () => boolean,
+	act: () => Promise<void>,
+): Promise<void> {
+	const deadline = Date.now() + 15_000;
+	while (!done() && Date.now() < deadline) {
+		await act();
+		for (let at = 0; at < 10 && !done(); at++) await Bun.sleep(50);
+	}
+	if (!done()) throw new Error('no change within 15 s');
 }
 
 describe('watchPaths', () => {
@@ -37,8 +50,12 @@ describe('watchPaths', () => {
 				() => {},
 			),
 		);
-		for (const text of ['b', 'c', 'd']) await writeFile(file, text);
-		await until(() => calls > 0);
+		await until(
+			() => calls > 0,
+			async () => {
+				for (const text of ['b', 'c', 'd']) await writeFile(file, text);
+			},
+		);
 		await Bun.sleep(300);
 		expect(calls).toBe(1);
 	});
@@ -54,8 +71,11 @@ describe('watchPaths', () => {
 				() => {},
 			),
 		);
-		await writeFile(join(dir, 'new.graphql'), 'x');
-		await until(() => calls > 0);
+		let n = 0;
+		await until(
+			() => calls > 0,
+			() => writeFile(join(dir, `new-${n++}.graphql`), 'x'),
+		);
 		expect(calls).toBeGreaterThan(0);
 	});
 

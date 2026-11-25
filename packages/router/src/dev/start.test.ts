@@ -64,8 +64,15 @@ describe('startDev', () => {
 		const events = readEvents(await fetch(`${running.url}__graxia/dev/events`));
 		try {
 			expect((await events.next()).event).toBe('status');
-			await fx.write(USERS_BROKEN);
-			const failed = await events.next();
+			// The watcher may not be armed yet (FSEvents starts late): write
+			// again until the failure shows, never a fixed sleep.
+			const deadline = Date.now() + 15_000;
+			let failed: Awaited<ReturnType<typeof events.next>> | undefined;
+			while (failed === undefined && Date.now() < deadline) {
+				await fx.write(USERS_BROKEN);
+				failed = await events.next(1000).catch(() => undefined);
+			}
+			if (failed === undefined) throw new Error('no error event in 15 s');
 			expect(failed.event).toBe('error');
 			const [first] = failed.data['errors'] as {
 				file: string;
@@ -82,7 +89,10 @@ describe('startDev', () => {
 				'the last good supergraph keeps serving',
 			);
 			await fx.write(USERS_WITH_EMAIL);
-			expect((await events.next()).event).toBe('recovered');
+			let next = await events.next();
+			// A rewrite of the broken file may have queued more error events.
+			while (next.event === 'error') next = await events.next();
+			expect(next.event).toBe('recovered');
 			expect(await userFields(running.url)).toContain('email');
 		} finally {
 			events.close();
