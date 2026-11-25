@@ -109,7 +109,9 @@ describe('an event stream that reaches its age limit', () => {
 		);
 		const first = await upstream.next();
 		expect(first.done).toBe(false);
-		expect((first.value as { errors?: unknown[] }).errors).toHaveLength(1);
+		expect(
+			(first.value as { errors?: readonly unknown[] }).errors,
+		).toHaveLength(1);
 		expect(await upstream.next()).toEqual({
 			done: false,
 			value: { data: { tick: 2 } },

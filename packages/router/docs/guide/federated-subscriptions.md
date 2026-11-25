@@ -88,7 +88,7 @@ subscription {
   from the client, signs a new token and reopens the subscription as it does for a socket: the client's
   stream goes on, and events published between the two are missed. The same bounds apply (a reopening that
   fails, or a reopened stream that ends within 500 ms, ends the stream with `SUBGRAPH_UNAVAILABLE`). A
-  `complete` without that error is a real end and is not reopened.
+  `complete` without that error is a real end and is not reopened, and a coded error followed by more events is not an age limit: the router passes it to the client and keeps reading.
 - **The subgraph fails mid-stream.** The error reaches the client as the last result. In production it
   is masked as any subgraph error is (see [errors and masking](./errors.md)).
 - **The client leaves, or the router is disposed.** The upstream is closed: the `sse` request is
