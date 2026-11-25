@@ -48,13 +48,9 @@ export function payloadStream(init: PayloadStreamInit): {
 	let finished = false;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const { promise: done, resolve } = Promise.withResolvers<void>();
-	const onStopped = () => resolveStop('stop');
-	let resolveStop!: (value: 'stop') => void;
-	const stopped = new Promise<'stop'>((resolvePromise) => {
-		resolveStop = resolvePromise;
-		if (init.stop.aborted) resolveStop('stop');
-		else init.stop.addEventListener('abort', onStopped, { once: true });
-	});
+	/** Wakes the pull waiting on the source: one waiter per pull, never a promise that lives as long as the stream. */
+	let wake: (() => void) | undefined;
+	let released: Promise<unknown> | undefined;
 	const body = new ReadableStream<Uint8Array>(
 		{
 			start(controller) {
@@ -69,21 +65,23 @@ export function payloadStream(init: PayloadStreamInit): {
 					} catch {
 						// The client already cancelled.
 					}
-					init.stop.removeEventListener('abort', onStopped);
 					init.stop.removeEventListener('abort', onAbort);
 					try {
 						init.release();
 					} catch {
 						// Releasing must not keep `done` pending.
 					}
-					// A throw or a rejection of `return()` must not keep `done` pending either.
+					// `return()` of a source suspended in an await waits for its pending
+					// `next`: it is fired, once, and never awaited, so `done` cannot hang on it.
 					try {
-						Promise.resolve(init.source.return?.())
-							.catch(() => {})
-							.finally(resolve);
+						released ??= Promise.resolve(init.source.return?.()).catch(
+							() => {},
+						);
 					} catch {
-						resolve();
+						// A throwing `return()` must not keep `done` pending.
 					}
+					wake?.();
+					resolve();
 				};
 				const onAbort = () => finish(true);
 				init.stop.addEventListener('abort', onAbort, { once: true });
@@ -102,9 +100,16 @@ export function payloadStream(init: PayloadStreamInit): {
 				const pending = init.scope(() => init.source.next());
 				pending.catch(() => {});
 				try {
-					const step = await Promise.race([pending, stopped]);
-					if (finished) return;
-					if (step === 'stop' || step.done) return finish(true);
+					const waiter = Promise.withResolvers<'wake'>();
+					wake = () => waiter.resolve('wake');
+					let step: IteratorResult<unknown, unknown> | 'wake';
+					try {
+						step = await Promise.race([pending, waiter.promise]);
+					} finally {
+						wake = undefined;
+					}
+					if (finished || step === 'wake') return;
+					if (step.done) return finish(true);
 					const data = await init.scope(() => init.prepare(step.value));
 					if (!finished) controller.enqueue(init.format.chunk(data));
 				} catch (error) {
