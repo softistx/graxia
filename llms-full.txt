@@ -7900,6 +7900,7 @@ socket's limit), then the `complete` event, and closes it.
   client sees no end, as for a socket closed with `4403` (events published between the two are missed; see
   the router's "Federated subscriptions" guide). A plain `complete`, without the coded error, is a real end
   and is not reopened.
+- The code ends a stream only when the stream reached its age: the router treats it as that end only when the coded event is followed by `complete`; a coded error followed by more events is passed on to the client.
 - Any other client sees the coded error and resubscribes with a new token.
 - An unsigned stream (`protect: 'federation'`) is not bounded.
 
@@ -8798,13 +8799,13 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 ## The connection outlived its subgraph token: reconnect with a new one.
 
-A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+A `ws` WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
 lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
 its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
 subscriptions on this close with a new token (events published meanwhile are missed). Any other client
 reconnects with a new token: one that reconnects on close resubscribes, but events published while it is
-disconnected are not replayed. To keep sockets longer, raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
+disconnected are not replayed. An event stream has the same limit: see [the last event of an event-stream subscription](#the-subgraph-token-has-expired-the-last-event-of-an-event-stream-subscription). To keep sockets longer, raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
 
 ```ts
 subgraphAuth({
@@ -8815,7 +8816,7 @@ subgraphAuth({
 });
 ```
 
-## The subgraph token has expired. (the last event of a server-sent-events subscription)
+## The subgraph token has expired. (the last event of an event-stream subscription)
 
 A signed subscription over `text/event-stream` ended with a `next` event whose error has the code
 `SUBGRAPH_TOKEN_EXPIRED`, then `complete`: it reached `maxConnectionAgeSeconds`. `@softistx/graxia-router`
@@ -12408,11 +12409,11 @@ subscription {
   subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
-- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket is reopened at its age limit (see below); its payload has
+- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket or an `sse` stream is reopened at its age limit (see below); its payload has
   `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation. `onSubgraphResponse` runs for each
   event; `onSubgraphError` runs when the subscription fails. A `retry()` from `onSubgraphError` is
   ignored: a stream that began cannot be replayed, the error stands. A result a hook sets there is the
-  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket reopened at its age limit, when that socket is replaced.
+  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket or an `sse` stream reopened at its age limit, when that connection is replaced.
   See [router plugins](./router-plugins.md).
 
 ## Opening, ending and leaving
@@ -15099,7 +15100,7 @@ A failure before the acknowledgement reads `could not be reached` instead. See [
 
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
-The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
+The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). An `sse` stream that reaches its age limit ends with the coded `SUBGRAPH_TOKEN_EXPIRED` event then `complete`, and is reopened the same way (see the entry below). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
 
 ### The subgraph token has expired. (the end of an `sse` subscription)
 

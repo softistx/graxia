@@ -359,13 +359,13 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 ## The connection outlived its subgraph token: reconnect with a new one.
 
-A WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+A `ws` WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
 lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
 its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
 subscriptions on this close with a new token (events published meanwhile are missed). Any other client
 reconnects with a new token: one that reconnects on close resubscribes, but events published while it is
-disconnected are not replayed. To keep sockets longer, raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
+disconnected are not replayed. An event stream has the same limit: see [the last event of an event-stream subscription](#the-subgraph-token-has-expired-the-last-event-of-an-event-stream-subscription). To keep sockets longer, raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
 
 ```ts
 subgraphAuth({
@@ -376,7 +376,7 @@ subgraphAuth({
 });
 ```
 
-## The subgraph token has expired. (the last event of a server-sent-events subscription)
+## The subgraph token has expired. (the last event of an event-stream subscription)
 
 A signed subscription over `text/event-stream` ended with a `next` event whose error has the code
 `SUBGRAPH_TOKEN_EXPIRED`, then `complete`: it reached `maxConnectionAgeSeconds`. `@softistx/graxia-router`

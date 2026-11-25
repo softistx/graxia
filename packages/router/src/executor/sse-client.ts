@@ -91,6 +91,8 @@ export interface SseRequest {
 	readonly transport: Transport;
 	/** Aborted when the client leaves. */
 	readonly client: AbortSignal | undefined;
+	/** A reopening: an answer that is not an event stream is a refusal (`SUBGRAPH_UNAVAILABLE`), not a result. */
+	readonly reopening?: boolean | undefined;
 }
 
 /**
@@ -101,7 +103,7 @@ export interface SseRequest {
  */
 export async function openSse(
 	target: SubgraphTarget,
-	{ body, headers, transport, client }: SseRequest,
+	{ body, headers, transport, client, reopening }: SseRequest,
 ): Promise<Upstream> {
 	const { subgraph } = target;
 	const open = link(target, client);
@@ -139,6 +141,13 @@ export async function openSse(
 		// A refusal before the first event: a GraphQL body (or a failure to name).
 		try {
 			const refused = await readResult(response, subgraph);
+			if (reopening)
+				throw new SubgraphError(
+					'SUBGRAPH_UNAVAILABLE',
+					subgraph,
+					`The ${subgraph} subgraph refused to reopen the subscription (HTTP ${status}).`,
+					{ cause: refused },
+				);
 			const once = [refused][Symbol.iterator]();
 			return {
 				status,
@@ -152,6 +161,24 @@ export async function openSse(
 	}
 	const events = readEvents(response.body, aborted);
 	let closed = false;
+	// An event read ahead to tell the age end from a coded error followed by more data.
+	let held: SseEvent | undefined;
+	const read = async (): Promise<SseEvent | undefined> => {
+		if (held) {
+			const event = held;
+			held = undefined;
+			return event;
+		}
+		const step = await events.next();
+		return step.done ? undefined : step.value;
+	};
+	/** Whether the stream ends (or completes) right after the event just read; anything else is kept for the next read. */
+	const endsAfter = async (): Promise<boolean> => {
+		const after = await read();
+		if (after === undefined || after.event === 'complete') return true;
+		held = after;
+		return false;
+	};
 	return {
 		status,
 		headers: response.headers,
@@ -159,13 +186,13 @@ export async function openSse(
 			if (closed) return DONE;
 			try {
 				for (;;) {
-					const step = await events.next();
-					if (step.done) throw closedEarly(subgraph);
-					if (step.value.event === 'complete') return DONE;
-					if (step.value.event === 'next') {
-						const result = resultOf(step.value.data, subgraph);
-						// The subgraph's age limit: its last result, before the `complete`. The stream is replaced, not shown.
-						if (isAgeEnd(result)) {
+					const event = await read();
+					if (!event) throw closedEarly(subgraph);
+					if (event.event === 'complete') return DONE;
+					if (event.event === 'next') {
+						const result = resultOf(event.data, subgraph);
+						// The subgraph's age limit: a coded result that the `complete` follows. The stream is replaced, not shown.
+						if (isAgeEnd(result) && (await endsAfter())) {
 							closed = true;
 							open.abort();
 							await events.return().catch(() => {});

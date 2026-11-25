@@ -56,11 +56,11 @@ subscription {
   subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
-- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket is reopened at its age limit (see below); its payload has
+- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket or an `sse` stream is reopened at its age limit (see below); its payload has
   `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation. `onSubgraphResponse` runs for each
   event; `onSubgraphError` runs when the subscription fails. A `retry()` from `onSubgraphError` is
   ignored: a stream that began cannot be replayed, the error stands. A result a hook sets there is the
-  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket reopened at its age limit, when that socket is replaced.
+  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket or an `sse` stream reopened at its age limit, when that connection is replaced.
   See [router plugins](./router-plugins.md).
 
 ## Opening, ending and leaving

@@ -18,6 +18,13 @@ const isStream = (
 
 const EXPIRED = Symbol('expired');
 
+/** The error an aged stream ends with: the expiry code, worded for a stream. */
+const ageError = () =>
+	refusalError({
+		...OVER_AGE_REFUSAL,
+		fix: 'This stream outlived its token: subscribe again with a new token. A stream lives at most maxConnectionAgeSeconds after it opens.',
+	});
+
 const DONE: IteratorResult<unknown, void> = { done: true, value: undefined };
 
 /**
@@ -56,13 +63,19 @@ export function boundStream(
 		released ??= Promise.resolve(source.return?.(value)).catch(() => {});
 		return released;
 	};
+	/** The age is reached: the source is released, once, and the stream fails with the expiry error. */
+	const expire = (): never => {
+		finish();
+		void release();
+		throw ageError();
+	};
 	const bounded: AsyncIterableIterator<unknown> = {
 		[Symbol.asyncIterator]: () => bounded,
 		async next() {
 			if (over) return DONE;
+			if (expired) return expire();
 			const waiter = Promise.withResolvers<typeof EXPIRED>();
 			wake = () => waiter.resolve(EXPIRED);
-			if (expired) wake();
 			const pending = source.next();
 			pending.catch(() => {});
 			let step: IteratorResult<unknown, unknown> | typeof EXPIRED;
@@ -74,14 +87,7 @@ export function boundStream(
 			} finally {
 				wake = undefined;
 			}
-			if (step === EXPIRED) {
-				finish();
-				void release();
-				throw refusalError({
-					...OVER_AGE_REFUSAL,
-					fix: 'This stream outlived its token: subscribe again with a new token. A stream lives at most maxConnectionAgeSeconds after it opens.',
-				});
-			}
+			if (step === EXPIRED) return expire();
 			if (step.done) finish();
 			return step;
 		},

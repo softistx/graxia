@@ -222,4 +222,20 @@ describe('boundStream', () => {
 		expect(await bounded.next()).toEqual({ done: true, value: undefined });
 		clear.mockRestore();
 	});
+
+	test('does not pull the source again once the age is reached', async () => {
+		let pulls = 0;
+		const bounded = stream$(
+			async () => {
+				pulls++;
+				return { done: false, value: pulls };
+			},
+			() => {},
+		);
+		expect(await bounded.next()).toEqual({ done: false, value: 1 });
+		await new Promise((resolve) => setTimeout(resolve, 120));
+		const failure = await bounded.next().catch((error) => error);
+		expect(failure.extensions.code).toBe('SUBGRAPH_TOKEN_EXPIRED');
+		expect(pulls).toBe(1);
+	});
 });

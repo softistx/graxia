@@ -218,6 +218,7 @@ export async function subscribeSubgraph(
 						headers: fresh,
 						transport: fetchOf.send,
 						client: request.client,
+						reopening: true,
 					})
 				: openWs(options, wsRequest(request, fresh));
 		};

@@ -335,6 +335,7 @@ socket's limit), then the `complete` event, and closes it.
   client sees no end, as for a socket closed with `4403` (events published between the two are missed; see
   the router's "Federated subscriptions" guide). A plain `complete`, without the coded error, is a real end
   and is not reopened.
+- The code ends a stream only when the stream reached its age: the router treats it as that end only when the coded event is followed by `complete`; a coded error followed by more events is passed on to the client.
 - Any other client sees the coded error and resubscribes with a new token.
 - An unsigned stream (`protect: 'federation'`) is not bounded.
 
