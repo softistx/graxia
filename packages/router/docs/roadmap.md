@@ -7,7 +7,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 ## Later
 
 - `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.
-- Reconnecting a subscription when its upstream drops (other than at a socket's age limit, which is reopened), with the events replayed from the last one seen: today the stream ends with `SUBGRAPH_UNAVAILABLE` and the client resubscribes.
+- Reconnecting a subscription when its upstream drops (other than at the age limit of a socket or an event stream, which is reopened), with the events replayed from the last one seen: today the stream ends with `SUBGRAPH_UNAVAILABLE` and the client resubscribes.
 - One upstream socket shared by several subscriptions to the same subgraph.
 
 ## Not planned
@@ -16,6 +16,10 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 - A runtime other than Bun.
 
 ## Shipped
+
+- **A signed `sse` subscription is reopened at its subgraph's age limit** — a subgraph's `subgraphAuth` ends a
+  signed event stream at `maxConnectionAgeSeconds` with a `SUBGRAPH_TOKEN_EXPIRED` error and a `complete`; the
+  router signs a new token and reopens it, as for a `ws` socket closed with `4403`, and the client sees no end.
 
 - **Router hardening** — a supergraph `url` is read over https outside localhost (`allowInsecure` opts out), its redirects too, and its body is capped (`maxBytes`, 10 MiB), with the supergraph documented as a trust root. `router.dispose()` also disposes `routerMcp`. A `ws` subscription survives its subgraph's socket age limit: the router reopens the upstream with a new token on a `4403` (events published meanwhile are missed). See [federated subscriptions](./guide/federated-subscriptions.md).
 

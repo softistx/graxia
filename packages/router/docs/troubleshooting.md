@@ -329,7 +329,15 @@ A failure before the acknowledgement reads `could not be reached` instead. See [
 
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
-The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
+The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). An `sse` stream that reaches its age limit ends with the coded `SUBGRAPH_TOKEN_EXPIRED` event then `complete`, and is reopened the same way (see the entry below). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
+
+### The subgraph token has expired. (the end of an `sse` subscription)
+
+Not an error the router shows: a signed event stream that reaches its subgraph's `maxConnectionAgeSeconds`
+ends with a `next` event carrying the code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`, and the router reopens
+it with a new token. You see it only when a stream is reopened and ends again within 500 ms (then
+`SUBGRAPH_UNAVAILABLE`, see above), or when you subscribe to the subgraph directly. See
+[federated subscriptions](./guide/federated-subscriptions.md).
 
 ### The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 

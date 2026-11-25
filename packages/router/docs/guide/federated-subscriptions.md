@@ -56,11 +56,11 @@ subscription {
   subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
-- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket is reopened at its age limit (see below); its payload has
+- **The phases.** `onSubgraphRequest` runs when the subscription opens, and again when a `ws` socket or an `sse` stream is reopened at its age limit (see below); its payload has
   `transport: 'sse' | 'ws'`, and `'http'` for a query or mutation. `onSubgraphResponse` runs for each
   event; `onSubgraphError` runs when the subscription fails. A `retry()` from `onSubgraphError` is
   ignored: a stream that began cannot be replayed, the error stands. A result a hook sets there is the
-  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket reopened at its age limit, when that socket is replaced.
+  last one the client gets. The after-hooks of every `onSubgraphRequest` run once per upstream connection: when the subscription ends, or, for a `ws` socket or an `sse` stream reopened at its age limit, when that connection is replaced.
   See [router plugins](./router-plugins.md).
 
 ## Opening, ending and leaving
@@ -82,6 +82,13 @@ subscription {
   closed again within 500 ms of its opening, ends the stream with `SUBGRAPH_UNAVAILABLE`, so a subgraph
   that always refuses is never retried in a loop. A `4403` before the acknowledgement is a refusal, not
   an age limit.
+- **An event stream reaches its age limit** (an `sse` subgraph). A subgraph that bounds its signed streams
+  with `subgraphAuth`'s `maxConnectionAgeSeconds` ends one with a last `next` event whose error has the code
+  `SUBGRAPH_TOKEN_EXPIRED`, then `complete`. The router reads that coded error as the age limit, keeps it
+  from the client, signs a new token and reopens the subscription as it does for a socket: the client's
+  stream goes on, and events published between the two are missed. The same bounds apply (a reopening that
+  fails, or a reopened stream that ends within 500 ms, ends the stream with `SUBGRAPH_UNAVAILABLE`). A
+  `complete` without that error is a real end and is not reopened, and a coded error followed by more events is not an age limit: the router passes it to the client and keeps reading.
 - **The subgraph fails mid-stream.** The error reaches the client as the last result. In production it
   is masked as any subgraph error is (see [errors and masking](./errors.md)).
 - **The client leaves, or the router is disposed.** The upstream is closed: the `sse` request is
@@ -95,7 +102,7 @@ subscription {
 - No keep-alive pings are sent upstream; the router answers a subgraph's `ping` with `pong`.
 - Events of a `ws` subgraph are buffered, up to 1000 not yet read by the client; past that the
   subscription fails with `SUBGRAPH_UNAVAILABLE` rather than growing without bound.
-- No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a `ws` socket closed with `4403` at its age limit, which is reopened (see above).
+- No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a subscription that reached its subgraph's age limit (a `ws` socket closed with `4403`, an event stream ended with the `SUBGRAPH_TOKEN_EXPIRED` error), which is reopened (see above).
 
 ## Limits
 

@@ -5,19 +5,19 @@ import {
 } from '@softistx/graxia';
 import type { Standing } from './check';
 import type { ResolvedSubgraphAuth } from './options';
+import type { Refusal } from './refusal';
 
 /** The close code of a socket that outlived its token (the graphql-transport-ws "Forbidden"). */
 export const AGE_CLOSE_CODE = 4403;
 
 const MAX_TIMER_MS = 2_147_483_647;
 
-const OVER_AGE: Standing = {
-	signed: false,
-	refusal: {
-		code: 'SUBGRAPH_TOKEN_EXPIRED',
-		fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after its first operation.',
-	},
+export const OVER_AGE_REFUSAL: Refusal = {
+	code: 'SUBGRAPH_TOKEN_EXPIRED',
+	fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after its first operation.',
 };
+
+const OVER_AGE: Standing = { signed: false, refusal: OVER_AGE_REFUSAL };
 
 /**
  * Bounds the life of the sockets opened with a router token. The first time

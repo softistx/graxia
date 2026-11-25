@@ -39,17 +39,17 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option                    | Type                                       | Default         | Effect                                                                                                  |
-| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------- |
-| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.       |
-| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                  |
-| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
-| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
-| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket opened with a token stays open. See [WebSocket](#websocket).                    |
-| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
-| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
-| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                  |
+| Option                    | Type                                       | Default         | Effect                                                                                                                                      |
+| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                           |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                      |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                       |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                      |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                      |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams). |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                     |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                      |
 
 ## What `protect` refuses
 
@@ -322,6 +322,22 @@ socket.send(
   message carrying the code (with `protect: 'federation'`, only those asking `_entities` or `_service`).
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
+
+## Event streams
+
+A subscription over `text/event-stream` (a signed `POST` asking for it) has the same age limit as a socket,
+`maxConnectionAgeSeconds`, counted from when the subscription opens. At that moment `subgraphAuth` ends the
+stream with a last `next` event whose `errors` hold one error with the code `SUBGRAPH_TOKEN_EXPIRED`
+(message "The subgraph token has expired.", the same code and wording as an operation refused past a
+socket's limit), then the `complete` event, and closes it.
+
+- `@softistx/graxia-router` recognises that error: it signs a new token, reopens the subscription and its
+  client sees no end, as for a socket closed with `4403` (events published between the two are missed; see
+  the router's "Federated subscriptions" guide). A plain `complete`, without the coded error, is a real end
+  and is not reopened.
+- The code ends a stream only when the stream reached its age: the router treats it as that end only when the coded event is followed by `complete`; a coded error followed by more events is passed on to the client.
+- Any other client sees the coded error and resubscribes with a new token.
+- An unsigned stream (`protect: 'federation'`) is not bounded.
 
 ## Limits
 

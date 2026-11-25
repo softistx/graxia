@@ -257,7 +257,7 @@ describe('the router token', () => {
 	);
 });
 
-describe('a socket that reaches the age limit of its subgraph', () => {
+describe('a subscription that reaches the age limit of its subgraph', () => {
 	let aging: Stack;
 	beforeAll(async () => {
 		aging = await startStack(true, 1);
@@ -265,64 +265,83 @@ describe('a socket that reaches the age limit of its subgraph', () => {
 	beforeEach(() => aging.feed.reset());
 	afterAll(() => aging.stop());
 
-	test('is reopened with a new token and the stream goes on', async () => {
-		// The token lives 1 s and the socket 1 s: both are past before the second event.
-		await using router = createRouter({
-			supergraph: aging.sdl,
-			subgraphs: { feed: { subscriptions: 'ws' } },
-			keys: KEY,
-			signing: { ttlSeconds: 1 },
-			onUnexpected: false,
-		});
-		const seen = await subscribeSse(router, JOINED);
-		await until(() => aging.feed.open() === 1);
-		aging.feed.push('u1');
-		await seen.events(1);
-		await Bun.sleep(1_500);
-		await until(
-			() =>
-				aging.feed.open() === 1 &&
-				aging.feed.log.filter((line) => line === 'open').length === 2,
-			5_000,
-		);
-		aging.feed.push('u2');
-		await seen.events(2);
-		expect(seen.results.map((r) => r.data?.userJoined?.id)).toEqual([
-			'u1',
-			'u2',
-		]);
-		expect(aging.feed.params).toHaveLength(2);
-		expect(aging.feed.params[0]).not.toEqual(aging.feed.params[1]);
-		await seen.leave();
-	}, 15_000);
+	/** The tokens the feed received, one per connection (a ws payload or an sse request). */
+	const tokens = (upstream: 'sse' | 'ws') =>
+		upstream === 'ws'
+			? aging.feed.params.map(
+					(p) => (p as { graxiaSubgraphToken?: string }).graxiaSubgraphToken,
+				)
+			: aging.feed.headers
+					.map((h) => h.get('x-graxia-subgraph-token'))
+					.filter((token) => token !== null);
 
-	test('runs the after-hooks of each socket once: two sockets, two runs', async () => {
-		const afters: string[] = [];
-		const plugin = defineRouterPlugin({
-			name: 'afters',
-			onSubgraphRequest: () => () => {
-				afters.push('after');
-			},
-		});
-		await using router = createRouter({
-			supergraph: aging.sdl,
-			subgraphs: { feed: { subscriptions: 'ws' } },
-			keys: KEY,
-			signing: { ttlSeconds: 1 },
-			plugins: [plugin],
-			onUnexpected: false,
-		});
-		const seen = await subscribeSse(router, JOINED);
-		await until(() => aging.feed.open() === 1);
-		await Bun.sleep(1_500);
-		await until(
-			() => aging.feed.log.filter((line) => line === 'open').length === 2,
-			5_000,
-		);
-		expect(afters).toHaveLength(1);
-		await seen.leave();
-		await until(() => afters.length === 2);
-		await Bun.sleep(200);
-		expect(afters).toHaveLength(2);
-	}, 15_000);
+	test.each(['ws', 'sse'] as const)(
+		'a %s upstream is reopened with a new token and the stream goes on',
+		async (upstream) => {
+			// The token lives 1 s and the socket 1 s: both are past before the second event.
+			await using router = createRouter({
+				supergraph: aging.sdl,
+				subgraphs: { feed: { subscriptions: upstream } },
+				keys: KEY,
+				signing: { ttlSeconds: 1 },
+				onUnexpected: false,
+			});
+			const seen = await subscribeSse(router, JOINED);
+			await until(() => aging.feed.open() === 1);
+			aging.feed.push('u1');
+			await seen.events(1);
+			await Bun.sleep(1_500);
+			await until(
+				() =>
+					aging.feed.open() === 1 &&
+					aging.feed.log.filter((line) => line === 'open').length === 2,
+				5_000,
+			);
+			aging.feed.push('u2');
+			await seen.events(2);
+			expect(seen.results.map((r) => r.data?.userJoined?.id)).toEqual([
+				'u1',
+				'u2',
+			]);
+			const sent = tokens(upstream);
+			expect(sent).toHaveLength(2);
+			expect(sent[0]).not.toEqual(sent[1]);
+			await seen.leave();
+		},
+		15_000,
+	);
+
+	test.each(['ws', 'sse'] as const)(
+		'a %s upstream runs the after-hooks of each connection once: two connections, two runs',
+		async (upstream) => {
+			const afters: string[] = [];
+			const plugin = defineRouterPlugin({
+				name: 'afters',
+				onSubgraphRequest: () => () => {
+					afters.push('after');
+				},
+			});
+			await using router = createRouter({
+				supergraph: aging.sdl,
+				subgraphs: { feed: { subscriptions: upstream } },
+				keys: KEY,
+				signing: { ttlSeconds: 1 },
+				plugins: [plugin],
+				onUnexpected: false,
+			});
+			const seen = await subscribeSse(router, JOINED);
+			await until(() => aging.feed.open() === 1);
+			await Bun.sleep(1_500);
+			await until(
+				() => aging.feed.log.filter((line) => line === 'open').length === 2,
+				5_000,
+			);
+			expect(afters).toHaveLength(1);
+			await seen.leave();
+			await until(() => afters.length === 2);
+			await Bun.sleep(200);
+			expect(afters).toHaveLength(2);
+		},
+		15_000,
+	);
 });
