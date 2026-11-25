@@ -268,6 +268,8 @@ process.on('SIGTERM', async () => {
 4. Waits for the plugins' `setup` to finish, then runs every plugin's `onDispose()` in reverse plugin order. Only the plugins whose `setup` succeeded are
    disposed. Every hook runs even when one throws; the first error is rethrown afterwards.
 
+An open stream's `done` resolves without waiting for the source's `return()` to settle: `return()` is called once and never awaited, so a source suspended in an await cannot hold shutdown.
+
 A host that owns `Bun.serve` stops its server itself after `dispose()` (it stops only the servers `serve()` started); the
 [HTTP guide](./http.md) shows readiness going 503, `dispose()` and `server.stop()` in order.
 

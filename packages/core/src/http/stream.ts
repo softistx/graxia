@@ -50,7 +50,6 @@ export function payloadStream(init: PayloadStreamInit): {
 	const { promise: done, resolve } = Promise.withResolvers<void>();
 	/** Wakes the pull waiting on the source: one waiter per pull, never a promise that lives as long as the stream. */
 	let wake: (() => void) | undefined;
-	let released: Promise<unknown> | undefined;
 	const body = new ReadableStream<Uint8Array>(
 		{
 			start(controller) {
@@ -74,9 +73,7 @@ export function payloadStream(init: PayloadStreamInit): {
 					// `return()` of a source suspended in an await waits for its pending
 					// `next`: it is fired, once, and never awaited, so `done` cannot hang on it.
 					try {
-						released ??= Promise.resolve(init.source.return?.()).catch(
-							() => {},
-						);
+						Promise.resolve(init.source.return?.()).catch(() => {});
 					} catch {
 						// A throwing `return()` must not keep `done` pending.
 					}
