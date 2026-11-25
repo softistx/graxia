@@ -119,8 +119,9 @@ function surface(value: unknown): unknown {
  * error object as its `originalError`, which core's masking reads as a
  * library failure. Rebuilt without that cause, it is the coded error the
  * subgraph answered; any other error is returned as is.
+ *
+ * @internal Exported for the spec; not part of the package's entry.
  */
-/** @internal Exported for the spec; not part of the package's entry. */
 export function exposable(error: Error): Error {
 	if (!(error instanceof GraphQLError)) return error;
 	const cause: unknown = error.originalError;
