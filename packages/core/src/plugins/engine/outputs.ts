@@ -36,6 +36,10 @@ export interface Host {
 export interface RequestOut {
 	response?: Response;
 }
+/** Decisions collected by the `onConnect` stage. */
+export interface ConnectOut {
+	refused: boolean;
+}
 /** Decisions collected by the `onParams` stage. */
 export interface ParamsOut {
 	params: GraphQLParams;
@@ -89,6 +93,11 @@ export interface ResponseOut {
  */
 export interface PluginRunners {
 	onRequest: StageRunner<Base & Host, RequestOut, OnRequestDone>;
+	onConnect: StageRunner<
+		Base & Host & { connectionParams: Record<string, unknown> | undefined },
+		ConnectOut,
+		void
+	>;
 	onParams: StageRunner<Base & OnParamsInput, ParamsOut, OnParamsDone>;
 	onParse: StageRunner<
 		Base & Host & { params: GraphQLParams },

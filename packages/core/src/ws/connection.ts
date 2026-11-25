@@ -54,7 +54,7 @@ const contextOf = (c: Conn): WebSocketContext => ({
 	state: c.data.state,
 });
 
-/** `connection_init`: runs `onConnect`, then acknowledges or closes. */
+/** `connection_init`: runs the plugins' `onConnect`, then the option's, then acknowledges or closes. */
 async function init(c: Conn, payload: Record<string, unknown> | undefined) {
 	const { io, rt, config } = c;
 	if (c.initReceived)
@@ -63,6 +63,17 @@ async function init(c: Conn, payload: Record<string, unknown> | undefined) {
 	c.connectionParams = payload;
 	let permitted: unknown;
 	try {
+		if (rt.engine.has('onConnect')) {
+			const outcome = await rt.engine.runners.onConnect({
+				request: c.data.request,
+				state: c.data.state,
+				serverContext: c.data.serverContext,
+				connectionParams: payload,
+			});
+			if ('error' in outcome) throw outcome.error;
+			if (outcome.out.refused)
+				return io.close(CloseCode.Unauthorized, 'Unauthorized');
+		}
 		permitted = await config.onConnect?.(contextOf(c));
 	} catch (error) {
 		if (isGraxiaError(error)) return io.close(CloseCode.Forbidden, 'Forbidden');

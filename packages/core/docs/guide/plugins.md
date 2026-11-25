@@ -32,7 +32,7 @@ form exists because TypeScript has no partial type-argument inference: you canno
 explicitly and let the compiler infer what `onContext` adds in the same call, so the first call fixes
 `Requires` and the second infers the rest. Both return the same plugin object.
 
-Stages, in order: `onRequest`, `onParams`, `onParse`, `onValidate`, `onContext`, `onExecute` (or
+Stages, in order: `onRequest`, `onConnect` (a WebSocket's `connection_init` only), `onParams`, `onParse`, `onValidate`, `onContext`, `onExecute` (or
 `onSubscribe`), `onResultChunk`, `onResponse`. `setup(api)` runs once at engine init; `onDispose()` runs once when
 `graxia.dispose()` has drained, in reverse plugin order (every hook runs even if one throws, the
 first error is rethrown; see [Context and shutdown](./context.md#dispose-and-draining)).
@@ -137,6 +137,7 @@ const gate = definePlugin({
 | Stage                      | Payload helpers                                                                                                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onRequest`                | `serverContext`; `respond(response)` ends the stage; earlier after-hooks still run                                                                                                    |
+| `onConnect`                | `connectionParams`, `serverContext`; `refuse()` closes the socket with 4401 and ends the stage; no after-hook                                                                         |
 | `onParams`                 | `setParams(params)`, `respond(response)`                                                                                                                                              |
 | `onParse`                  | `serverContext`; `setParseFn(fn)`, `setDocument(doc)` (skips parsing)                                                                                                                 |
 | `onValidate`               | `serverContext`; `setValidationFn(fn)`, `addRule(rule)`, `setResult(errors)` (skips validation), `refuse(errors)` (ends the stage)                                                    |
@@ -144,7 +145,7 @@ const gate = definePlugin({
 | `onResultChunk`            | `setChunk(chunk)`                                                                                                                                                                     |
 | `onResponse`               | `setResponse(response)`                                                                                                                                                               |
 
-Only `respond`, and `refuse` in `onValidate`, stop a stage. The other setters (`setParams`,
+Only `respond`, `refuse` in `onValidate` and `refuse` in `onConnect` stop a stage. The other setters (`setParams`,
 `setDocument`, `setParseFn`, `setValidationFn`, `setResult`, `setChunk`, `setResponse`) leave later
 hooks running: the last write wins, and the caller skips the step when `out.document`, `out.errors` or
 `out.result` is set. `addRule` accumulates across plugins.

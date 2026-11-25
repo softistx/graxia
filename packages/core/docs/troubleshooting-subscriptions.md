@@ -49,8 +49,9 @@ Pass a byte count such as `1_048_576` (the default).
 
 ## Unauthorized
 
-Close code **4401**. `subscribe` came before `connection_ack`. Wait for the client's `connected`
-event (`graphql-ws` does). See the [close codes](./guide/websocket.md#close-codes).
+Close code **4401**. Either `subscribe` came before `connection_ack` (wait for the client's `connected`
+event, `graphql-ws` does), or a plugin's `onConnect` hook called `refuse()` at `connection_init`: check the
+`connectionParams` (the token) the client sent. See the [close codes](./guide/websocket.md#close-codes).
 
 ## Forbidden
 

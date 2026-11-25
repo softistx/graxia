@@ -55,7 +55,8 @@ Details in [GraphQL over HTTP](./docs/guide/http.md).
 ## Plugins
 
 A plugin is a plain object with a `name` and the hooks it needs (`onRequest`, `onParams`,
-`onParse`, `onValidate`, `onContext`, `onExecute`, `onResponse`, ...). Returning a function from a
+`onParse`, `onValidate`, `onContext`, `onExecute`, `onResponse`, and `onConnect` at a WebSocket's
+`connection_init`, where `refuse()` closes the socket with 4401, ...). Returning a function from a
 hook runs it after the stage (except `onContext` and `onResponse`, which have no
 after-hook; `onResponse` replaces the response with `setResponse`). A plugin may also declare
 `csrfExempt(request)` for its own `GET` requests (see [Security](./docs/guide/security.md)); for an

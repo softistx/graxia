@@ -20,6 +20,7 @@ export type MaybePromise<T> = T | Promise<T>;
 /** Lifecycle stages, in pipeline order. */
 export type HookStage =
 	| 'onRequest'
+	| 'onConnect'
 	| 'onParams'
 	| 'onParse'
 	| 'onValidate'
@@ -93,6 +94,24 @@ export interface OnRequestPayload extends BasePayload, WithServerContext {
 /** After-hook of `onRequest`. */
 export interface OnRequestDone {
 	response: Response | undefined;
+}
+
+/**
+ * `onConnect`: a WebSocket's `connection_init`, before the acknowledgement
+ * and before `subscriptions.ws.onConnect`. `refuse` closes the socket with
+ * 4401 `Unauthorized` and ends the stage; later plugins' hooks and the
+ * option do not run. Throwing an `exposedError` closes with 4403, any other
+ * error with 4500 (reported to `onUnexpected`).
+ */
+export interface OnConnectPayload extends WithServerContext {
+	/** The upgrade request (the `onRequest` hooks already ran on it). */
+	request: Request;
+	/** The upgrade request's state, shared with every operation of the socket. */
+	state: RequestState;
+	/** The `payload` of `connection_init`, `undefined` when it sent none. */
+	connectionParams: Readonly<Record<string, unknown>> | undefined;
+	/** Refuses the connection: the socket closes with 4401 `Unauthorized`. */
+	refuse(): void;
 }
 
 /** What `onParams` reads: the request's params and, over a socket, its init payload. */
@@ -230,6 +249,11 @@ export interface GraxiaPlugin<
 	 */
 	csrfExempt?(request: Request): boolean;
 	onRequest?(payload: OnRequestPayload): HookReturn<OnRequestDone>;
+	/**
+	 * Runs at `connection_init` of a WebSocket, to check a token in its
+	 * payload before the socket is acknowledged. No after-hook.
+	 */
+	onConnect?(payload: OnConnectPayload): MaybePromise<void>;
 	onParams?(payload: OnParamsPayload): HookReturn<OnParamsDone>;
 	onParse?(payload: OnParsePayload): HookReturn<OnParseDone>;
 	onValidate?(payload: OnValidatePayload): HookReturn<OnValidateDone>;
