@@ -214,6 +214,44 @@ describe('validation', () => {
 		expect(seen).toBe(forced);
 	});
 
+	test('a cache before a refusing plugin does not store the refusal; a later allowed call validates', async () => {
+		const stored = new Map<string, readonly GraphQLError[]>();
+		let allowed = false;
+		const cache: GraxiaPlugin = {
+			name: 'cache',
+			onValidate: ({ document, setResult }) => {
+				const hit = stored.get(JSON.stringify(document.loc?.source.body));
+				if (hit) setResult(hit);
+				return ({ errors, refused }) => {
+					if (errors && !refused)
+						stored.set(JSON.stringify(document.loc?.source.body), errors);
+				};
+			},
+		};
+		const logged: unknown[] = [];
+		const logger: GraxiaPlugin = {
+			name: 'logger',
+			onValidate: () => (done) => void logged.push(done),
+		};
+		const auth: GraxiaPlugin = {
+			name: 'auth',
+			onValidate: ({ refuse }) => {
+				if (!allowed) refuse([new GraphQLError('401')]);
+			},
+		};
+		const p = make([cache, logger, auth]);
+		const denied = await p.validate(vin('{ a }'));
+		expect(denied.errors?.[0]?.message).toBe('401');
+		expect(stored.size).toBe(0);
+		expect(logged[0]).toMatchObject({ refused: true });
+		expect((logged[0] as { errors: unknown[] }).errors).toHaveLength(1);
+		allowed = true;
+		const ok = await p.validate(vin('{ a }'));
+		expect(ok.errors).toBeUndefined();
+		expect(logged[1]).not.toHaveProperty('refused');
+		expect(stored.size).toBe(1);
+	});
+
 	test('a document without source is not cached; a throwing hook is error', async () => {
 		const p = make();
 		const doc = parse('{ zzz }');

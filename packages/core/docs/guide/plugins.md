@@ -158,6 +158,19 @@ ends the stage, so no later hook runs and validation is skipped; the after-hooks
 before still run. The errors are answered as on any validation failure, over HTTP, SSE and WebSocket,
 and `extensions.http` sets the status.
 
+Those after-hooks receive the refusal as `{ errors, refused: true }`. A refusal depends on the caller,
+not on the document, so a validation cache listed before the refusing plugin must not store it:
+check `refused` and skip the write, or the next caller with the same document is refused too. The
+errors stay in the payload for loggers.
+
+```ts
+onValidate({ document }) {
+	return ({ errors, refused }) => {
+		if (!refused && errors) cache.set(keyOf(document), errors);
+	};
+},
+```
+
 ```ts
 import { definePlugin, exposedError } from '@softistx/graxia';
 import { Kind } from 'graphql';

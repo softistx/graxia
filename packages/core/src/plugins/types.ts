@@ -154,6 +154,14 @@ export interface OnValidatePayload extends BasePayload, WithServerContext {
 /** After-hook of `onValidate`. */
 export interface OnValidateDone {
 	errors: readonly GraphQLError[] | undefined;
+	/**
+	 * `true` when a plugin ended the stage with `refuse(errors)`: `errors` is
+	 * then that refusal, a decision about the caller, not the validation result
+	 * of the document. It stays visible for loggers; a validation cache must not
+	 * store it (the same document may be allowed for another caller). Absent
+	 * otherwise.
+	 */
+	refused?: true;
 }
 
 /** `onContext`: read the context built so far; return an object to merge into it. */

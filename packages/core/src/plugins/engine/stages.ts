@@ -91,6 +91,7 @@ const validateSpec: StageSpec<Base & Host, ValidateOut> = {
 		},
 		setResult: (errors: readonly GraphQLError[]) => {
 			out.errors = errors;
+			delete out.refused;
 		},
 		refuse: (errors: readonly GraphQLError[]) => {
 			if (errors.length === 0) {
@@ -99,6 +100,7 @@ const validateSpec: StageSpec<Base & Host, ValidateOut> = {
 				);
 			}
 			out.errors = errors;
+			out.refused = true;
 			stop();
 		},
 	}),

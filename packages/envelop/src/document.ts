@@ -118,8 +118,10 @@ function runValidate(
 		payload.setValidationFn((s, d, rules) =>
 			(validateFn as (...a: unknown[]) => readonly GraphQLError[])(s, d, rules),
 		);
-	return ({ errors }) => {
-		if (!errors) return;
+	return ({ errors, refused }) => {
+		// A refusal is a decision about the caller, not a validation result: an
+		// Envelop after-hook (a validation cache) must not see, nor store, it.
+		if (!errors || refused) return;
 		for (const { entry, after } of afters) {
 			(after as (p: unknown) => void)({
 				context: op.context,

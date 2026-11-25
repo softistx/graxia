@@ -32,6 +32,8 @@ request.
 | `onSubscribe`, `onSubscribeResult`                                 | `onSubscribe`        | `onNext`, `onEnd`, and `onSubscribeError` with `setError`.                                        |
 | `instrumentation`, graphql-yoga hooks                              | not run              | Refused at boot, see [troubleshooting](../troubleshooting.md).                                    |
 
+A graxia plugin's `refuse(errors)` in `onValidate` is not passed to the Envelop after-hooks of `onValidate`: a refusal is about the caller, not a validation result, so a validation cache among them never stores it.
+
 ## The context
 
 The context the Envelop hooks build on is `{ request, params, ...your host context }`. Keys the hooks add with
