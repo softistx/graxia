@@ -93,7 +93,10 @@ describe.each(FEDERATION_VERSIONS)('federation %s', (version) => {
 /** The newest version older than the one the suite links. */
 const below = FEDERATION_VERSIONS.filter(
 	(version) => minor(version) < minor(UPSTREAM_VERSION),
-).at(-1) as FederationVersion;
+).at(-1);
+if (below === undefined) {
+	throw new Error(`no federation version below ${UPSTREAM_VERSION}`);
+}
 
 test(`the suite's schema is refused below ${UPSTREAM_VERSION}, where @interfaceObject does not exist`, () => {
 	expect(() => createProductsSubgraph(productsSdlFor(below))).toThrow(
