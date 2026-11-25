@@ -2,6 +2,14 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.18.0
+
+### Minor Changes
+
+- 6a8624c: `KeyValueCache` gains an optional atomic `add(key, value, { ttlMs })` (set if absent, true when stored), implemented by `createMemoryCache` (one synchronous step) and `redisCache` (`SET NX PX`). `subgraphAuth` spends a token's nonce with it, so two copies of one token arriving together can no longer both pass; a cache without `add` keeps the non-atomic read then write.
+- 151a84e: Mark a refused validation outcome for the after-hooks of earlier plugins: the `OnValidateDone` payload carries `refused: true` when a plugin ended `onValidate` with `refuse(errors)`, so a validation cache listed before the refusing plugin no longer stores a caller-specific refusal and refuses later allowed callers for the same document. `errors` stays in the payload for loggers. The Envelop adapter no longer hands a refusal to Envelop after-hooks.
+- 8e6fecf: A plugin hook at a WebSocket's `connection_init`: `onConnect({ connectionParams, request, state, serverContext, refuse })` runs before the acknowledgement and before the `subscriptions.ws.onConnect` option. `refuse()` closes the socket with 4401 `Unauthorized` and ends the stage; an `exposedError` closes with 4403, any other error with 1011. It has no after-hook. `connectionInitWaitTimeout` now runs until the acknowledgement, so an `onConnect` (hook or option) that never settles closes the socket with 4408.
+
 ## 0.17.2
 
 ### Patch Changes

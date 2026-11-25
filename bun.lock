@@ -33,7 +33,7 @@
     },
     "packages/core": {
       "name": "@softistx/graxia",
-      "version": "0.17.2",
+      "version": "0.18.0",
       "devDependencies": {
         "@graphql-codegen/cli": "^8.0.0",
         "@graphql-codegen/typescript": "^7.0.1",
@@ -57,7 +57,7 @@
     },
     "packages/envelop": {
       "name": "@softistx/graxia-envelop",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "devDependencies": {
         "@envelop/core": "6.0.1",
         "@envelop/depth-limit": "8.0.1",
@@ -80,7 +80,7 @@
     },
     "packages/federation": {
       "name": "@softistx/graxia-federation",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "devDependencies": {
         "@apollo/subgraph": "2.17.0",
         "@graphql-codegen/cli": "^8.0.0",
@@ -105,7 +105,7 @@
     },
     "packages/graphiql": {
       "name": "@softistx/graxia-graphiql",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "devDependencies": {
         "@graphiql/toolkit": "^1.0.1",
         "@softistx/graxia": "workspace:^",
@@ -128,7 +128,7 @@
     },
     "packages/mcp": {
       "name": "@softistx/graxia-mcp",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "dependencies": {
         "@modelcontextprotocol/server": "~2.4.0",
         "zod": "^4.2.0",
@@ -150,7 +150,7 @@
     },
     "packages/redis": {
       "name": "@softistx/graxia-redis",
-      "version": "0.3.2",
+      "version": "0.4.0",
       "devDependencies": {
         "@softistx/graxia": "workspace:^",
         "@softistx/redis": "^0.24.1",
@@ -167,7 +167,7 @@
     },
     "packages/router": {
       "name": "@softistx/graxia-router",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "bin": {
         "graxia-router": "./dist/cli/bin.js",
       },

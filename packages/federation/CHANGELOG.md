@@ -1,5 +1,19 @@
 # @softistx/graxia-federation
 
+## 0.4.0
+
+### Minor Changes
+
+- fbd7ddf: `subgraphAuth` takes an `onRefused({ code, reason, request })` option, called for each refused call so an operator can log or count why. The `reason` is the verifier's, with control and non-ASCII characters escaped and cut at 200 characters, and is never sent to the caller. A callback that throws or rejects does not change the refusal.
+
+### Patch Changes
+
+- 6a8624c: `KeyValueCache` gains an optional atomic `add(key, value, { ttlMs })` (set if absent, true when stored), implemented by `createMemoryCache` (one synchronous step) and `redisCache` (`SET NX PX`). `subgraphAuth` spends a token's nonce with it, so two copies of one token arriving together can no longer both pass; a cache without `add` keeps the non-atomic read then write.
+- Updated dependencies [6a8624c]
+- Updated dependencies [151a84e]
+- Updated dependencies [8e6fecf]
+  - @softistx/graxia@0.18.0
+
 ## 0.3.0
 
 ### Minor Changes

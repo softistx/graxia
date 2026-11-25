@@ -1,5 +1,17 @@
 # @softistx/graxia-router
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [6a8624c]
+- Updated dependencies [fbd7ddf]
+- Updated dependencies [151a84e]
+- Updated dependencies [8e6fecf]
+  - @softistx/graxia@0.18.0
+  - @softistx/graxia-federation@0.4.0
+  - @softistx/graxia-mcp@0.2.3
+
 ## 0.3.1
 
 ### Patch Changes
