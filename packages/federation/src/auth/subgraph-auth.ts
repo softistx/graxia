@@ -5,7 +5,7 @@ import {
 	webSocketKey,
 } from '@softistx/graxia';
 import { SUBGRAPH_TOKEN_HEADER } from '../token/payload';
-import { checkHttp, type Standing, socketChecker } from './check';
+import { checkHttp, type Standing } from './check';
 import { selectsFederationField } from './federation-fields';
 import { resolveSubgraphAuth, type SubgraphAuthOptions } from './options';
 import {
@@ -14,7 +14,7 @@ import {
 	refusalError,
 	refusalResponse,
 } from './refusal';
-import { socketAge } from './socket-age';
+import { socketHooksOf } from './socket-hooks';
 import { boundStream } from './sse-age';
 
 const standingKey = createStateKey<Standing>('subgraphAuth');
@@ -22,11 +22,6 @@ const standingKey = createStateKey<Standing>('subgraphAuth');
 const REQUIRED: Refusal = {
 	code: 'SUBGRAPH_TOKEN_REQUIRED',
 	reason: 'the request has no subgraph token',
-};
-
-const SOCKET_REQUIRED: Refusal = {
-	code: 'SUBGRAPH_TOKEN_REQUIRED',
-	reason: 'the connection_init has no payload, so no token',
 };
 
 /** A WebSocket handshake is a GET: an `Upgrade` header on a POST is an HTTP call like any other. */
@@ -55,7 +50,7 @@ const isUpgrade = (request: Request): boolean =>
  *   and only its federation fields are refused. The standing holds for the
  *   connection: a refused socket reconnects with a new token.
  * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
- *   default) from its first operation, whatever its token's expiry (which
+ *   default) from `connection_init`, whatever its token's expiry (which
  *   only gates the acceptance): then it closes with 4403, and an operation
  *   sent past that moment is refused as expired.
  * - An event stream (`text/event-stream`) opened with a router token is
@@ -85,8 +80,6 @@ export function subgraphAuth(
 	options: SubgraphAuthOptions,
 ): GraxiaPlugin<unknown, Record<never, never>, 'subgraph-auth'> {
 	const config = resolveSubgraphAuth(options);
-	const checkSocket = socketChecker(config);
-	const watchAge = socketAge(config);
 	const everything = config.protect === 'all';
 	// Observability only: a callback that throws or rejects never changes the refusal.
 	const report = async (request: Request, refusal: Refusal) => {
@@ -99,6 +92,8 @@ export function subgraphAuth(
 			});
 		} catch {}
 	};
+
+	const socketHooks = socketHooksOf(config, standingKey, report);
 
 	return definePlugin<unknown>()({
 		name: 'subgraph-auth',
@@ -121,28 +116,8 @@ export function subgraphAuth(
 				respond(refusalResponse(request, standing.refusal));
 			}
 		},
-		// A socket is judged once, at connection_init, before the acknowledgement:
-		// a wrong token (or none, under protect: 'all') closes it with 4401. The
-		// standing is kept per payload object, so the operations reuse it and the
-		// token's nonce is spent once.
-		async onConnect({ connectionParams, request, refuse }) {
-			// No payload, no token: the same refusal as a payload without one.
-			const standing = connectionParams
-				? await checkSocket(connectionParams)
-				: ({ signed: false, refusal: SOCKET_REQUIRED } as const);
-			if (standing.signed) return;
-			if (everything || standing.refusal.code !== 'SUBGRAPH_TOKEN_REQUIRED') {
-				await report(request, standing.refusal);
-				refuse();
-			}
-		},
-		async onParams({ state, connectionParams }) {
-			// Set for a socket operation only, and never forgeable over HTTP.
-			if (connectionParams) {
-				const standing = await checkSocket(connectionParams);
-				state.set(standingKey, watchAge(connectionParams, standing, state));
-			}
-		},
+		onConnect: socketHooks.onConnect,
+		onParams: socketHooks.onParams,
 		// A signed event stream ends at the age limit; a socket is bounded by its own timer.
 		onSubscribe({ state }) {
 			if (!state.get(standingKey)?.signed || state.get(webSocketKey)) return;
@@ -151,8 +126,10 @@ export function subgraphAuth(
 					setResult(boundStream(result, config.maxConnectionAgeSeconds));
 			};
 		},
-		// A socket is refused here, not in onParams: over a socket, core
-		// answers an onParams `respond` with a generic error that loses the code.
+		// A socket's operation is refused here, not in onParams (core answers an
+		// onParams `respond` with a generic error that loses the code): this serves
+		// the over-age standing, an unsigned socket under protect: 'federation',
+		// and cores without the onConnect hook.
 		async onValidate({ state, document, refuse, request }) {
 			const standing = state.get(standingKey);
 			if (standing?.signed) return;

@@ -85,7 +85,7 @@ function open(
 			}),
 		);
 	};
-	return { socket, closed, message, subscribe };
+	return { socket, closed, message, subscribe, acked };
 }
 
 const within = <T>(promise: Promise<T>, ms: number) =>
@@ -128,6 +128,30 @@ describe('subgraphAuth: the age of a socket', () => {
 		await run.subscribe('0');
 		await run.message('0', 'next');
 		expect(await within(run.closed, 1_200)).toBe('open');
+		run.socket.close();
+	});
+
+	test('an idle socket outlives neither maxConnectionAgeSeconds nor its token', async () => {
+		let at = Date.now();
+		const run = open(
+			{ now: () => at, maxConnectionAgeSeconds: 60 },
+			{ now: () => at },
+		);
+		await run.acked();
+		// No operation yet: the clock started at connection_init.
+		at += 3_600_000;
+		await run.subscribe('0');
+		const outcome = await Promise.race([
+			run
+				.message('0', 'error')
+				.then(
+					(m) =>
+						(m['payload'] as { extensions?: { code?: string } }[])[0]
+							?.extensions?.code,
+				),
+			run.closed.then((c) => c.code),
+		]);
+		expect([4403, 'SUBGRAPH_TOKEN_EXPIRED']).toContain(outcome ?? '');
 		run.socket.close();
 	});
 

@@ -15,14 +15,14 @@ const MAX_TIMER_MS = 2_147_483_647;
 export const OVER_AGE_REFUSAL: Refusal = {
 	code: 'SUBGRAPH_TOKEN_EXPIRED',
 	reason: 'the connection outlived maxConnectionAgeSeconds',
-	fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after its first operation.',
+	fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after connection_init.',
 };
 
 const OVER_AGE: Standing = { signed: false, refusal: OVER_AGE_REFUSAL };
 
 /**
  * Bounds the life of the sockets opened with a router token. The first time
- * it sees a connection's standing it starts a timer that closes the socket
+ * it sees a connection's standing (at `connection_init`) it starts a timer that closes the socket
  * with 4403 at the deadline, `maxConnectionAgeSeconds` after that moment;
  * later it refuses any operation that arrives past the deadline. The token's
  * own expiry gates the acceptance of the connection (checked before), not the

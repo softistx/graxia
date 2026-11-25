@@ -364,7 +364,7 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 A `ws` WebSocket closed with the code `4403` (a socket closed with `4401` was refused at `connection_init`:
 see "This subgraph answers calls signed by its router only." and "The subgraph token is not valid."), or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
-lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
+lives `maxConnectionAgeSeconds` after `connection_init` (`maxTtlSeconds`, 300 s, by default), whatever
 its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
 subscriptions on this close with a new token (events published meanwhile are missed). Any other client
 reconnects with a new token: one that reconnects on close resubscribes, but events published while it is

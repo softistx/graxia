@@ -109,10 +109,8 @@ const ENTITIES =
 	'query ($r: [_Any!]!) { _entities(representations: $r) { ... on Product { name } } }';
 const REPRESENTATIONS = { r: [{ __typename: 'Product', id: '1' }] };
 
-/** Opens a socket, sends connection_init with the payload, then one query; resolves with its messages. */
-const closeCodes: number[] = [];
-
-const socketRun = (
+/** Opens a socket, sends connection_init with the payload, then the queries; resolves with its messages and its close code. */
+const socketRunClosed = (
 	servers: { stop(force?: boolean): unknown }[],
 	graxia: ReturnType<typeof subgraph>,
 	payload: Record<string, unknown> | undefined,
@@ -125,14 +123,16 @@ const socketRun = (
 		'graphql-transport-ws',
 	);
 	const messages: Record<string, unknown>[] = [];
-	return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+	return new Promise<{
+		messages: Record<string, unknown>[];
+		code: number;
+	}>((resolve, reject) => {
 		let ended = 0;
 		socket.onopen = () =>
 			socket.send(JSON.stringify({ type: 'connection_init', payload }));
 		socket.onerror = () => reject(new Error('socket error'));
 		socket.onclose = (event) => {
-			closeCodes.push(event.code);
-			resolve(messages);
+			resolve({ messages, code: event.code });
 		};
 		socket.onmessage = (event) => {
 			const message = JSON.parse(String(event.data)) as Record<string, unknown>;
@@ -155,6 +155,11 @@ const socketRun = (
 		};
 	});
 };
+
+const socketRun = async (
+	...args: Parameters<typeof socketRunClosed>
+): Promise<Record<string, unknown>[]> =>
+	(await socketRunClosed(...args)).messages;
 
 const socketErrorCode = (message: Record<string, unknown> | undefined) =>
 	(
@@ -544,29 +549,32 @@ describe('subgraphAuth: a later plugin cannot replace the refusal', () => {
 	test.each([
 		['signed then unsigned', [true, false]],
 		['unsigned then signed', [false, true]],
-	] as const)('a socket: %s', async (_label, order) => {
-		const graxia = withCache();
-		for (const isSigned of order) {
-			const payload = isSigned
-				? {
-						graxiaSubgraphToken: await signSubgraphToken({
-							name: NAME,
-							key,
-							ws: true,
-						}),
-					}
-				: {};
-			const [message] = (await overSocket(graxia, payload)).filter(
-				(entry) => entry['id'] === '0',
-			);
-			if (isSigned) {
-				expect(message?.['type']).toBe('next');
-			} else {
-				// Refused at connection_init: closed before any acknowledgement.
-				expect(message).toBeUndefined();
+	] as const)(
+		'a socket, signed or refused at connection_init: %s',
+		async (_label, order) => {
+			const graxia = withCache();
+			for (const isSigned of order) {
+				const payload = isSigned
+					? {
+							graxiaSubgraphToken: await signSubgraphToken({
+								name: NAME,
+								key,
+								ws: true,
+							}),
+						}
+					: {};
+				const [message] = (await overSocket(graxia, payload)).filter(
+					(entry) => entry['id'] === '0',
+				);
+				if (isSigned) {
+					expect(message?.['type']).toBe('next');
+				} else {
+					// Refused at connection_init: closed before any acknowledgement.
+					expect(message).toBeUndefined();
+				}
 			}
-		}
-	});
+		},
+	);
 });
 
 describe('subgraphAuth: nonces', () => {
@@ -716,9 +724,7 @@ describe('subgraphAuth over a WebSocket', () => {
 		graxia: ReturnType<typeof subgraph>,
 		payload: Record<string, unknown> | undefined,
 	) => {
-		closeCodes.length = 0;
-		const messages = await run(graxia, payload, ['{ hello }']);
-		return { messages, code: closeCodes[0] };
+		return socketRunClosed(servers, graxia, payload, ['{ hello }']);
 	};
 
 	test('without a token the socket closes 4401 before the acknowledgement', async () => {
@@ -795,12 +801,9 @@ describe('subgraphAuth over a WebSocket', () => {
 		]);
 		expect(byId(first, '0')[0]?.['type']).toBe('next');
 		expect(byId(first, '1')[0]?.['type']).toBe('next');
-		closeCodes.length = 0;
-		const second = await run(graxia, { graxiaSubgraphToken: token }, [
-			'{ hello }',
-		]);
-		expect(second).toEqual([]);
-		expect(closeCodes[0]).toBe(4401);
+		const second = await closedWith(graxia, { graxiaSubgraphToken: token });
+		expect(second.messages).toEqual([]);
+		expect(second.code).toBe(4401);
 	});
 
 	test('onRefused hears a socket refused at connection_init once, with the reason escaped', async () => {

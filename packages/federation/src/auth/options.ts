@@ -51,7 +51,7 @@ export interface SubgraphAuthOptions {
 	nonces?: KeyValueCache | undefined;
 	/**
 	 * The longest a WebSocket or a server-sent-events subscription opened with
-	 * a router token stays open, in seconds from its first operation (a
+	 * a router token stays open, in seconds from `connection_init` (a
 	 * stream: from when it opens). A socket then closes with 4403; a stream
 	 * ends with a last `next` event whose error has the code
 	 * `SUBGRAPH_TOKEN_EXPIRED`, then `complete`. The token's own expiry only

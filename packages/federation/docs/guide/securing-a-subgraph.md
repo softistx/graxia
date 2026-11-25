@@ -333,7 +333,7 @@ socket.send(
   The verification is the HTTP one (signature, name, key, expiry with the skew, a nonce spent once in the
   `nonces` cache); the result holds for the connection, within the age limit below, so the nonce is not
   spent again by the first operation.
-- **A socket does not live for ever.** From that first operation, the socket lives for
+- **A socket does not live for ever.** From `connection_init`, the socket lives for
   `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default), whatever its token's expiry: the token's
   expiry gates the acceptance of the connection, not its life, so a router that signs 30-second tokens keeps
   its subscriptions open. Then subgraphAuth closes it with `4403` and the reason "The connection outlived
