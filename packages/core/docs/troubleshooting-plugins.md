@@ -173,6 +173,14 @@ later plugin that calls `setResult` too, such as a validation cache answering `[
 `refuse([error])`: it ends the stage, so later `onValidate` hooks do not run. See
 [Plugins](./guide/plugins.md#refusing-a-document).
 
+## A refused document is refused again for an allowed caller
+
+A validation cache that stores the `errors` of its `onValidate` after-hook and is listed before a plugin
+that calls `refuse(errors)` (an authorization check) stores the refusal, then answers it to every
+later caller with the same document, even an allowed one, until the entry is evicted. The after-hook
+payload carries `refused: true` for a refusal: do not store the errors when it is set. See
+[Plugins](./guide/plugins.md#refusing-a-document).
+
 ## Property 'fetch' does not exist on type '<Schema …>(options: CheckedOptions<…>) => Graxia<…>'
 
 `createGraxia()` was called with no options: with no argument it returns the curried function (the

@@ -218,6 +218,9 @@ async function runValidate(
 	}
 	const afterError = await finish(outcome.runAfter, {
 		errors: error === undefined && thrown === undefined ? errors : undefined,
+		...(out.refused && error === undefined && thrown === undefined
+			? { refused: true as const }
+			: {}),
 	});
 	const failure = error ?? thrown ?? afterError;
 	return {

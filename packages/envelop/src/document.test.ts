@@ -100,4 +100,20 @@ describe('onValidate', () => {
 		);
 		expect(answer.text).not.toContain('Cannot query field');
 	});
+
+	test('a refusal by a later graxia plugin is not handed to the after-hook', async () => {
+		const seen: unknown[] = [];
+		app = boot([
+			fromEnvelop([
+				{ onValidate: () => (done: unknown) => void seen.push(done) } as never,
+			]),
+			{
+				name: 'guard',
+				onValidate: ({ refuse }: any) => refuse([new GraphQLError('no')]),
+			} as never,
+		]);
+		const answer = await app.gql('{ hello }');
+		expect(answer.text).toContain('no');
+		expect(seen).toEqual([]);
+	});
 });

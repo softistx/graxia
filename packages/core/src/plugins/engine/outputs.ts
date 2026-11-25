@@ -51,6 +51,8 @@ export interface ValidateOut {
 	validationFn?: ValidationFn;
 	rules: ValidationRule[];
 	errors?: readonly GraphQLError[];
+	/** Set by `refuse(errors)`: `errors` is a refusal, not a validation result. */
+	refused?: true;
 }
 /** Decisions collected by the `onContext` stage: the merged context. */
 export interface ContextOut {
