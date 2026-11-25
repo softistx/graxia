@@ -58,7 +58,8 @@
 		"build": "bun run ../../build.ts",
 		"test": "bun test --pass-with-no-tests src",
 		"typecheck": "bun check",
-		"codegen:fixture": "graphql-codegen --config src/schema/codegen-fixture/codegen.ts"
+		"codegen:fixture": "graphql-codegen --config src/schema/codegen-fixture/codegen.ts",
+		"codegen:fixture:check": "graphql-codegen --config src/schema/codegen-fixture/codegen.ts --check"
 	},
 	"nxgt": {
 		"entrypoints": [
