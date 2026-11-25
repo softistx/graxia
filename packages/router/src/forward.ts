@@ -120,7 +120,8 @@ function surface(value: unknown): unknown {
  * library failure. Rebuilt without that cause, it is the coded error the
  * subgraph answered; any other error is returned as is.
  */
-function exposable(error: Error): Error {
+/** @internal Exported for the spec; not part of the package's entry. */
+export function exposable(error: Error): Error {
 	if (!(error instanceof GraphQLError)) return error;
 	const cause: unknown = error.originalError;
 	if (cause === undefined || cause instanceof Error) return error;
