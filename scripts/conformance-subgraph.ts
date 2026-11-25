@@ -20,9 +20,10 @@
  * or later and npm 11.6 or later, and `rover` runs only once the licence is
  * accepted, hence `APOLLO_ELV2_LICENSE=accept`: the script never sets it.
  *
- * The pin (`UPSTREAM_SUITE`) covers the version of the suite only. Its
- * dependencies resolve at install time, and Rover picks the Router and
- * composition versions it downloads, so two runs can differ in those.
+ * The pin (`UPSTREAM_SUITE`) fixes the suite, and by default the composition
+ * (2.15.1) and the router (2.16.1) it runs. What floats is its npm
+ * dependencies (Rover, PM2, Jest), which resolve at install time, so two
+ * runs can differ in those.
  *
  * PM2 runs with `PM2_HOME` inside the temporary directory: the suite flushes
  * and kills its PM2 daemon, and this keeps it away from the one of the user.
@@ -109,8 +110,9 @@ export function portOf(env: Record<string, string | undefined>): number {
 export function suiteEnv(
 	env: Record<string, string | undefined>,
 	cwd: string,
-): Record<string, string | undefined> {
-	return { ...env, PM2_HOME: join(cwd, 'pm2') };
+): Record<string, string | undefined> & { PM2_HOME: string } {
+	// Short on purpose: macOS limits a socket path to 104 characters.
+	return { ...env, PM2_HOME: join(cwd, 'p') };
 }
 
 /** The `npx` arguments that kill the suite's PM2 daemon (the one of its `PM2_HOME`). */
@@ -126,7 +128,7 @@ async function nodeVersion(): Promise<string | null> {
 /** Kills the PM2 daemon the suite started in `cwd`, when it started one. */
 async function killPm2(cwd: string): Promise<void> {
 	const env = suiteEnv(process.env, cwd);
-	if (!existsSync(env.PM2_HOME as string)) return;
+	if (!existsSync(env.PM2_HOME)) return;
 	const kill = Bun.spawn(['npx', ...pm2KillArgs()], {
 		cwd,
 		env,
@@ -161,15 +163,18 @@ async function main(argv: readonly string[]): Promise<number> {
 	if (serveOnly) {
 		await new Promise(() => {});
 	}
-	const cwd = await mkdtemp(join(tmpdir(), 'graxia-conformance-'));
+	const cwd = await mkdtemp(join(tmpdir(), 'gx-conf-'));
 	let suite: Bun.Subprocess | undefined;
 	let cleaning: Promise<void> | undefined;
 	const cleanup = (): Promise<void> => {
 		cleaning ??= (async () => {
 			suite?.kill();
-			await killPm2(cwd);
-			await subgraph.dispose();
-			await rm(cwd, { recursive: true, force: true });
+			try {
+				await killPm2(cwd);
+			} finally {
+				await subgraph.dispose();
+				await rm(cwd, { recursive: true, force: true });
+			}
 		})();
 		return cleaning;
 	};
@@ -192,9 +197,12 @@ async function main(argv: readonly string[]): Promise<number> {
 		const report = Bun.file(join(cwd, 'results.md'));
 		if (await report.exists()) console.log(await report.text());
 		if (suite.signalCode) {
-			console.error(
-				`conformance:subgraph: fedtest was stopped by ${suite.signalCode} (the run is limited to ${RUN_TIMEOUT_MS / 60_000} minutes).`,
-			);
+			// A signal handler already cleaning up stopped it: nothing to say.
+			if (!cleaning) {
+				console.error(
+					`conformance:subgraph: fedtest was stopped by ${suite.signalCode} (the run is limited to ${RUN_TIMEOUT_MS / 60_000} minutes).`,
+				);
+			}
 			return 1;
 		}
 		return exitCode;

@@ -60,7 +60,7 @@ describe('conformance:subgraph run', () => {
 			{ PM2_HOME: '/home/me/.pm2', PATH: '/bin' },
 			'/tmp/run',
 		);
-		expect(env).toEqual({ PM2_HOME: '/tmp/run/pm2', PATH: '/bin' });
+		expect(env).toEqual({ PM2_HOME: '/tmp/run/p', PATH: '/bin' });
 		expect(pm2KillArgs().join(' ')).toMatch(
 			/^--yes --package @apollo\/federation-subgraph-compatibility@\d+\.\d+\.\d+ pm2 kill$/,
 		);
