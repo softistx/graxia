@@ -51,7 +51,7 @@ const DISPOSED =
 	'The router was disposed before it composed its subgraphs: create it again.';
 
 /** Tells `onUnexpected` why the router could not start or reload, as core tells it of a failed `setup`. */
-function report(
+export function report(
 	onUnexpected: AnyRouterOptions<object>['onUnexpected'],
 	error: unknown,
 	what = 'could not start',

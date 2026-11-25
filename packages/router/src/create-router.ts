@@ -10,6 +10,7 @@ import type {
 } from './router-types';
 import {
 	notStartedError,
+	report,
 	type Start,
 	startRouter,
 	thenDisposePlugins,
@@ -96,7 +97,9 @@ function build<HostCtx extends object>(
 	// exposes subgraph errors only where core exposes its own.
 	const exposeErrors = options.maskErrors === false;
 	const start = startRouter(options, exposeErrors);
-	const hooks = disposeHooks();
+	const hooks = disposeHooks((error) =>
+		report(options.onUnexpected, error, 'could not stop what was built on it'),
+	);
 	const router: Router<HostCtx> = {
 		get schema() {
 			return instanceOf(start, 'schema').schema;

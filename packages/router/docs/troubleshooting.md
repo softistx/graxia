@@ -61,6 +61,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
 - [The router was disposed while it reloaded](#the-router-was-disposed-while-it-reloaded)
 - [A reload reports could not reload its supergraph](#a-reload-reports-could-not-reload-its-supergraph)
+- [The router could not stop what was built on it](#the-router-could-not-stop-what-was-built-on-it)
 - [The router was disposed before it composed its subgraphs](#the-router-was-disposed-before-it-composed-its-subgraphs-create-it-again)
 - [The subgraphs do not compose (1 error).](#the-subgraphs-do-not-compose-1-error)
 - [composeSupergraph needs the optional peer "@theguild/federation-composition"](#composesupergraph-needs-the-optional-peer-theguildfederation-composition-which-is-not-installed-run-bun-add-theguildfederation-composition)
@@ -783,6 +784,13 @@ subgraphs. Only `{ file }` and `{ url }` can be read again; create a new router 
 
 `router.reload()` was running when `dispose()` was called. Nothing is served by the router any more;
 create a new one.
+
+### The router could not stop what was built on it
+
+`onUnexpected` (or `console.error` outside production, when it is unset) received this message with the
+error of a teardown, such as the one of a `routerMcp`, that was added after `dispose()` had run. It ran at
+once and failed, and nobody could be handed the error, since `dispose()` had returned. Find why the
+teardown failed; the router is already disposed, so create the thing built on it against a live router.
 
 ### A reload reports could not reload its supergraph
 
