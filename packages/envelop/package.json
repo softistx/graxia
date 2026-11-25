@@ -48,7 +48,7 @@
 	"devDependencies": {
 		"@envelop/core": "6.0.1",
 		"@envelop/depth-limit": "8.0.1",
-		"@envelop/generic-auth": "12.0.1",
+		"@envelop/generic-auth": "12.0.2",
 		"@envelop/persisted-operations": "11.0.1",
 		"@envelop/response-cache": "10.0.1",
 		"@graphql-hive/logger": "1.2.0",

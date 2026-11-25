@@ -54,10 +54,9 @@ const resolvers = () => ({
 });
 
 const apollo = (): GraphQLSchema =>
-	buildSubgraphSchema({
-		typeDefs: parse(SDL),
-		resolvers: resolvers() as never,
-	});
+	buildSubgraphSchema([
+		{ typeDefs: parse(SDL), resolvers: resolvers() as never },
+	]);
 const graxia = (): GraphQLSchema =>
 	createSubgraphSchema()({
 		typeDefs: SDL,
@@ -127,10 +126,9 @@ describe("the same subgraph on Apollo's @apollo/subgraph and on graxia", () => {
 			{ __typename: 'Product', id: '2' },
 		];
 		const expected = await run(
-			buildSubgraphSchema({
-				typeDefs: parse(SDL),
-				resolvers: failing() as never,
-			}),
+			buildSubgraphSchema([
+				{ typeDefs: parse(SDL), resolvers: failing() as never },
+			]),
 			representations,
 		);
 		const actual = await run(
@@ -170,7 +168,7 @@ describe('where graxia departs from @apollo/subgraph, on purpose', () => {
 			(schema.getType('_Entity') as GraphQLUnionType)
 				.getTypes()
 				.map((type) => type.name);
-		expect(members(buildSubgraphSchema({ typeDefs: parse(sdl) }))).toEqual([
+		expect(members(buildSubgraphSchema(parse(sdl)))).toEqual([
 			'Review',
 			'User',
 		]);
@@ -187,7 +185,7 @@ describe('where graxia departs from @apollo/subgraph, on purpose', () => {
 	test('an entity needs a reference resolver, where Apollo answers the representation', async () => {
 		const sdl = `${LINK} type Query { ok: Boolean } type User @key(fields: "id") { id: ID! }`;
 		const theirs = await graphql({
-			schema: buildSubgraphSchema({ typeDefs: parse(sdl) }),
+			schema: buildSubgraphSchema(parse(sdl)),
 			source:
 				'{ _entities(representations: [{ __typename: "User", id: "u1" }]) { ... on User { id } } }',
 		});
