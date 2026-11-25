@@ -118,12 +118,15 @@ async function openUpstream(
 	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 ): Promise<Upstream> {
 	if (options.via.kind === 'sse')
-		return openSse(options, {
-			body: request.body,
-			headers,
-			transport: send,
-			client: request.client,
-		});
+		return reconnecting(
+			await openSse(options, {
+				body: request.body,
+				headers,
+				transport: send,
+				client: request.client,
+			}),
+			reopen,
+		);
 	return reconnecting(
 		await openWs(options, wsRequest(request, headers)),
 		reopen,
@@ -195,7 +198,7 @@ export async function subscribeSubgraph(
 			await ended(responded);
 			return single(responded);
 		}
-		// A socket that reached its age limit is reopened with a new token: the
+		// A socket or an event stream that reached its age limit is reopened with a new token: the
 		// after-hooks of the socket it replaces run with its end, then the request
 		// hooks run again (they sign) and their after-hooks stand for the new one.
 		const reopen = async (aged: SocketAged) => {
@@ -208,7 +211,15 @@ export async function subscribeSubgraph(
 			const answered =
 				call &&
 				(await runRequestHooks(options, request, call, fresh, afters, fetchOf));
-			return answered ? undefined : openWs(options, wsRequest(request, fresh));
+			if (answered) return undefined;
+			return via.kind === 'sse'
+				? openSse(options, {
+						body: request.body,
+						headers: fresh,
+						transport: fetchOf.send,
+						client: request.client,
+					})
+				: openWs(options, wsRequest(request, fresh));
 		};
 		const upstream = await openUpstream(
 			options,

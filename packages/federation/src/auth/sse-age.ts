@@ -1,4 +1,6 @@
 import type { GraxiaPlugin } from '@softistx/graxia';
+import { refusalError } from './refusal';
+import { OVER_AGE_REFUSAL } from './socket-age';
 
 /** What `onSubscribe` executes to: core keeps the type internal. */
 type ExecutionOutput = Parameters<
@@ -14,13 +16,20 @@ const isStream = (
 	output !== null &&
 	Symbol.asyncIterator in output;
 
+const EXPIRED = Symbol('expired');
+
+const DONE: IteratorResult<unknown, void> = { done: true, value: undefined };
+
 /**
  * Bounds the life of the event stream of a subscription signed by the router:
- * `maxConnectionAgeSeconds` after it opens, the stream ends as if its source
- * had completed, which core sends as a final `complete` event before it
- * closes the response. A single result (a refused or failed subscription) is
- * returned as it is. The source is released at the deadline, and the timer is
- * cleared when the stream ends or the client leaves.
+ * `maxConnectionAgeSeconds` after it opens, the stream ends with one last
+ * `next` event carrying the `SUBGRAPH_TOKEN_EXPIRED` error (the code of the
+ * age limit over a socket), then the `complete` core sends when a source ends.
+ * The error is the source failing with an exposed error, so core frames it as
+ * it frames any failing stream. A single result (a refused or failed
+ * subscription) is returned as it is. The source is released once, at the
+ * deadline or when the client leaves, and the timer is cleared when the stream
+ * ends.
  */
 export function boundStream(
 	output: ExecutionOutput,
@@ -28,49 +37,64 @@ export function boundStream(
 ): ExecutionOutput {
 	if (!isStream(output)) return output;
 	const source = output[Symbol.asyncIterator]() as AsyncIterator<unknown>;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const expired = new Promise<typeof EXPIRED>((resolve) => {
-		timer = setTimeout(
-			() => resolve(EXPIRED),
-			Math.min(ageSeconds * 1000, MAX_TIMER_MS),
-		);
-	});
-	const stop = () => clearTimeout(timer);
-	const end = (): IteratorResult<unknown, void> => ({
-		done: true,
-		value: undefined,
-	});
+	let expired = false;
+	let wake: (() => void) | undefined;
+	const timer = setTimeout(
+		() => {
+			expired = true;
+			wake?.();
+		},
+		Math.min(ageSeconds * 1000, MAX_TIMER_MS),
+	);
 	let over = false;
+	let released: Promise<unknown> | undefined;
+	const finish = () => {
+		over = true;
+		clearTimeout(timer);
+	};
+	const release = (value?: unknown) => {
+		released ??= Promise.resolve(source.return?.(value)).catch(() => {});
+		return released;
+	};
 	const bounded: AsyncIterableIterator<unknown> = {
 		[Symbol.asyncIterator]: () => bounded,
 		async next() {
-			if (over) return end();
+			if (over) return DONE;
+			const waiter = Promise.withResolvers<typeof EXPIRED>();
+			wake = () => waiter.resolve(EXPIRED);
+			if (expired) wake();
 			const pending = source.next();
 			pending.catch(() => {});
-			const step = await Promise.race([pending, expired]);
-			if (step === EXPIRED) {
-				over = true;
-				// The source may be idle: its release is not awaited.
-				Promise.resolve(source.return?.()).catch(() => {});
-				return end();
+			let step: IteratorResult<unknown, unknown> | typeof EXPIRED;
+			try {
+				step = await Promise.race([pending, waiter.promise]);
+			} catch (error) {
+				finish();
+				throw error;
+			} finally {
+				wake = undefined;
 			}
-			if (step.done) stop();
+			if (step === EXPIRED) {
+				finish();
+				void release();
+				throw refusalError({
+					...OVER_AGE_REFUSAL,
+					fix: 'This stream outlived its token: subscribe again with a new token. A stream lives at most maxConnectionAgeSeconds after it opens.',
+				});
+			}
+			if (step.done) finish();
 			return step;
 		},
 		async return(value) {
-			stop();
-			over = true;
-			await source.return?.(value);
+			finish();
+			if (!released) await release(value);
 			return { done: true, value };
 		},
 		async throw(error) {
-			stop();
-			over = true;
+			finish();
 			if (source.throw) return source.throw(error);
 			throw error;
 		},
 	};
 	return bounded as ExecutionOutput;
 }
-
-const EXPIRED = Symbol('expired');

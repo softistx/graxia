@@ -82,10 +82,13 @@ subscription {
   closed again within 500 ms of its opening, ends the stream with `SUBGRAPH_UNAVAILABLE`, so a subgraph
   that always refuses is never retried in a loop. A `4403` before the acknowledgement is a refusal, not
   an age limit.
-- **An `sse` stream reaches its age limit.** A subgraph that bounds its signed event streams with
-  `subgraphAuth`'s `maxConnectionAgeSeconds` ends one with a final `complete` event once it is that old.
-  The protocol carries no reason, so the router cannot tell it from a subscription that finished: it
-  completes the client's stream, and the client resubscribes. The router does not reopen an `sse` stream.
+- **An event stream reaches its age limit** (an `sse` subgraph). A subgraph that bounds its signed streams
+  with `subgraphAuth`'s `maxConnectionAgeSeconds` ends one with a last `next` event whose error has the code
+  `SUBGRAPH_TOKEN_EXPIRED`, then `complete`. The router reads that coded error as the age limit, keeps it
+  from the client, signs a new token and reopens the subscription as it does for a socket: the client's
+  stream goes on, and events published between the two are missed. The same bounds apply (a reopening that
+  fails, or a reopened stream that ends within 500 ms, ends the stream with `SUBGRAPH_UNAVAILABLE`). A
+  `complete` without that error is a real end and is not reopened.
 - **The subgraph fails mid-stream.** The error reaches the client as the last result. In production it
   is masked as any subgraph error is (see [errors and masking](./errors.md)).
 - **The client leaves, or the router is disposed.** The upstream is closed: the `sse` request is
@@ -99,7 +102,7 @@ subscription {
 - No keep-alive pings are sent upstream; the router answers a subgraph's `ping` with `pong`.
 - Events of a `ws` subgraph are buffered, up to 1000 not yet read by the client; past that the
   subscription fails with `SUBGRAPH_UNAVAILABLE` rather than growing without bound.
-- No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a `ws` socket closed with `4403` at its age limit, which is reopened (see above).
+- No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a subscription that reached its subgraph's age limit (a `ws` socket closed with `4403`, an event stream ended with the `SUBGRAPH_TOKEN_EXPIRED` error), which is reopened (see above).
 
 ## Limits
 

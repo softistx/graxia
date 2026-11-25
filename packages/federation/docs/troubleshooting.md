@@ -376,13 +376,13 @@ subgraphAuth({
 });
 ```
 
-## A subscription over server-sent events ends with a `complete` after `maxConnectionAgeSeconds`
+## The subgraph token has expired. (the last event of a server-sent-events subscription)
 
-Not an error: the stream of a subscription opened with a router token (a signed `POST` asking
-`text/event-stream`) ends after `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) with a final
-`complete` event, as if the subscription had finished. The protocol carries no reason, so the client cannot
-tell it from a real end; `@softistx/graxia-router` does not resubscribe on its own. Resubscribe with a new
-token, or raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for streams that must live longer.
+A signed subscription over `text/event-stream` ended with a `next` event whose error has the code
+`SUBGRAPH_TOKEN_EXPIRED`, then `complete`: it reached `maxConnectionAgeSeconds`. `@softistx/graxia-router`
+reopens it with a new token on its own; any other client resubscribes with a new token. Raise
+`maxConnectionAgeSeconds` (and `maxTtlSeconds`) for streams that must live longer. See
+[Event streams](./guide/securing-a-subgraph.md#event-streams).
 
 ## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
 

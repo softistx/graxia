@@ -2,6 +2,7 @@ import { SubgraphError } from '../errors';
 import type { SubgraphTarget, Transport } from './call';
 import { asResult, readResult, type SubgraphResult } from './response';
 import { DONE, link, type Upstream } from './upstream';
+import { SocketAged } from './ws/state';
 
 /** One server-sent event: its `event` name and its `data` lines joined. */
 interface SseEvent {
@@ -69,6 +70,17 @@ function resultOf(text: string, subgraph: string): SubgraphResult {
 		subgraph,
 		`The ${subgraph} subgraph sent an event that is not a GraphQL response.`,
 	);
+}
+
+/** The code `subgraphAuth` ends a stream with at its age limit (the code of an expired token). */
+const AGE_CODE = 'SUBGRAPH_TOKEN_EXPIRED';
+
+/** Whether a result is the age-limit end of a stream: its first error carries {@link AGE_CODE}. */
+function isAgeEnd(result: SubgraphResult): boolean {
+	const first = result.errors?.[0] as
+		| { extensions?: { code?: unknown } }
+		| undefined;
+	return first?.extensions?.code === AGE_CODE;
 }
 
 /** What {@link openSse} sends. */
@@ -150,10 +162,23 @@ export async function openSse(
 					const step = await events.next();
 					if (step.done) throw closedEarly(subgraph);
 					if (step.value.event === 'complete') return DONE;
-					if (step.value.event === 'next')
-						return { done: false, value: resultOf(step.value.data, subgraph) };
+					if (step.value.event === 'next') {
+						const result = resultOf(step.value.data, subgraph);
+						// The subgraph's age limit: its last result, before the `complete`. The stream is replaced, not shown.
+						if (isAgeEnd(result)) {
+							closed = true;
+							open.abort();
+							await events.return().catch(() => {});
+							throw new SocketAged(
+								subgraph,
+								`The ${subgraph} subgraph ended the subscription at its age limit.`,
+							);
+						}
+						return { done: false, value: result };
+					}
 				}
 			} catch (error) {
+				if (error instanceof SocketAged) throw error;
 				if (closed) return DONE;
 				throw open.explain(error, () => closedEarly(subgraph, error));
 			}

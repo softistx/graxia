@@ -38,13 +38,14 @@ const isUpgrade = (request: Request): boolean =>
  *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
  *   socket's first operation and holds for the connection, a refusal
  *   included: a refused socket reconnects with a new token.
- * - A socket or an event stream lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
+ * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
  *   default) from its first operation, whatever its token's expiry (which
  *   only gates the acceptance): then it closes with 4403, and an operation
  *   sent past that moment is refused as expired.
  * - An event stream (`text/event-stream`) opened with a router token is
- *   bounded the same way: `maxConnectionAgeSeconds` after the subscription
- *   opens, it ends with a final `complete` event.
+ *   bounded by the same option, from the moment the subscription opens: it
+ *   ends with a last `next` event whose error has the code
+ *   `SUBGRAPH_TOKEN_EXPIRED`, then `complete`.
  * - `nonces` makes each token single-use.
  *
  * Put it first in `plugins`.
