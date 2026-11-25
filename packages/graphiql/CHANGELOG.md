@@ -2,6 +2,15 @@
 
 > Released as `@graxia/graphiql` up to the last version below; the package moved to `@softistx/graxia-graphiql` in the next minor.
 
+## 0.4.2
+
+### Patch Changes
+
+- Updated dependencies [6a8624c]
+- Updated dependencies [151a84e]
+- Updated dependencies [8e6fecf]
+  - @softistx/graxia@0.18.0
+
 ## 0.4.1
 
 ### Patch Changes

@@ -2,6 +2,19 @@
 
 > Released as `@graxia/redis` up to the last version below; the package moved to `@softistx/graxia-redis` in the next minor.
 
+## 0.4.0
+
+### Minor Changes
+
+- 6a8624c: `KeyValueCache` gains an optional atomic `add(key, value, { ttlMs })` (set if absent, true when stored), implemented by `createMemoryCache` (one synchronous step) and `redisCache` (`SET NX PX`). `subgraphAuth` spends a token's nonce with it, so two copies of one token arriving together can no longer both pass; a cache without `add` keeps the non-atomic read then write.
+
+### Patch Changes
+
+- Updated dependencies [6a8624c]
+- Updated dependencies [151a84e]
+- Updated dependencies [8e6fecf]
+  - @softistx/graxia@0.18.0
+
 ## 0.3.2
 
 ### Patch Changes

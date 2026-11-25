@@ -2,6 +2,16 @@
 
 > Released as `@graxia/envelop` up to the last version below; the package moved to `@softistx/graxia-envelop` in the next minor.
 
+## 0.2.3
+
+### Patch Changes
+
+- 151a84e: Mark a refused validation outcome for the after-hooks of earlier plugins: the `OnValidateDone` payload carries `refused: true` when a plugin ended `onValidate` with `refuse(errors)`, so a validation cache listed before the refusing plugin no longer stores a caller-specific refusal and refuses later allowed callers for the same document. `errors` stays in the payload for loggers. The Envelop adapter no longer hands a refusal to Envelop after-hooks.
+- Updated dependencies [6a8624c]
+- Updated dependencies [151a84e]
+- Updated dependencies [8e6fecf]
+  - @softistx/graxia@0.18.0
+
 ## 0.2.2
 
 ### Patch Changes
