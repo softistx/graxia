@@ -57,7 +57,7 @@
 		]
 	},
 	"dependencies": {
-		"@graphql-tools/federation": "4.6.6",
+		"@graphql-tools/federation": "5.0.0",
 		"@softistx/graxia-federation": "workspace:^",
 		"zod": "^4.2.0"
 	},

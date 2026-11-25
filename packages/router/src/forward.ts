@@ -1,5 +1,6 @@
 import {
 	defaultFieldResolver,
+	GraphQLError,
 	type GraphQLFieldResolver,
 	type GraphQLFormattedError,
 	type GraphQLSchema,
@@ -107,10 +108,29 @@ function surface(value: unknown): unknown {
 		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
-	if (value instanceof Error) return hiddenOf(value) ?? value;
+	if (value instanceof Error) return hiddenOf(value) ?? exposable(value);
 	if (Array.isArray(value) && value.some(needsSurface))
 		return value.map(surface);
 	return value;
+}
+
+/**
+ * A forwarded error as stitching 11 returns it keeps the subgraph's raw
+ * error object as its `originalError`, which core's masking reads as a
+ * library failure. Rebuilt without that cause, it is the coded error the
+ * subgraph answered; any other error is returned as is.
+ */
+function exposable(error: Error): Error {
+	if (!(error instanceof GraphQLError)) return error;
+	const cause: unknown = error.originalError;
+	if (cause === undefined || cause instanceof Error) return error;
+	return new GraphQLError(error.message, {
+		nodes: error.nodes,
+		source: error.source,
+		positions: error.positions,
+		path: error.path,
+		extensions: error.extensions,
+	});
 }
 
 function needsSurface(item: unknown): boolean {
