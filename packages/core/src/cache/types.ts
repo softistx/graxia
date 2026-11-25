@@ -21,6 +21,15 @@ export interface KeyValueCache<V = string> {
 	get(key: string): Promise<V | undefined>;
 	/** Stores a value, replacing any previous one and its time to live. */
 	set(key: string, value: V, options?: CacheSetOptions): Promise<void>;
+	/**
+	 * Stores a value only when the key holds no live entry, as one atomic step
+	 * (Redis `SET NX`): true when stored, false when a live entry was already
+	 * there (left untouched). Of any number of concurrent calls for one key,
+	 * exactly one resolves true. Optional so a third-party cache still compiles;
+	 * a caller that needs the guarantee (a single-use nonce) falls back to
+	 * `get` then `set` when it is absent, and that fallback is not atomic.
+	 */
+	add?(key: string, value: V, options?: CacheSetOptions): Promise<boolean>;
 	/** Removes a key; true when a live entry was removed. */
 	delete(key: string): Promise<boolean>;
 	/** Releases what the cache holds (connections); the memory cache has nothing to release. */

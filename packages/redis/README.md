@@ -94,6 +94,7 @@ const cache = redisCache({
 });
 await cache.set('greeting', 'hello', { ttlMs: 60_000 }); // SET ... PX 60000
 await cache.get('greeting'); // 'hello'
+await cache.add?.('nonce', '1', { ttlMs: 30_000 }); // SET ... NX PX 30000: true when stored, false when the key exists
 await cache.delete('greeting'); // true when a key was removed
 await cache.dispose?.(); // lets go of a shared client it opened; a `client` you passed stays open
 ```

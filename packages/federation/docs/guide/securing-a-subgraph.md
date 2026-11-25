@@ -272,8 +272,10 @@ subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
 With `nonces`, a token without a nonce is refused: `@softistx/graxia-router` puts one in each token, and
 your own caller signs with `nonce: true`. Each
 nonce is kept until its token expires. A subgraph that runs in several processes shares the cache
-(`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The cache is
-read, then written: two copies of one token that arrive at the same instant can both pass. When the
+(`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The nonce is
+spent with the cache's atomic `add` (set if absent; `createMemoryCache` and `redisCache` both have it), so two copies of
+one token that arrive at the same instant cannot both pass: one is accepted, the other refused. A custom cache
+without `add` falls back to a read then a write, which is not atomic: pass a cache that implements `add`. When the
 cache cannot be read, the call is not answered (a `500`): the check fails closed.
 
 ## WebSocket

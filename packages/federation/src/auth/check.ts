@@ -1,3 +1,4 @@
+import type { CacheSetOptions, KeyValueCache } from '@softistx/graxia';
 import { SUBGRAPH_TOKEN_PARAM } from '../token/payload';
 import {
 	checkOpenedToken,
@@ -19,6 +20,17 @@ export type Standing =
 
 const refused = (refusal: Refusal): Standing => ({ signed: false, refusal });
 
+/** The non-atomic fallback for a cache without `add`: true when the key was absent. */
+async function spendByReadThenWrite(
+	nonces: KeyValueCache,
+	key: string,
+	ttl: CacheSetOptions,
+): Promise<boolean> {
+	if ((await nonces.get(key)) !== undefined) return false;
+	await nonces.set(key, '1', ttl);
+	return true;
+}
+
 /** Spends the token's nonce: a refusal when it has none or was seen before. */
 async function spendNonce(
 	config: ResolvedSubgraphAuth,
@@ -34,16 +46,20 @@ async function spendNonce(
 		});
 	}
 	const key = `graxia:subgraph-token:${config.name}:${verdict.kid}:${verdict.nonce}`;
-	if ((await nonces.get(key)) !== undefined) {
+	const left = verdict.exp + config.skewSeconds - config.now() / 1000;
+	const ttl = { ttlMs: Math.ceil(Math.max(1, left + 1) * 1000) };
+	// `add` stores only an absent nonce in one atomic step, so two copies of a
+	// token arriving together cannot both pass. A cache without `add` falls back
+	// to read then write, which is not atomic.
+	const fresh = nonces.add
+		? await nonces.add(key, '1', ttl)
+		: await spendByReadThenWrite(nonces, key, ttl);
+	if (!fresh) {
 		return refused({
 			code: 'SUBGRAPH_TOKEN_INVALID',
 			fix: 'This token was already used: sign a new token, with a new nonce, for each call.',
 		});
 	}
-	const left = verdict.exp + config.skewSeconds - config.now() / 1000;
-	await nonces.set(key, '1', {
-		ttlMs: Math.ceil(Math.max(1, left + 1) * 1000),
-	});
 	return signed;
 }
 

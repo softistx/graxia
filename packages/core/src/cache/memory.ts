@@ -49,17 +49,25 @@ export function createMemoryCache<V = string>(
 		}
 		return slot;
 	};
+	const store = (key: string, value: V, ttl: number | undefined): void => {
+		const expiresAt =
+			ttl !== undefined && Number.isFinite(ttl) && ttl > 0
+				? now() + ttl
+				: Number.POSITIVE_INFINITY;
+		lru.set(key, { value, expiresAt });
+	};
 	return {
 		async get(key) {
 			return live(key)?.value;
 		},
 		async set(key, value, setOptions = {}) {
-			const ttl = setOptions.ttlMs;
-			const expiresAt =
-				ttl !== undefined && Number.isFinite(ttl) && ttl > 0
-					? now() + ttl
-					: Number.POSITIVE_INFINITY;
-			lru.set(key, { value, expiresAt });
+			store(key, value, setOptions.ttlMs);
+		},
+		// No await between the check and the write: one synchronous step.
+		async add(key, value, setOptions = {}) {
+			if (live(key) !== undefined) return false;
+			store(key, value, setOptions.ttlMs);
+			return true;
 		},
 		async delete(key) {
 			const wasLive = live(key) !== undefined;
