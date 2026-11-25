@@ -15,8 +15,15 @@ test('several writes within the debounce are one change, and another file is not
 		() => changes++,
 		() => {},
 	);
-	for (const text of ['b', 'c', 'd', 'e']) await writeFile(file, text);
-	await writeFile(join(dir, 'other.txt'), 'x');
+	// The watcher may not be armed when the first write lands (FSEvents starts
+	// late): repeat the burst until the change shows, then check it stays one.
+	const deadline = Date.now() + 15_000;
+	while (changes === 0 && Date.now() < deadline) {
+		for (const text of ['b', 'c', 'd', 'e']) await writeFile(file, text);
+		await writeFile(join(dir, 'other.txt'), 'x');
+		for (let at = 0; at < 10 && changes === 0; at++) await Bun.sleep(50);
+	}
+	expect(changes).toBe(1);
 	await Bun.sleep(500);
 	expect(changes).toBe(1);
 	stop();
