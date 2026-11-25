@@ -6880,7 +6880,7 @@ await fetch('https://products.internal/graphql', {
 ```
 
 The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
-life a token may claim, a nonce cache against replay and the WebSocket form (a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; the router reopens its subscriptions with a new token) are in the
+life a token may claim, a nonce cache against replay and the WebSocket form (a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`, and a signed event stream ends with a `complete` at the same age; the router reopens its subscriptions with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
 ## Compose a supergraph
@@ -7611,7 +7611,7 @@ const graxia = createGraxia({
 | `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
 | `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
 | `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket opened with a token stays open. See [WebSocket](#websocket).                    |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket). |
 | `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
 | `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
 | `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                  |
@@ -7881,6 +7881,13 @@ socket.send(
   missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
   itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
   timer is cleared when the socket closes.
+- **An event stream does not live for ever either.** A subscription over `text/event-stream` opened with a
+  router token (a signed `POST`) ends `maxConnectionAgeSeconds` after it opens, the same option as the
+  socket's: the stream sends its final `complete` event and closes, so a leaked token cannot keep a stream
+  for ever. The stream is a `complete` like any other: `graphql-sse` has no close reason, so a client cannot
+  tell the age limit from a subscription that finished. `@softistx/graxia-router` does not reopen it (see
+  its "Federated subscriptions" guide); a client resubscribes with a new token. An unsigned stream (with
+  `protect: 'federation'`) is not bounded.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`
@@ -8799,6 +8806,14 @@ subgraphAuth({
 	maxConnectionAgeSeconds: 3600,
 });
 ```
+
+## A subscription over server-sent events ends with a `complete` after `maxConnectionAgeSeconds`
+
+Not an error: the stream of a subscription opened with a router token (a signed `POST` asking
+`text/event-stream`) ends after `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) with a final
+`complete` event, as if the subscription had finished. The protocol carries no reason, so the client cannot
+tell it from a real end; `@softistx/graxia-router` does not resubscribe on its own. Resubscribe with a new
+token, or raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for streams that must live longer.
 
 ## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
 
@@ -12411,6 +12426,10 @@ subscription {
   closed again within 500 ms of its opening, ends the stream with `SUBGRAPH_UNAVAILABLE`, so a subgraph
   that always refuses is never retried in a loop. A `4403` before the acknowledgement is a refusal, not
   an age limit.
+- **An `sse` stream reaches its age limit.** A subgraph that bounds its signed event streams with
+  `subgraphAuth`'s `maxConnectionAgeSeconds` ends one with a final `complete` event once it is that old.
+  The protocol carries no reason, so the router cannot tell it from a subscription that finished: it
+  completes the client's stream, and the client resubscribes. The router does not reopen an `sse` stream.
 - **The subgraph fails mid-stream.** The error reaches the client as the last result. In production it
   is masked as any subgraph error is (see [errors and masking](./errors.md)).
 - **The client leaves, or the router is disposed.** The upstream is closed: the `sse` request is
@@ -15070,6 +15089,13 @@ A failure before the acknowledgement reads `could not be reached` instead. See [
 ### The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)
 
 The subscription was open and its stream ended without a `complete` (the connection dropped, the socket closed, the subgraph process stopped). The router ends the client's stream with this error and does not reconnect: the client resubscribes. A `ws` close carries its code in the message (`(code 1006)`). One close is reopened instead: a `ws` socket the subgraph closes with `4403` after acknowledging it has reached its `maxConnectionAgeSeconds`, and the router reopens it with a new token (events published meanwhile are missed). You read `(code 4403)` here only when that reopening was refused or the new socket was closed again within 500 ms: check that the subgraph accepts the router's new tokens (clock, keys, `nonces` cache) and that `maxConnectionAgeSeconds` is not set to a few seconds.
+
+### An `sse` subscription completes after `maxConnectionAgeSeconds`
+
+Not an error: the subgraph's `subgraphAuth` ends a signed event stream with a `complete` once it is
+`maxConnectionAgeSeconds` old, and the router completes the client's stream. Unlike a `ws` socket closed with
+`4403`, it is not reopened, because the protocol gives no way to tell the age limit from a real end. The
+client resubscribes, or the subgraph raises `maxConnectionAgeSeconds` (and `maxTtlSeconds`).
 
 ### The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 

@@ -17,6 +17,10 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Shipped
 
+- **Documented: a signed `sse` subscription ends at its subgraph's age limit** — a subgraph's `subgraphAuth`
+  ends a signed event stream at `maxConnectionAgeSeconds` with a `complete`; the router completes the client's
+  stream and does not reopen it, since `graphql-sse` carries no reason to tell it from a real end.
+
 - **Router hardening** — a supergraph `url` is read over https outside localhost (`allowInsecure` opts out), its redirects too, and its body is capped (`maxBytes`, 10 MiB), with the supergraph documented as a trust root. `router.dispose()` also disposes `routerMcp`. A `ws` subscription survives its subgraph's socket age limit: the router reopens the upstream with a new token on a `4403` (events published meanwhile are missed). See [federated subscriptions](./guide/federated-subscriptions.md).
 
 - **Subgraph errors follow core's `maskErrors`** — the router exposes subgraph errors (`forwardSubgraphErrors`

@@ -46,7 +46,7 @@ const graxia = createGraxia({
 | `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                   |
 | `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                  |
 | `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.  |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket opened with a token stays open. See [WebSocket](#websocket).                    |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket). |
 | `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).            |
 | `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`. |
 | `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                  |
@@ -316,6 +316,13 @@ socket.send(
   missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
   itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
   timer is cleared when the socket closes.
+- **An event stream does not live for ever either.** A subscription over `text/event-stream` opened with a
+  router token (a signed `POST`) ends `maxConnectionAgeSeconds` after it opens, the same option as the
+  socket's: the stream sends its final `complete` event and closes, so a leaked token cannot keep a stream
+  for ever. The stream is a `complete` like any other: `graphql-sse` has no close reason, so a client cannot
+  tell the age limit from a subscription that finished. `@softistx/graxia-router` does not reopen it (see
+  its "Federated subscriptions" guide); a client resubscribes with a new token. An unsigned stream (with
+  `protect: 'federation'`) is not bounded.
 - A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
   stays refused until it reconnects with a new token.
 - A socket without a good token still opens, and each of its operations is refused with an `error`

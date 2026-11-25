@@ -376,6 +376,14 @@ subgraphAuth({
 });
 ```
 
+## A subscription over server-sent events ends with a `complete` after `maxConnectionAgeSeconds`
+
+Not an error: the stream of a subscription opened with a router token (a signed `POST` asking
+`text/event-stream`) ends after `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default) with a final
+`complete` event, as if the subscription had finished. The protocol carries no reason, so the client cannot
+tell it from a real end; `@softistx/graxia-router` does not resubscribe on its own. Resubscribe with a new
+token, or raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for streams that must live longer.
+
 ## subgraphAuth: "maxConnectionAgeSeconds" must be a whole number of seconds from 1 to 2147483, such as 300.
 
 A `GraxiaConfigError` from `subgraphAuth`: the option is zero, negative, fractional, not a number or too

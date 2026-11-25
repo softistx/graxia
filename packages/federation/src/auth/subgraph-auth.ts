@@ -2,6 +2,7 @@ import {
 	createStateKey,
 	definePlugin,
 	type GraxiaPlugin,
+	webSocketKey,
 } from '@softistx/graxia';
 import { SUBGRAPH_TOKEN_HEADER } from '../token/payload';
 import { checkHttp, type Standing, socketChecker } from './check';
@@ -9,6 +10,7 @@ import { selectsFederationField } from './federation-fields';
 import { resolveSubgraphAuth, type SubgraphAuthOptions } from './options';
 import { type Refusal, refusalError, refusalResponse } from './refusal';
 import { socketAge } from './socket-age';
+import { boundStream } from './sse-age';
 
 const standingKey = createStateKey<Standing>('subgraphAuth');
 
@@ -36,10 +38,13 @@ const isUpgrade = (request: Request): boolean =>
  *   (`graxiaSubgraphToken`, signed with `{ ws: true }`); it is checked at the
  *   socket's first operation and holds for the connection, a refusal
  *   included: a refused socket reconnects with a new token.
- * - A socket lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
+ * - A socket or an event stream lives at most `maxConnectionAgeSeconds` (`maxTtlSeconds` by
  *   default) from its first operation, whatever its token's expiry (which
  *   only gates the acceptance): then it closes with 4403, and an operation
  *   sent past that moment is refused as expired.
+ * - An event stream (`text/event-stream`) opened with a router token is
+ *   bounded the same way: `maxConnectionAgeSeconds` after the subscription
+ *   opens, it ends with a final `complete` event.
  * - `nonces` makes each token single-use.
  *
  * Put it first in `plugins`.
@@ -86,6 +91,14 @@ export function subgraphAuth(
 				const standing = await checkSocket(connectionParams);
 				state.set(standingKey, watchAge(connectionParams, standing, state));
 			}
+		},
+		// A signed event stream ends at the age limit; a socket is bounded by its own timer.
+		onSubscribe({ state }) {
+			if (!state.get(standingKey)?.signed || state.get(webSocketKey)) return;
+			return ({ result, setResult }) => {
+				if (result)
+					setResult(boundStream(result, config.maxConnectionAgeSeconds));
+			};
 		},
 		// A socket is refused here, not in onParams: over a socket, core
 		// answers an onParams `respond` with a generic error that loses the code.

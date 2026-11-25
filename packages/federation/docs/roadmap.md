@@ -20,7 +20,7 @@ Nothing is in progress.
     graphql-codegen's `federation: true` output, batched resolver included, or with the `entity` helper. A
     mistyped key field is a compile error. See [the guide](./guide/typed-entities.md). - **Signed subgraph calls** — `subgraphAuth` refuses the requests the router did not sign: all of them, or
     only `_entities` and `_service` for a subgraph that is also a public API. Two keys for rotation, a clock
-    skew, an optional nonce cache against replay, a WebSocket form that closes a socket with `4403` once it outlives its token (`maxConnectionAgeSeconds`). `./token` signs and verifies for any
+    skew, an optional nonce cache against replay, a WebSocket form that closes a socket with `4403` once it outlives its token (`maxConnectionAgeSeconds`), which also ends a signed event stream with a `complete`. `./token` signs and verifies for any
     other caller. See [the guide](./guide/securing-a-subgraph.md). - **Checked against Apollo's subgraph compatibility suite** — every case of the suite passes on a fixture
     subgraph, on each change, except federated tracing (`ftv1`), which is not supported. See the
     [compatibility table](../README.md#compatibility). - **Composition** — `composeSupergraph` (`./compose`) builds the supergraph from the SDL of the subgraphs,
