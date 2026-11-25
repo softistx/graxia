@@ -62,13 +62,13 @@
 		]
 	},
 	"devDependencies": {
-		"@apollo/subgraph": "2.14.1",
+		"@apollo/subgraph": "2.17.0",
 		"@graphql-codegen/cli": "^8.0.0",
 		"@graphql-codegen/typescript": "^7.0.1",
 		"@graphql-codegen/typescript-resolvers": "^7.0.1",
 		"@graphql-tools/federation": "4.6.6",
 		"@softistx/graxia": "workspace:^",
-		"@theguild/federation-composition": "0.27.2",
+		"@theguild/federation-composition": "0.27.3",
 		"@types/bun": "^1.4.5",
 		"graphql": "17.1.0"
 	},

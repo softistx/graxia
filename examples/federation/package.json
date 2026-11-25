@@ -14,7 +14,7 @@
 		"@softistx/graxia-federation": "workspace:^",
 		"@softistx/graxia-mcp": "workspace:^",
 		"@softistx/graxia-router": "workspace:^",
-		"@theguild/federation-composition": "0.27.2",
+		"@theguild/federation-composition": "0.27.3",
 		"graphql": "17.1.0"
 	}
 }
