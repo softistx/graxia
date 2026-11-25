@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.17.2
+
+### Patch Changes
+
+- e8638db: Remove the unused `released` variable of the payload stream; the source's `return()` is still fired once.
+
 ## 0.17.1
 
 ### Patch Changes

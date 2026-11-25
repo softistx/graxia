@@ -33,7 +33,7 @@
     },
     "packages/core": {
       "name": "@softistx/graxia",
-      "version": "0.17.1",
+      "version": "0.17.2",
       "devDependencies": {
         "@graphql-codegen/cli": "^8.0.0",
         "@graphql-codegen/typescript": "^7.0.1",
@@ -167,7 +167,7 @@
     },
     "packages/router": {
       "name": "@softistx/graxia-router",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "bin": {
         "graxia-router": "./dist/cli/bin.js",
       },
