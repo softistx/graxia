@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.17.1
+
+### Patch Changes
+
+- cc222f2: Fix a memory leak in long-lived SSE and multipart streams: every event added a reaction to a promise that lived as long as the stream (about 95 bytes per event), so a busy subscription grew without bound. A stream also no longer waits for its source's `return()` to finish: a source suspended in an await made the end of the stream wait for its next event.
+
 ## 0.17.0
 
 ### Minor Changes
