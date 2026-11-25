@@ -227,8 +227,10 @@ can query. `apiSchemaFromSupergraph` does it, and takes out of the supergraph:
   type among the members of a union, the interfaces of a type or the root operation types (a hidden
   `Mutation` leaves an API schema with no mutation).
 
-A supergraph in the legacy `@core` format (Federation 1) is not reduced: its machinery is named by
-`@core`, not `@link`, and stays in the schema. Compose with this package, or pass API schemas.
+A supergraph in the legacy `@core` format (Federation 1) is only partly reduced: its machinery is named by
+`@core`, not `@link`, so `@core`, `core__Purpose` and the specs `@core` declares (such as `@tag`) stay in
+the schema. The `join__*` items and `@inaccessible` are still taken out, since those names are read
+whatever the SDL links. Compose with this package, or pass API schemas.
 
 So a field that moves from one subgraph to another, a subgraph url that changes or a new `@key` is no
 change, and a field that gains `@inaccessible` is a **removed** field, as a client sees it. A schema

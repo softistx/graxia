@@ -710,6 +710,10 @@ type Query {
 	hidden: Hidden @inaccessible
 }
 
+type Product {
+	id: ID!
+}
+
 type Hidden @inaccessible {
 	a: Int
 }
@@ -726,7 +730,7 @@ field visible.
 
 ### Query root type must be provided.
 
-`INVALID_API_SCHEMA`, with no position. The SDL has no `Query` type, or `Query` itself is hidden: it is
+`INVALID_API_SCHEMA`, with no position when the SDL has no `schema { … }` definition (with one, the position is that of the definition). The SDL has no `Query` type, or `Query` itself is hidden: it is
 not a supergraph, or it is one subgraph's SDL. A `Query` whose every field is hidden says
 [`Type Query must define one or more fields.`](#type-product-must-define-one-or-more-fields) instead. `checkSupergraph` takes supergraphs (or API schemas),
 not the SDL of a subgraph: compose first.
