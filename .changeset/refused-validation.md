@@ -1,5 +1,5 @@
 ---
-'@softistx/graxia': patch
+'@softistx/graxia': minor
 '@softistx/graxia-envelop': patch
 ---
 
