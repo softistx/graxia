@@ -1,5 +1,17 @@
 # @softistx/graxia-router
 
+## 0.3.0
+
+### Minor Changes
+
+- 73ae510: The router reopens an `sse` subscription that its subgraph ended at its age limit (a last `next` event with the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`), with a freshly signed request, as it does for a `ws` socket closed with `4403`. The coded error is not shown to the client; a plain `complete` is not reopened.
+
+### Patch Changes
+
+- 57c882b: A teardown added to a router after it was disposed (`routerMcp` built on a disposed router) no longer loses its error: it is reported to `onUnexpected` (or logged outside production when none is set) as "could not stop what was built on it".
+- Updated dependencies [73ae510]
+  - @softistx/graxia-federation@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes
