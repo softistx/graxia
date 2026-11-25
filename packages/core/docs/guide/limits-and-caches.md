@@ -39,6 +39,17 @@ await cache.get('greeting'); // 'hello'
 await cache.delete('greeting'); // true
 ```
 
+`add(key, value, { ttlMs })` is optional on the contract: it stores only when the key holds no live entry and resolves
+`true` when it stored, `false` otherwise, in one atomic step (concurrent calls for one key: exactly one `true`).
+`createMemoryCache` checks and sets synchronously; `redisCache` uses `SET key value NX PX ttl`. Use it for single-use
+values such as a nonce; a custom cache that omits it leaves callers to a read then write, which is not atomic.
+
+```ts
+if (await cache.add?.('nonce:abc', '1', { ttlMs: 30_000 })) {
+	// first use
+}
+```
+
 Values are strings by default (serialise yourself); `createMemoryCache<V>()` stores any `V`.
 `maxEntries` defaults to 1000; an expired entry is dropped when read.
 

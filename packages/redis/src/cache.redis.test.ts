@@ -48,6 +48,21 @@ describeRedis('redisCache (Redis)', () => {
 		await cache.delete('k');
 	});
 
+	test('add is SET NX: one of concurrent calls stores, and keeps the ttl', async () => {
+		const cache = redisCache({ client, prefix });
+		const results = await Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				cache.add?.('n', String(i), { ttlMs: 5000 }),
+			),
+		);
+		expect(results.filter((stored) => stored === true)).toHaveLength(1);
+		expect(await client.pttl(`${prefix}n`)).toBeGreaterThan(0);
+		expect(await cache.add?.('n', 'x')).toBe(false);
+		await cache.delete('n');
+		expect(await cache.add?.('n', 'y')).toBe(true);
+		await cache.delete('n');
+	});
+
 	test('dispose keeps a given client open and closes one it created', async () => {
 		const given = redisCache({ client, prefix });
 		await given.dispose?.();

@@ -402,7 +402,8 @@ See [Ready for agents](./docs/guide/agent.md).
 ## Key-value cache
 
 `KeyValueCache` (with `CacheSetOptions`) is a small asynchronous string store; `createMemoryCache` is the
-in-process LRU implementation with a per-entry `ttlMs`. `redisCache` in `@softistx/graxia-redis` is the shared one.
+in-process LRU implementation with a per-entry `ttlMs`. `redisCache` in `@softistx/graxia-redis` is the shared one. The optional `add(key, value, { ttlMs })` stores only an absent
+key, atomically, and resolves `true` when it stored (`subgraphAuth` spends nonces with it).
 
 ```ts
 import { createMemoryCache } from '@softistx/graxia';

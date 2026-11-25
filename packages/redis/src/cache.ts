@@ -66,6 +66,20 @@ export function redisCache(
 					: {},
 			);
 		},
+		async add(key, value, setOptions: CacheSetOptions = {}) {
+			const ttl = setOptions.ttlMs;
+			const valid = ttl !== undefined && Number.isFinite(ttl) && ttl > 0;
+			const bound = await cache();
+			const client = await link.client();
+			const args = [bound.keyFor(key), value, 'NX'];
+			if (valid)
+				args.push(
+					'PX',
+					String(Math.min(Math.ceil(ttl), Number.MAX_SAFE_INTEGER)),
+				);
+			// `SET key value NX [PX ms]`: "OK" when stored, null when the key exists.
+			return (await client.send('SET', args)) === 'OK';
+		},
 		async delete(key) {
 			return (await cache()).delete(key);
 		},

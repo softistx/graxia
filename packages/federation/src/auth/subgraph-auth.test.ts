@@ -611,10 +611,49 @@ describe('subgraphAuth: nonces', () => {
 		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
 	});
 
+	test('two simultaneous copies of one token: one passes, one is refused', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const body = bodyOf('{ hello }');
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body,
+			nonce: true,
+		});
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		const answers = await Promise.all([
+			post(graxia, body, headers),
+			post(graxia, body, headers),
+		]);
+		expect(answers.map((answer) => answer.status).sort()).toEqual([200, 401]);
+		const refused = answers.find((answer) => answer.status === 401);
+		expect(codeOf(refused as never)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(refused?.errors?.[0]?.extensions?.['fix']).toContain('already used');
+	});
+
+	test('a cache without add falls back to read then write', async () => {
+		const inner = createMemoryCache();
+		const { add: _add, ...withoutAdd } = inner;
+		const graxia = subgraph({ nonces: withoutAdd });
+		const body = bodyOf('{ hello }');
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body,
+			nonce: true,
+		});
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		expect((await post(graxia, body, headers)).status).toBe(200);
+		const replay = await post(graxia, body, headers);
+		expect(replay.status).toBe(401);
+		expect(codeOf(replay)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
 	test('a cache that fails does not let the call through', async () => {
 		const failing: KeyValueCache = {
 			...createMemoryCache(),
 			get: () => Promise.reject(new Error('cache down')),
+			add: () => Promise.reject(new Error('cache down')),
 		};
 		const graxia = subgraph({ nonces: failing });
 		const answer = await signed(graxia, '{ hello }', { nonce: true });

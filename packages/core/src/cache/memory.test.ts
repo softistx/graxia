@@ -63,4 +63,24 @@ describe('createMemoryCache', () => {
 		await cache.set('a', { n: 1 });
 		expect(await cache.get('a')).toEqual({ n: 1 });
 	});
+
+	test('add stores only an absent key, and an expired one counts as absent', async () => {
+		let time = 0;
+		const cache = createMemoryCache({ now: () => time });
+		expect(await cache.add?.('a', '1', { ttlMs: 10 })).toBe(true);
+		expect(await cache.add?.('a', '2')).toBe(false);
+		expect(await cache.get('a')).toBe('1');
+		time = 10;
+		expect(await cache.add?.('a', '3')).toBe(true);
+		expect(await cache.get('a')).toBe('3');
+	});
+
+	test('of concurrent adds of one key, exactly one is stored', async () => {
+		const cache = createMemoryCache();
+		const results = await Promise.all(
+			Array.from({ length: 50 }, (_, i) => cache.add?.('k', String(i))),
+		);
+		expect(results.filter((stored) => stored === true)).toHaveLength(1);
+		expect(await cache.get('k')).toBe(String(results.indexOf(true)));
+	});
 });
