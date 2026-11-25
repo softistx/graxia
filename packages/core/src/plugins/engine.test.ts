@@ -296,6 +296,7 @@ describe('errors, fast path, setup', () => {
 		]);
 		expect(engine.has('onRequest')).toBe(true);
 		expect(engine.has('onExecute')).toBe(false);
+		expect(engine.has('onConnect')).toBe(false);
 		const outcome = await engine.runners.onExecute({
 			...base(),
 			args: {} as never,

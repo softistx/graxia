@@ -18,6 +18,7 @@ import type {
 import type {
 	Base,
 	ChunkOut,
+	ConnectOut,
 	ContextOut,
 	ExecuteOut,
 	Host,
@@ -43,6 +44,21 @@ const requestSpec: StageSpec<Base & Host, RequestOut> = {
 		responseHeaders: input.state.responseHeaders,
 		respond: (response: Response) => {
 			out.response = response;
+			stop();
+		},
+	}),
+};
+
+const connectSpec: StageSpec<
+	Base & Host & { connectionParams: Record<string, unknown> | undefined },
+	ConnectOut
+> = {
+	afterHooks: false,
+	init: () => ({ refused: false }),
+	payload: (input, out, stop) => ({
+		...input,
+		refuse: () => {
+			out.refused = true;
 			stop();
 		},
 	}),
@@ -204,6 +220,7 @@ export function buildRunners(
 ): PluginRunners {
 	return {
 		onRequest: createStageRunner(hooksOf('onRequest'), requestSpec),
+		onConnect: createStageRunner(hooksOf('onConnect'), connectSpec),
 		onParams: createStageRunner(hooksOf('onParams'), paramsSpec),
 		onParse: createStageRunner(hooksOf('onParse'), parseSpec),
 		onValidate: createStageRunner(hooksOf('onValidate'), validateSpec),

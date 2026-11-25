@@ -66,6 +66,22 @@ createGraxia({
   Any other throw is reported through `onUnexpected` and closes with **1011**.
 - Return an object to send it as the `connection_ack` payload (what `graphql-ws` does).
 - `onDisconnect` runs once for each connection that was acknowledged, whatever the close code.
+- `connectionInitWaitTimeout` runs until the acknowledgement, not only until `connection_init` arrives: a plugin hook or an `onConnect` that has not settled by then closes the socket with 4408.
+- A plugin can gate the connection too, with its `onConnect` hook: it runs at `connection_init`,
+  before this option, and `refuse()` closes the socket with **4401** `Unauthorized`. The hook gets
+  `connectionParams`, the upgrade `request`, its `state` and the `serverContext`; throwing an
+  `exposedError` closes with 4403, any other throw with 1011. The first `refuse()` ends the stage:
+  later plugins and the option do not run.
+
+  ```ts
+  definePlugin({
+  	name: 'ws-token',
+  	onConnect: ({ connectionParams, refuse }) => {
+  		if (!isValid(connectionParams?.token)) refuse();
+  	},
+  });
+  ```
+
 - Plugins' `onRequest` hooks run on the upgrade request and may `respond` to refuse it (the
   client then sees a failed handshake); the request id is assigned there and kept for the whole
   connection. `onResponse` hooks do not run: Bun writes the handshake response. Each operation
@@ -215,7 +231,7 @@ You need it only to annotate your own server or `websocket` handler.
 | 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                                                                                                           |
 | 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed                                                                                         |
 | 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload                                                                                        |
-| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                                                                                                                  |
+| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`, or a plugin's `onConnect` called `refuse()`                                                                     |
 | 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error, or a plugin closed the socket with this code (`subgraphAuth`: a socket past its token's age) |
 | 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`                                                                                              |
 | 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                                                                                                       |

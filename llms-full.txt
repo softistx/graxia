@@ -61,7 +61,8 @@ Details in [GraphQL over HTTP](./docs/guide/http.md).
 ## Plugins
 
 A plugin is a plain object with a `name` and the hooks it needs (`onRequest`, `onParams`,
-`onParse`, `onValidate`, `onContext`, `onExecute`, `onResponse`, ...). Returning a function from a
+`onParse`, `onValidate`, `onContext`, `onExecute`, `onResponse`, and `onConnect` at a WebSocket's
+`connection_init`, where `refuse()` closes the socket with 4401, ...). Returning a function from a
 hook runs it after the stage (except `onContext` and `onResponse`, which have no
 after-hook; `onResponse` replaces the response with `setResponse`). A plugin may also declare
 `csrfExempt(request)` for its own `GET` requests (see [Security](./docs/guide/security.md)); for an
@@ -1152,6 +1153,8 @@ process.on('SIGTERM', async () => {
    (one error, "dispose: N operation(s) did not settle after abort") and does not block the rest.
 4. Waits for the plugins' `setup` to finish, then runs every plugin's `onDispose()` in reverse plugin order. Only the plugins whose `setup` succeeded are
    disposed. Every hook runs even when one throws; the first error is rethrown afterwards.
+
+An open stream's `done` resolves without waiting for the source's `return()` to settle: `return()` is called once and never awaited, so a source suspended in an await cannot hold shutdown.
 
 A host that owns `Bun.serve` stops its server itself after `dispose()` (it stops only the servers `serve()` started); the
 [HTTP guide](./http.md) shows readiness going 503, `dispose()` and `server.stop()` in order.
@@ -2487,7 +2490,7 @@ form exists because TypeScript has no partial type-argument inference: you canno
 explicitly and let the compiler infer what `onContext` adds in the same call, so the first call fixes
 `Requires` and the second infers the rest. Both return the same plugin object.
 
-Stages, in order: `onRequest`, `onParams`, `onParse`, `onValidate`, `onContext`, `onExecute` (or
+Stages, in order: `onRequest`, `onConnect` (a WebSocket's `connection_init` only), `onParams`, `onParse`, `onValidate`, `onContext`, `onExecute` (or
 `onSubscribe`), `onResultChunk`, `onResponse`. `setup(api)` runs once at engine init; `onDispose()` runs once when
 `graxia.dispose()` has drained, in reverse plugin order (every hook runs even if one throws, the
 first error is rethrown; see [Context and shutdown](./context.md#dispose-and-draining)).
@@ -2592,6 +2595,7 @@ const gate = definePlugin({
 | Stage                      | Payload helpers                                                                                                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onRequest`                | `serverContext`; `respond(response)` ends the stage; earlier after-hooks still run                                                                                                    |
+| `onConnect`                | `connectionParams`, `serverContext`; `refuse()` closes the socket with 4401 and ends the stage; no after-hook                                                                         |
 | `onParams`                 | `setParams(params)`, `respond(response)`                                                                                                                                              |
 | `onParse`                  | `serverContext`; `setParseFn(fn)`, `setDocument(doc)` (skips parsing)                                                                                                                 |
 | `onValidate`               | `serverContext`; `setValidationFn(fn)`, `addRule(rule)`, `setResult(errors)` (skips validation), `refuse(errors)` (ends the stage)                                                    |
@@ -2599,7 +2603,7 @@ const gate = definePlugin({
 | `onResultChunk`            | `setChunk(chunk)`                                                                                                                                                                     |
 | `onResponse`               | `setResponse(response)`                                                                                                                                                               |
 
-Only `respond`, and `refuse` in `onValidate`, stop a stage. The other setters (`setParams`,
+Only `respond`, `refuse` in `onValidate` and `refuse` in `onConnect` stop a stage. The other setters (`setParams`,
 `setDocument`, `setParseFn`, `setValidationFn`, `setResult`, `setChunk`, `setResponse`) leave later
 hooks running: the last write wins, and the caller skips the step when `out.document`, `out.errors` or
 `out.result` is set. `addRule` accumulates across plugins.
@@ -4934,6 +4938,22 @@ createGraxia({
   Any other throw is reported through `onUnexpected` and closes with **1011**.
 - Return an object to send it as the `connection_ack` payload (what `graphql-ws` does).
 - `onDisconnect` runs once for each connection that was acknowledged, whatever the close code.
+- `connectionInitWaitTimeout` runs until the acknowledgement, not only until `connection_init` arrives: a plugin hook or an `onConnect` that has not settled by then closes the socket with 4408.
+- A plugin can gate the connection too, with its `onConnect` hook: it runs at `connection_init`,
+  before this option, and `refuse()` closes the socket with **4401** `Unauthorized`. The hook gets
+  `connectionParams`, the upgrade `request`, its `state` and the `serverContext`; throwing an
+  `exposedError` closes with 4403, any other throw with 1011. The first `refuse()` ends the stage:
+  later plugins and the option do not run.
+
+  ```ts
+  definePlugin({
+  	name: 'ws-token',
+  	onConnect: ({ connectionParams, refuse }) => {
+  		if (!isValid(connectionParams?.token)) refuse();
+  	},
+  });
+  ```
+
 - Plugins' `onRequest` hooks run on the upgrade request and may `respond` to refuse it (the
   client then sees a failed handshake); the request id is assigned there and kept for the whole
   connection. `onResponse` hooks do not run: Bun writes the handshake response. Each operation
@@ -5083,7 +5103,7 @@ You need it only to annotate your own server or `websocket` handler.
 | 1009 | (Bun)                                | a message is larger than `maxPayloadBytes`                                                                                                           |
 | 1011 | `Internal error`                     | `onConnect` threw an unexpected error, or the handler failed                                                                                         |
 | 4400 | what was wrong                       | invalid JSON, unknown `type`, bad `id` or `subscribe` payload                                                                                        |
-| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`                                                                                                                  |
+| 4401 | `Unauthorized`                       | `subscribe` before `connection_ack`, or a plugin's `onConnect` called `refuse()`                                                                     |
 | 4403 | `Forbidden`                          | `onConnect` returned `false` or threw an exposed error, or a plugin closed the socket with this code (`subgraphAuth`: a socket past its token's age) |
 | 4408 | `Connection initialisation timeout`  | no `connection_init` within `connectionInitWaitTimeout`                                                                                              |
 | 4409 | `Subscriber for <id> already exists` | `subscribe` with the id of an active operation                                                                                                       |
@@ -6149,8 +6169,9 @@ Pass a byte count such as `1_048_576` (the default).
 
 ## Unauthorized
 
-Close code **4401**. `subscribe` came before `connection_ack`. Wait for the client's `connected`
-event (`graphql-ws` does). See the [close codes](./guide/websocket.md#close-codes).
+Close code **4401**. Either `subscribe` came before `connection_ack` (wait for the client's `connected`
+event, `graphql-ws` does), or a plugin's `onConnect` hook called `refuse()` at `connection_init`: check the
+`connectionParams` (the token) the client sent. See the [close codes](./guide/websocket.md#close-codes).
 
 ## Forbidden
 
@@ -7259,8 +7280,10 @@ can query. `apiSchemaFromSupergraph` does it, and takes out of the supergraph:
   type among the members of a union, the interfaces of a type or the root operation types (a hidden
   `Mutation` leaves an API schema with no mutation).
 
-A supergraph in the legacy `@core` format (Federation 1) is not reduced: its machinery is named by
-`@core`, not `@link`, and stays in the schema. Compose with this package, or pass API schemas.
+A supergraph in the legacy `@core` format (Federation 1) is only partly reduced: its machinery is named by
+`@core`, not `@link`, so `@core`, `core__Purpose` and the specs `@core` declares (such as `@tag`) stay in
+the schema. The `join__*` items and `@inaccessible` are still taken out, since those names are read
+whatever the SDL links. Compose with this package, or pass API schemas.
 
 So a field that moves from one subgraph to another, a subgraph url that changes or a new `@key` is no
 change, and a field that gains `@inaccessible` is a **removed** field, as a client sees it. A schema
@@ -9150,6 +9173,10 @@ type Query {
 	hidden: Hidden @inaccessible
 }
 
+type Product {
+	id: ID!
+}
+
 type Hidden @inaccessible {
 	a: Int
 }
@@ -9166,7 +9193,7 @@ field visible.
 
 ### Query root type must be provided.
 
-`INVALID_API_SCHEMA`, with no position. The SDL has no `Query` type, or `Query` itself is hidden: it is
+`INVALID_API_SCHEMA`, with no position when the SDL has no `schema { … }` definition (with one, the position is that of the definition). The SDL has no `Query` type, or `Query` itself is hidden: it is
 not a supergraph, or it is one subgraph's SDL. A `Query` whose every field is hidden says
 [`Type Query must define one or more fields.`](#type-product-must-define-one-or-more-fields) instead. `checkSupergraph` takes supergraphs (or API schemas),
 not the SDL of a subgraph: compose first.
@@ -14833,6 +14860,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [This router has no file or url to read again](#this-router-has-no-file-or-url-to-read-again)
 - [The router was disposed while it reloaded](#the-router-was-disposed-while-it-reloaded)
 - [A reload reports could not reload its supergraph](#a-reload-reports-could-not-reload-its-supergraph)
+- [The router could not stop what was built on it](#the-router-could-not-stop-what-was-built-on-it)
 - [The router was disposed before it composed its subgraphs](#the-router-was-disposed-before-it-composed-its-subgraphs-create-it-again)
 - [The subgraphs do not compose (1 error).](#the-subgraphs-do-not-compose-1-error)
 - [composeSupergraph needs the optional peer "@theguild/federation-composition"](#composesupergraph-needs-the-optional-peer-theguildfederation-composition-which-is-not-installed-run-bun-add-theguildfederation-composition)
@@ -15563,6 +15591,13 @@ subgraphs. Only `{ file }` and `{ url }` can be read again; create a new router 
 
 `router.reload()` was running when `dispose()` was called. Nothing is served by the router any more;
 create a new one.
+
+### The router could not stop what was built on it
+
+`onUnexpected` (or `console.error` outside production, when it is unset) received this message with the
+error of a teardown, such as the one of a `routerMcp`, that was added after `dispose()` had run. It ran at
+once and failed, and nobody could be handed the error, since `dispose()` had returned. Find why the
+teardown failed; the router is already disposed, so create the thing built on it against a live router.
 
 ### A reload reports could not reload its supergraph
 
