@@ -1,4 +1,5 @@
 import { GraxiaConfigError, type KeyValueCache } from '@softistx/graxia';
+import type { FederationErrorCode } from '../token/codes';
 import { listKeys, type SubgraphKey, type SubgraphKeys } from '../token/keys';
 import { assertName } from '../token/payload';
 import { resolveWindow } from '../token/verify';
@@ -8,6 +9,14 @@ export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
 /** The longest age, in seconds, whose milliseconds still fit a timer (2 147 483 647 ms). */
 export const MAX_CONNECTION_AGE_SECONDS = 2_147_483;
+
+/** What `onRefused` receives. */
+export interface RefusedCall {
+	code: FederationErrorCode;
+	/** Why it was refused, escaped for a log line. */
+	reason: string;
+	request: Request;
+}
 
 /** Options of `subgraphAuth`. */
 export interface SubgraphAuthOptions {
@@ -53,6 +62,15 @@ export interface SubgraphAuthOptions {
 	maxConnectionAgeSeconds?: number | undefined;
 	/** The largest body hashed, in bytes; a larger signed body is refused. 1 MiB by default: keep it at the instance's `limits.bodyBytes`. */
 	maxBodyBytes?: number | undefined;
+	/**
+	 * Called for each refused call, with the refusal's `code`, the `reason` for
+	 * the subgraph's logs (the verifier's, with control and non-ASCII
+	 * characters escaped and cut at 200 characters) and the `request`. Never
+	 * sent to the caller. A callback that throws or rejects is ignored: the
+	 * refusal is answered as usual. Not called for an event stream that ends
+	 * at its age limit.
+	 */
+	onRefused?: ((refusal: RefusedCall) => void | Promise<void>) | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
 }
@@ -67,6 +85,7 @@ export interface ResolvedSubgraphAuth {
 	maxConnectionAgeSeconds: number;
 	nonces: KeyValueCache | undefined;
 	maxBodyBytes: number;
+	onRefused: SubgraphAuthOptions['onRefused'];
 	now: () => number;
 }
 
@@ -116,6 +135,7 @@ export function resolveSubgraphAuth(
 		maxConnectionAgeSeconds,
 		nonces: options.nonces,
 		maxBodyBytes,
+		onRefused: options.onRefused,
 		now: options.now ?? Date.now,
 	};
 }

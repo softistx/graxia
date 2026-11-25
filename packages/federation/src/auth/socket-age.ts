@@ -14,6 +14,7 @@ const MAX_TIMER_MS = 2_147_483_647;
 
 export const OVER_AGE_REFUSAL: Refusal = {
 	code: 'SUBGRAPH_TOKEN_EXPIRED',
+	reason: 'the connection outlived maxConnectionAgeSeconds',
 	fix: 'This connection outlived its token: open a new socket with a new token. A socket lives at most maxConnectionAgeSeconds after its first operation.',
 };
 

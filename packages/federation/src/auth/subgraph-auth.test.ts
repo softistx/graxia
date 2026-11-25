@@ -13,6 +13,7 @@ import {
 	signSubgraphToken,
 } from '../token';
 import type { SubgraphAuthOptions } from './options';
+import { escapeReason } from './refusal';
 import { subgraphAuth } from './subgraph-auth';
 
 const key: SubgraphKey = {
@@ -761,6 +762,97 @@ describe('subgraphAuth over a WebSocket', () => {
 			'{ hello }',
 		]);
 		expect(errorCode(byId(second, '0')[0])).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+});
+
+describe('subgraphAuth: onRefused', () => {
+	type Seen = { code: string; reason: string; request: Request };
+
+	test('is told of an unsigned request, a wrong token and a replayed one', async () => {
+		const seen: Seen[] = [];
+		const graxia = subgraph({
+			nonces: createMemoryCache(),
+			onRefused: (call) => {
+				seen.push(call);
+			},
+		});
+		const body = bodyOf('{ hello }');
+		await post(graxia, body);
+		await post(graxia, body, { [SUBGRAPH_TOKEN_HEADER]: 'nonsense' });
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			body,
+			nonce: true,
+		});
+		const headers = { [SUBGRAPH_TOKEN_HEADER]: token };
+		await post(graxia, body, headers);
+		await post(graxia, body, headers);
+		expect(seen.map((call) => call.code)).toEqual([
+			'SUBGRAPH_TOKEN_REQUIRED',
+			'SUBGRAPH_TOKEN_INVALID',
+			'SUBGRAPH_TOKEN_INVALID',
+		]);
+		expect(seen.map((call) => call.reason)).toEqual([
+			'the request has no subgraph token',
+			'the token does not have 4 or 5 segments',
+			'the nonce was already used',
+		]);
+		expect(seen[0]?.request.method).toBe('POST');
+	});
+
+	test('is told of an unsigned federation field under protect federation, not of a public one', async () => {
+		const seen: Seen[] = [];
+		const graxia = subgraph({
+			protect: 'federation',
+			onRefused: (call) => {
+				seen.push(call);
+			},
+		});
+		await post(graxia, bodyOf('{ hello }'));
+		expect(seen).toHaveLength(0);
+		await post(graxia, bodyOf('{ _service { sdl } }'));
+		expect(seen.map((call) => call.code)).toEqual(['SUBGRAPH_TOKEN_REQUIRED']);
+	});
+
+	test('is not told of an accepted call', async () => {
+		const seen: Seen[] = [];
+		const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
+		expect((await signed(graxia, '{ hello }')).status).toBe(200);
+		expect(seen).toHaveLength(0);
+	});
+
+	test('a callback that throws or rejects does not change the refusal', async () => {
+		for (const onRefused of [
+			() => {
+				throw new Error('boom');
+			},
+			() => Promise.reject(new Error('boom')),
+		]) {
+			const graxia = subgraph({ onRefused });
+			const body = bodyOf('{ hello }');
+			const unsigned = await post(graxia, body);
+			expect(unsigned.status).toBe(401);
+			expect(codeOf(unsigned)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+			const wrong = await post(graxia, body, {
+				[SUBGRAPH_TOKEN_HEADER]: 'nonsense',
+			});
+			expect(wrong.status).toBe(401);
+			expect(codeOf(wrong)).toBe('SUBGRAPH_TOKEN_INVALID');
+		}
+	});
+
+	test('the reason has control and non-ASCII characters escaped and is cut', () => {
+		expect(escapeReason('a\nb\u00e9')).toBe('a\\u{a}b\\u{e9}');
+		expect(escapeReason('x'.repeat(500))).toHaveLength(201);
+	});
+
+	test('the reason is never in the answer', async () => {
+		const graxia = subgraph({ onRefused: () => {} });
+		const answer = await post(graxia, bodyOf('{ hello }'), {
+			[SUBGRAPH_TOKEN_HEADER]: 'nonsense',
+		});
+		expect(JSON.stringify(answer)).not.toContain('segments');
 	});
 });
 

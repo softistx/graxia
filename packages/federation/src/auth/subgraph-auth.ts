@@ -8,13 +8,21 @@ import { SUBGRAPH_TOKEN_HEADER } from '../token/payload';
 import { checkHttp, type Standing, socketChecker } from './check';
 import { selectsFederationField } from './federation-fields';
 import { resolveSubgraphAuth, type SubgraphAuthOptions } from './options';
-import { type Refusal, refusalError, refusalResponse } from './refusal';
+import {
+	escapeReason,
+	type Refusal,
+	refusalError,
+	refusalResponse,
+} from './refusal';
 import { socketAge } from './socket-age';
 import { boundStream } from './sse-age';
 
 const standingKey = createStateKey<Standing>('subgraphAuth');
 
-const REQUIRED: Refusal = { code: 'SUBGRAPH_TOKEN_REQUIRED' };
+const REQUIRED: Refusal = {
+	code: 'SUBGRAPH_TOKEN_REQUIRED',
+	reason: 'the request has no subgraph token',
+};
 
 /** A WebSocket handshake is a GET: an `Upgrade` header on a POST is an HTTP call like any other. */
 const isUpgrade = (request: Request): boolean =>
@@ -47,6 +55,8 @@ const isUpgrade = (request: Request): boolean =>
  *   ends with a last `next` event whose error has the code
  *   `SUBGRAPH_TOKEN_EXPIRED`, then `complete`.
  * - `nonces` makes each token single-use.
+ * - `onRefused` is told of each refused call (its code, a log-safe reason, the
+ *   request), for logs and metrics; it never changes the answer.
  *
  * Put it first in `plugins`.
  *
@@ -70,6 +80,17 @@ export function subgraphAuth(
 	const checkSocket = socketChecker(config);
 	const watchAge = socketAge(config);
 	const everything = config.protect === 'all';
+	// Observability only: a callback that throws or rejects never changes the refusal.
+	const report = async (request: Request, refusal: Refusal) => {
+		if (!config.onRefused) return;
+		try {
+			await config.onRefused({
+				code: refusal.code,
+				reason: escapeReason(refusal.reason),
+				request,
+			});
+		} catch {}
+	};
 
 	return definePlugin<unknown>()({
 		name: 'subgraph-auth',
@@ -79,12 +100,18 @@ export function subgraphAuth(
 			if (isUpgrade(request)) return;
 			const token = request.headers.get(SUBGRAPH_TOKEN_HEADER);
 			if (token === null) {
-				if (everything) respond(refusalResponse(request, REQUIRED));
+				if (everything) {
+					await report(request, REQUIRED);
+					respond(refusalResponse(request, REQUIRED));
+				}
 				return;
 			}
 			const standing = await checkHttp(config, request, token);
 			if (standing.signed) state.set(standingKey, standing);
-			else respond(refusalResponse(request, standing.refusal));
+			else {
+				await report(request, standing.refusal);
+				respond(refusalResponse(request, standing.refusal));
+			}
 		},
 		async onParams({ state, connectionParams }) {
 			// Set for a socket operation only, and never forgeable over HTTP.
@@ -103,7 +130,7 @@ export function subgraphAuth(
 		},
 		// A socket is refused here, not in onParams: over a socket, core
 		// answers an onParams `respond` with a generic error that loses the code.
-		onValidate({ state, document, refuse }) {
+		async onValidate({ state, document, refuse, request }) {
 			const standing = state.get(standingKey);
 			if (standing?.signed) return;
 			// A socket's wrong token is refused whatever the operation, as over HTTP.
@@ -111,7 +138,9 @@ export function subgraphAuth(
 				standing && standing.refusal.code !== 'SUBGRAPH_TOKEN_REQUIRED';
 			if (everything || wrong || selectsFederationField(document)) {
 				// `refuse`, not `setResult`: no later plugin can replace the refusal.
-				refuse([refusalError(standing?.refusal ?? REQUIRED)]);
+				const refusal = standing?.refusal ?? REQUIRED;
+				await report(request, refusal);
+				refuse([refusalError(refusal)]);
 			}
 		},
 	});

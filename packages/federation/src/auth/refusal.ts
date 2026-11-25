@@ -10,6 +10,21 @@ import { SUBGRAPH_TOKEN_HEADER, SUBGRAPH_TOKEN_PARAM } from '../token/payload';
 export interface Refusal {
 	code: FederationErrorCode;
 	fix?: string;
+	/** Why, for the subgraph's logs through `onRefused`; never sent to the caller. */
+	reason: string;
+}
+
+const MAX_REASON_LENGTH = 200;
+
+/** A reason made safe to log: control and non-ASCII characters escaped as `\u{…}`, cut at 200 characters. */
+export function escapeReason(reason: string): string {
+	const escaped = reason.replace(
+		/[^\x20-\x7e]/gu,
+		(char) => `\\u{${char.codePointAt(0)?.toString(16)}}`,
+	);
+	return escaped.length > MAX_REASON_LENGTH
+		? `${escaped.slice(0, MAX_REASON_LENGTH)}…`
+		: escaped;
 }
 
 const TEXT: Record<FederationErrorCode, { message: string; fix: string }> = {
@@ -37,7 +52,10 @@ const NO_STORE = {
 };
 
 /** The refusal as an error graxia answers with a 401, on every transport. */
-export function refusalError({ code, fix }: Refusal): GraxiaError {
+export function refusalError({
+	code,
+	fix,
+}: Omit<Refusal, 'reason'>): GraxiaError {
 	return exposedError(code, TEXT[code].message, {
 		fix: fix ?? TEXT[code].fix,
 		extensions: {
@@ -47,7 +65,10 @@ export function refusalError({ code, fix }: Refusal): GraxiaError {
 }
 
 /** The refusal as the 401 `onRequest` answers before anything is read from the request. */
-export function refusalResponse(request: Request, refusal: Refusal): Response {
+export function refusalResponse(
+	request: Request,
+	refusal: Omit<Refusal, 'reason'>,
+): Response {
 	const { code } = refusal;
 	const spec = (request.headers.get('accept') ?? '').includes(
 		'application/graphql-response+json',
