@@ -38,7 +38,8 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   - **Subgraph errors masked** — on a masked router (unless `maskErrors` is `false`) a client reads only the errors a
     subgraph gave a code of its own, reduced to their message, path, code and fix. The three `SUBGRAPH_*`
     failures, and any error a subgraph returned without a code or with `INTERNAL_SERVER_ERROR`, are masked
-    like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so an uncoded error of a
+    like any unexpected error and reported to `onUnexpected` as a `SubgraphError` (a query-planner failure is
+    `SUBGRAPH_PLAN_FAILED`, reported as a `PlanFailedError`), so an uncoded error of a
     subgraph that masks nothing does not cross the router (a coded error forwards its `message` and `fix` as
     the subgraph wrote them). `forwardSubgraphErrors: 'verbatim'` opts out. See
     [errors and masking](./guide/errors.md).

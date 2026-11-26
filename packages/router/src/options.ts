@@ -31,7 +31,9 @@ export const MAX_SUBGRAPH_TIMEOUT_MS = MAX_TIMER_MS;
  * - `coded`: only an error whose `extensions.code` is set and is not
  *   `INTERNAL_SERVER_ERROR`, reduced to `message`, `path`, `extensions.code`
  *   and `extensions.fix`. Every other error is masked like any unexpected
- *   error and reported to `onUnexpected` as a `SubgraphError`.
+ *   error and reported to `onUnexpected` as a `SubgraphError`. (An error the
+ *   query planner raised is never a subgraph's: it is `SUBGRAPH_PLAN_FAILED`,
+ *   reported as a `PlanFailedError`, whatever this says.)
  * - `verbatim`: every error as the subgraph sent it, its message and all its
  *   extensions included.
  */

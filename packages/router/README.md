@@ -144,7 +144,7 @@ The field it owns is `null` with one error, and the rest of the response is stil
 
 With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 
-By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';
@@ -157,6 +157,9 @@ const router = createRouter({
 		if (error instanceof SubgraphError)
 			// code, subgraph, status (when there was an answer) and cause
 			console.error(correlationId, error.code, error.subgraph, error.cause);
+		else if ((error as { code?: unknown }).code === 'SUBGRAPH_PLAN_FAILED')
+			// a PlanFailedError: the supergraph does not match its subgraphs
+			console.error(correlationId, 'plan failed', error.cause);
 		else console.error(correlationId, error);
 	},
 });

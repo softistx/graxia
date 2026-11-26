@@ -123,10 +123,10 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [router config: dev.events is \<path>, which is the router endpoint (path)](#router-config-devevents-is-path-which-is-the-router-endpoint-path)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
-By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
+By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` call codes, nor `SUBGRAPH_PLAN_FAILED`, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
 `correlationId`) and the original reaches `onUnexpected` as a `SubgraphError` with `code`, `subgraph`,
-`status` and `cause`. Log it there:
+`status` and `cause` (a planner failure is a `PlanFailedError`, `code: 'SUBGRAPH_PLAN_FAILED'`). Log it there:
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';
@@ -138,6 +138,8 @@ const router = createRouter({
 	onUnexpected(error, { correlationId }) {
 		if (error instanceof SubgraphError)
 			console.error(correlationId, error.code, error.subgraph, error.cause);
+		else if ((error as { code?: unknown }).code === 'SUBGRAPH_PLAN_FAILED')
+			console.error(correlationId, 'plan failed', error.cause);
 		else console.error(correlationId, error);
 	},
 });

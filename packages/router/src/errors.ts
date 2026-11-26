@@ -5,10 +5,9 @@ export const ROUTER_ERROR_CODES = [
 	'SUBGRAPH_UNAVAILABLE',
 	'SUBGRAPH_TIMEOUT',
 	'SUBGRAPH_BAD_RESPONSE',
-	'SUBGRAPH_PLAN_FAILED',
 ] as const;
 
-/** A code only `@softistx/graxia-router` emits. */
+/** A code only `@softistx/graxia-router` emits for a failed call to a subgraph. */
 export type RouterErrorCode = (typeof ROUTER_ERROR_CODES)[number];
 
 declare module '@softistx/graxia' {
@@ -33,9 +32,11 @@ const FIXES: Record<RouterErrorCode, string> = {
 		'Make the subgraph answer faster, or raise subgraphTimeoutMs (or the timeoutMs of this subgraph) in createRouter.',
 	SUBGRAPH_BAD_RESPONSE:
 		'Check that the url points at the GraphQL endpoint of the subgraph and that it answers JSON with data or errors.',
-	SUBGRAPH_PLAN_FAILED:
-		"The supergraph does not match its subgraphs: compose it again from the subgraphs' own SDL (composeSupergraph, or graxia-router compose) and reload the router.",
 };
+
+/** What the client reads beside `SUBGRAPH_PLAN_FAILED`. */
+const PLAN_FAILED_FIX =
+	"The supergraph does not match its subgraphs: compose it again from the subgraphs' own SDL (composeSupergraph, or graxia-router compose) and reload the router.";
 
 /**
  * A failure of a subgraph, as the router sees it: a call that failed (one of
@@ -116,20 +117,21 @@ export class PlanFailedError extends Error {
 export function planFailed(planner: Error, exposed: boolean): Error {
 	if (!exposed) return new PlanFailedError(planner);
 	const error = exposedError('SUBGRAPH_PLAN_FAILED', planner.message, {
-		fix: FIXES.SUBGRAPH_PLAN_FAILED,
+		fix: PLAN_FAILED_FIX,
 	});
 	exposedPlanFailures.add(error);
 	return error;
 }
 
 /** Whether an error of a result is one {@link planFailed} made, as thrown or as graphql located it. */
-export function isPlanFailure(error: { originalError?: unknown }): boolean {
+export function isPlanFailure(error: object): boolean {
+	const { originalError } = error as { originalError?: unknown };
 	return (
 		error instanceof PlanFailedError ||
-		error.originalError instanceof PlanFailedError ||
+		originalError instanceof PlanFailedError ||
 		exposedPlanFailures.has(error) ||
-		(typeof error.originalError === 'object' &&
-			error.originalError !== null &&
-			exposedPlanFailures.has(error.originalError))
+		(typeof originalError === 'object' &&
+			originalError !== null &&
+			exposedPlanFailures.has(originalError))
 	);
 }

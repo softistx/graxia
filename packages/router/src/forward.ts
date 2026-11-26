@@ -146,11 +146,28 @@ export function exposable(error: Error): Error {
  * (see {@link exposable}) and is not the planner's.
  */
 function plannerFailure(error: Error, exposed: boolean): Error | undefined {
-	if (!(error instanceof GraphQLError)) return undefined;
-	if (error.extensions?.['CRITICAL_ERROR'] !== true) return undefined;
-	if (error.originalError !== undefined && error.originalError !== null)
-		return undefined;
-	return planFailed(error, exposed);
+	const planner = plannerOrigin(error);
+	return planner ? planFailed(planner, exposed) : undefined;
+}
+
+/**
+ * The planner's error behind `error`: the error itself, or the one a
+ * delegation relocated (`relocatedError` keeps the original as its cause and
+ * copies its extensions), found by walking the causes while they are
+ * GraphQL errors. A chain that ends in anything else (a subgraph's raw
+ * object, a plain `Error`) is not the planner's.
+ */
+function plannerOrigin(error: Error): GraphQLError | undefined {
+	let current: unknown = error;
+	while (current instanceof GraphQLError) {
+		const cause: unknown = current.originalError;
+		if (cause === undefined || cause === null)
+			return current.extensions?.['CRITICAL_ERROR'] === true
+				? current
+				: undefined;
+		current = cause;
+	}
+	return undefined;
 }
 
 function needsSurface(item: unknown): boolean {
