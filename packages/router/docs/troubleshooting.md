@@ -129,7 +129,11 @@ returned without a code of its own: the error is masked (`Unexpected error.`, `I
 `status` and `cause` (a planner failure is a `PlanFailedError`, `code: 'SUBGRAPH_PLAN_FAILED'`). Log it there:
 
 ```ts
-import { createRouter, SubgraphError } from '@softistx/graxia-router';
+import {
+	createRouter,
+	PlanFailedError,
+	SubgraphError,
+} from '@softistx/graxia-router';
 
 const supergraph = await Bun.file('supergraph.graphql').text();
 
@@ -138,8 +142,8 @@ const router = createRouter({
 	onUnexpected(error, { correlationId }) {
 		if (error instanceof SubgraphError)
 			console.error(correlationId, error.code, error.subgraph, error.cause);
-		else if ((error as { code?: unknown }).code === 'SUBGRAPH_PLAN_FAILED')
-			console.error(correlationId, 'plan failed', error.cause);
+		else if (error instanceof PlanFailedError)
+			console.error(correlationId, error.code, error.cause);
 		else console.error(correlationId, error);
 	},
 });

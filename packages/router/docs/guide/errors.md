@@ -126,8 +126,7 @@ left with nothing to select (`Failed to create a gateway request. …`). The pla
 it again.
 
 When an error of a response carries `extensions.CRITICAL_ERROR === true`, the router answers
-`data: null` and keeps every error, the unmarked ones too. The planner's own errors are the ones the
-router codes as `SUBGRAPH_PLAN_FAILED` (see [planner failures](#planner-failures)).
+`data: null` and keeps every error, the unmarked ones too. The rules around it:
 
 - **Any other error** keeps graphql's rule: its field is `null` (or its nearest nullable parent), and the
   rest of `data` stays.
@@ -136,10 +135,8 @@ router codes as `SUBGRAPH_PLAN_FAILED` (see [planner failures](#planner-failures
   execute function set by a plugin (`setExecuteFn`) answers. A plugin that answers from its `onExecute`
   hook with `setResult` (a response cache) skips execution and the rule with it: that plugin has the last
   word.
-- **The router codes it.** The planner's own error is replaced by `SUBGRAPH_PLAN_FAILED` (see
-  [planner failures](#planner-failures)), and loses its mark: `CRITICAL_ERROR` is an internal detail,
-  and `data: null` is the whole of its effect on the client. The rule is applied before the errors are
-  masked, so it does not depend on what masking leaves.
+- **The router codes it.** The planner's own error is replaced by `SUBGRAPH_PLAN_FAILED` and loses its
+  mark; see [planner failures](#planner-failures) below.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
   the mark is forwarded like the rest, and nulls the response. `'verbatim'` is the default on an unmasked
@@ -169,7 +166,18 @@ On a masked router (the default) the planner's wording and the field's name stay
 client reads `Unexpected error.` with a correlation id, still with `data: null`, and the failure goes to
 `onUnexpected` as a `PlanFailedError` (`code: 'SUBGRAPH_PLAN_FAILED'`, the planner's error in `cause`),
 so a corrupted supergraph in production gives the operator a signal. An error a subgraph returned is
-never read as the planner's, and is not coded.
+never read as the planner's, and is not coded. The rule is applied before the errors are masked, so it
+does not depend on what masking leaves.
+
+| code                   | when                                                                      | `extensions` |
+| ---------------------- | ------------------------------------------------------------------------- | ------------ |
+| `SUBGRAPH_PLAN_FAILED` | the query planner could not plan a field (no call was made): `data: null` | `fix`        |
+
+| `PlanFailedError` field | what it holds                                           |
+| ----------------------- | ------------------------------------------------------- |
+| `code`                  | always `SUBGRAPH_PLAN_FAILED`                           |
+| `message`               | the planner's message, which the client never reads     |
+| `cause`                 | the planner's own error, with its `CRITICAL_ERROR` mark |
 
 ## Calls that fail
 
@@ -178,7 +186,6 @@ never read as the planner's, and is not coded.
 | `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body                             | `subgraph`, `fix`, `status`? |
 | `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                                  | `subgraph`, `fix`            |
 | `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, over `maxResponseBytes`, or a redirect (not followed) | `subgraph`, `fix`, `status`  |
-| `SUBGRAPH_PLAN_FAILED`  | the query planner could not plan a field (no call was made); see above                       | `fix`                        |
 
 A GraphQL response is a JSON object whose `data` is an object or `null`, whose `errors`, when present, is
 a list of objects with a string `message`, and which has at least one error when it has no `data`. Such a
@@ -241,15 +248,8 @@ const router = createRouter({
 | `status`              | the HTTP status, when the subgraph answered                                                                                                                       |
 | `cause`               | Bun's error for a failed call, or the error as the subgraph returned it                                                                                           |
 
-A `PlanFailedError` has the same `code` as the response would, `SUBGRAPH_PLAN_FAILED`, and the planner's
-own error in `cause`; branch on `error.code` rather than `instanceof`, which a second copy of the package
-would defeat.
-
-| `PlanFailedError` field | what it holds                                           |
-| ----------------------- | ------------------------------------------------------- |
-| `code`                  | always `SUBGRAPH_PLAN_FAILED`                           |
-| `message`               | the planner's message, which the client never reads     |
-| `cause`                 | the planner's own error, with its `CRITICAL_ERROR` mark |
+A `PlanFailedError` (fields in [planner failures](#planner-failures)) has `code === 'SUBGRAPH_PLAN_FAILED'`;
+testing `error.code` rather than `instanceof` survives a second copy of the package.
 
 `ROUTER_ERROR_CODES` lists the three `SUBGRAPH_*` codes of a failed call; `SUBGRAPH_PLAN_FAILED` is
 declared apart, as a code core's `GraxiaErrorCodes` knows, and is never a `SubgraphError` code. `maskError`

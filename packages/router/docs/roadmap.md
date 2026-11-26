@@ -17,6 +17,8 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Shipped
 
+- **Query-planner failures are masked and reported** — an error the planner itself raises (`Was not able to find any options for …`, `Failed to create a gateway request. …`) is the router-coded `SUBGRAPH_PLAN_FAILED` with a `fix`, also when it comes from an entity step. On a masked router the client reads `Unexpected error.` and `onUnexpected` gets a `PlanFailedError` (new export); the response stays `data: null`, without the internal `CRITICAL_ERROR` mark. See [errors and masking](./guide/errors.md#planner-failures).
+
 - **A signed `sse` subscription is reopened at its subgraph's age limit** — a subgraph's `subgraphAuth` ends a
   signed event stream at `maxConnectionAgeSeconds` with a `SUBGRAPH_TOKEN_EXPIRED` error and a `complete`; the
   router signs a new token and reopens it, as for a `ws` socket closed with `4403`, and the client sees no end.
@@ -38,8 +40,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   - **Subgraph errors masked** — on a masked router (unless `maskErrors` is `false`) a client reads only the errors a
     subgraph gave a code of its own, reduced to their message, path, code and fix. The three `SUBGRAPH_*`
     failures, and any error a subgraph returned without a code or with `INTERNAL_SERVER_ERROR`, are masked
-    like any unexpected error and reported to `onUnexpected` as a `SubgraphError` (a query-planner failure is
-    `SUBGRAPH_PLAN_FAILED`, reported as a `PlanFailedError`), so an uncoded error of a
+    like any unexpected error and reported to `onUnexpected` as a `SubgraphError`, so an uncoded error of a
     subgraph that masks nothing does not cross the router (a coded error forwards its `message` and `fix` as
     the subgraph wrote them). `forwardSubgraphErrors: 'verbatim'` opts out. See
     [errors and masking](./guide/errors.md).
