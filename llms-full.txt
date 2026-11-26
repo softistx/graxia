@@ -409,7 +409,8 @@ See [Ready for agents](./docs/guide/agent.md).
 ## Key-value cache
 
 `KeyValueCache` (with `CacheSetOptions`) is a small asynchronous string store; `createMemoryCache` is the
-in-process LRU implementation with a per-entry `ttlMs`. `redisCache` in `@softistx/graxia-redis` is the shared one.
+in-process LRU implementation with a per-entry `ttlMs`. `redisCache` in `@softistx/graxia-redis` is the shared one. The optional `add(key, value, { ttlMs })` stores only an absent
+key, atomically, and resolves `true` when it stored (`subgraphAuth` spends nonces with it).
 
 ```ts
 import { createMemoryCache } from '@softistx/graxia';
@@ -1905,6 +1906,17 @@ await cache.get('greeting'); // 'hello'
 await cache.delete('greeting'); // true
 ```
 
+`add(key, value, { ttlMs })` is optional on the contract: it stores only when the key holds no live entry and resolves
+`true` when it stored, `false` otherwise, in one atomic step (concurrent calls for one key: exactly one `true`).
+`createMemoryCache` checks and sets synchronously; `redisCache` uses `SET key value NX PX ttl`. Use it for single-use
+values such as a nonce; a custom cache that omits it leaves callers to a read then write, which is not atomic.
+
+```ts
+if (await cache.add?.('nonce:abc', '1', { ttlMs: 30_000 })) {
+	// first use
+}
+```
+
 Values are strings by default (serialise yourself); `createMemoryCache<V>()` stores any `V`.
 `maxEntries` defaults to 1000; an expired entry is dropped when read.
 
@@ -2616,6 +2628,19 @@ the document (this caller may not run this operation), call `refuse(errors)`. It
 ends the stage, so no later hook runs and validation is skipped; the after-hooks of the plugins that ran
 before still run. The errors are answered as on any validation failure, over HTTP, SSE and WebSocket,
 and `extensions.http` sets the status.
+
+Those after-hooks receive the refusal as `{ errors, refused: true }`. A refusal depends on the caller,
+not on the document, so a validation cache listed before the refusing plugin must not store it:
+check `refused` and skip the write, or the next caller with the same document is refused too. The
+errors stay in the payload for loggers.
+
+```ts
+onValidate({ document }) {
+	return ({ errors, refused }) => {
+		if (!refused && errors) cache.set(keyOf(document), errors);
+	};
+},
+```
 
 ```ts
 import { definePlugin, exposedError } from '@softistx/graxia';
@@ -5676,6 +5701,14 @@ later plugin that calls `setResult` too, such as a validation cache answering `[
 `refuse([error])`: it ends the stage, so later `onValidate` hooks do not run. See
 [Plugins](./guide/plugins.md#refusing-a-document).
 
+## A refused document is refused again for an allowed caller
+
+A validation cache that stores the `errors` of its `onValidate` after-hook and is listed before a plugin
+that calls `refuse(errors)` (an authorization check) stores the refusal, then answers it to every
+later caller with the same document, even an allowed one, until the entry is evicted. The after-hook
+payload carries `refused: true` for a refusal: do not store the errors when it is set. See
+[Plugins](./guide/plugins.md#refusing-a-document).
+
 ## Property 'fetch' does not exist on type '<Schema …>(options: CheckedOptions<…>) => Graxia<…>'
 
 `createGraxia()` was called with no options: with no argument it returns the curried function (the
@@ -6558,6 +6591,8 @@ request.
 | `onSubscribe`, `onSubscribeResult`                                 | `onSubscribe`        | `onNext`, `onEnd`, and `onSubscribeError` with `setError`.                                        |
 | `instrumentation`, graphql-yoga hooks                              | not run              | Refused at boot, see [troubleshooting](../troubleshooting.md).                                    |
 
+A graxia plugin's `refuse(errors)` in `onValidate` is not passed to the Envelop after-hooks of `onValidate`: a refusal is about the caller, not a validation result, so a validation cache among them never stores it.
+
 ## The context
 
 The context the Envelop hooks build on is `{ request, params, ...your host context }`. Keys the hooks add with
@@ -6874,6 +6909,7 @@ const graxia = createGraxia({
 				current: { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! },
 			},
 			// protect: 'federation' keeps the public fields open
+			// onRefused: ({ code, reason }) => logger.warn({ code, reason }), to see why a call was refused; the refusal waits for it, so keep it fast and bounded
 		}),
 	],
 });
@@ -6901,7 +6937,7 @@ await fetch('https://products.internal/graphql', {
 ```
 
 The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
-life a token may claim, a nonce cache against replay and the WebSocket form (a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
+life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
 ## Compose a supergraph
@@ -7637,6 +7673,7 @@ const graxia = createGraxia({
 | `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams). |
 | `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                |
 | `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                     |
+| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).     |
 | `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                      |
 
 ## What `protect` refuses
@@ -7680,8 +7717,29 @@ Each is a `401` with `cache-control: no-store`, `www-authenticate: GraxiaSubgrap
 }
 ```
 
-The answer does not say which check failed. To see why in the subgraph's logs, call
-`verifySubgraphToken` yourself: its verdict has a `reason`.
+The answer does not say which check failed. To see why in the subgraph's logs, pass `onRefused`
+(below), or call `verifySubgraphToken` yourself: its verdict has a `reason`.
+
+### See why a call was refused
+
+`onRefused` is called for each refused call with its `code`, a `reason` and the `request`:
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	onRefused: ({ code, reason, request }) => {
+		logger.warn({ code, reason, url: request.url }, 'subgraph call refused');
+	},
+});
+```
+
+The `reason` is for your logs and is never sent to the caller. It is the verifier's reason (or, for the
+checks around it, such as a used nonce, a `GET` or a body over `maxBodyBytes`, a short phrase) with
+control, non-ASCII and backslash characters escaped as `\u{…}` and cut at 200 characters, so it is safe in a log line. The
+callback is awaited before the refusal is answered, so keep it fast and bounded: a callback that never settles holds the 401. A callback that throws or rejects is
+ignored: the refusal is answered as usual. It is not called for an event stream that ends at its age
+limit, which is not a refusal of a call.
 
 The codes are typed: importing `@softistx/graxia-federation` adds them to `GraxiaErrorCodes`, and
 `FEDERATION_ERROR_CODES` lists them.
@@ -7860,8 +7918,10 @@ subgraphAuth({ name: 'products', keys, nonces: createMemoryCache() });
 With `nonces`, a token without a nonce is refused: `@softistx/graxia-router` puts one in each token, and
 your own caller signs with `nonce: true`. Each
 nonce is kept until its token expires. A subgraph that runs in several processes shares the cache
-(`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The cache is
-read, then written: two copies of one token that arrive at the same instant can both pass. When the
+(`redisCache()` from `@softistx/graxia-redis`), or a token can be used once per process. The nonce is
+spent with the cache's atomic `add` (set if absent; `createMemoryCache` and `redisCache` both have it), so two copies of
+one token that arrive at the same instant cannot both pass: one is accepted, the other refused. A custom cache
+without `add` falls back to a read then a write, which is not atomic: pass a cache that implements `add`. When the
 cache cannot be read, the call is not answered (a `500`): the check fails closed.
 
 ## WebSocket
@@ -7891,9 +7951,13 @@ socket.send(
 );
 ```
 
-- The token is checked when the socket sends its first operation, and holds for the connection, within
-  the age limit below.
-- **A socket does not live for ever.** From that first operation, the socket lives for
+- The token is checked at `connection_init`, before the acknowledgement (it uses the `onConnect` plugin hook,
+  so it needs `@softistx/graxia` 0.18 or later). A wrong token, or none under `protect: 'all'`, closes the
+  socket with `4401` `Unauthorized`: the client never gets a `connection_ack` and its operations never run.
+  The verification is the HTTP one (signature, name, key, expiry with the skew, a nonce spent once in the
+  `nonces` cache); the result holds for the connection, within the age limit below, so the nonce is not
+  spent again by the first operation.
+- **A socket does not live for ever.** From `connection_init`, the socket lives for
   `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default), whatever its token's expiry: the token's
   expiry gates the acceptance of the connection, not its life, so a router that signs 30-second tokens keeps
   its subscriptions open. Then subgraphAuth closes it with `4403` and the reason "The connection outlived
@@ -7904,10 +7968,12 @@ socket.send(
   missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
   itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
   timer is cleared when the socket closes.
-- A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
-  stays refused until it reconnects with a new token.
-- A socket without a good token still opens, and each of its operations is refused with an `error`
-  message carrying the code (with `protect: 'federation'`, only those asking `_entities` or `_service`).
+- A socket refused at `connection_init` is closed, so there is no `error` message to carry the code: it
+  reads `4401` and, on the subgraph's side, `onRefused` (called once, with the escaped `reason`). Reconnect
+  with a new token.
+- With `protect: 'federation'` a socket with no token still opens and only its operations asking `_entities`
+  or `_service` are refused with an `error` message carrying `SUBGRAPH_TOKEN_REQUIRED`; a token that is sent
+  and wrong closes the socket with `4401` in both modes.
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
 
@@ -8749,7 +8815,9 @@ several keys. An empty tuple is refused too.
 A `401` with the code `SUBGRAPH_TOKEN_REQUIRED`, from `subgraphAuth`: the request has no
 `x-graxia-subgraph-token` header (over a WebSocket, no `graxiaSubgraphToken` in the `connection_init`
 payload). With `protect: 'all'` every unsigned request gets it; with `protect: 'federation'`, only a
-document that selects `_entities` or `_service`.
+document that selects `_entities` or `_service`. Over a WebSocket, `protect: 'all'` refuses at
+`connection_init`: the socket closes with `4401` `Unauthorized` and no `connection_ack`, so a client sees a
+close code, not an error message (the subgraph's `onRefused` hears the code and the reason).
 
 Query the router instead. A script or a test that has to call the subgraph signs its call:
 
@@ -8793,7 +8861,7 @@ Otherwise, check in this order:
   default) is refused until it is within that life. Sign with a shorter `ttlSeconds`, or raise
   `maxTtlSeconds`. A router whose clock runs far ahead of the subgraph's gives this too.
 
-To read the reason on the subgraph's side:
+To read the reason on the subgraph's side, pass `onRefused` to `subgraphAuth` (see [See why a call was refused](./guide/securing-a-subgraph.md#see-why-a-call-was-refused)), or check a token yourself:
 
 ```ts
 import { verifySubgraphToken } from '@softistx/graxia-federation/token';
@@ -8822,9 +8890,10 @@ call rather than reusing one. If fresh tokens expire, the two machines' clocks d
 
 ## The connection outlived its subgraph token: reconnect with a new one.
 
-A `ws` WebSocket closed with the code `4403`, or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
+A `ws` WebSocket closed with the code `4403` (a socket closed with `4401` was refused at `connection_init`:
+see "This subgraph answers calls signed by its router only." and "The subgraph token is not valid."), or an operation answered with `SUBGRAPH_TOKEN_EXPIRED` whose `fix`
 starts "This connection outlived its token". `subgraphAuth` bounds a socket opened with a router token: it
-lives `maxConnectionAgeSeconds` after its first operation (`maxTtlSeconds`, 300 s, by default), whatever
+lives `maxConnectionAgeSeconds` after `connection_init` (`maxTtlSeconds`, 300 s, by default), whatever
 its token's expiry, so a leaked token cannot keep a socket for ever. `@softistx/graxia-router` reopens its
 subscriptions on this close with a new token (events published meanwhile are missed). Any other client
 reconnects with a new token: one that reconnects on close resubscribes, but events published while it is
@@ -11142,6 +11211,7 @@ const cache = redisCache({
 });
 await cache.set('greeting', 'hello', { ttlMs: 60_000 }); // SET ... PX 60000
 await cache.get('greeting'); // 'hello'
+await cache.add?.('nonce', '1', { ttlMs: 30_000 }); // SET ... NX PX 30000: true when stored, false when the key exists
 await cache.delete('greeting'); // true when a key was removed
 await cache.dispose?.(); // lets go of a shared client it opened; a `client` you passed stays open
 ```

@@ -109,8 +109,8 @@ const ENTITIES =
 	'query ($r: [_Any!]!) { _entities(representations: $r) { ... on Product { name } } }';
 const REPRESENTATIONS = { r: [{ __typename: 'Product', id: '1' }] };
 
-/** Opens a socket, sends connection_init with the payload, then one query; resolves with its messages. */
-const socketRun = (
+/** Opens a socket, sends connection_init with the payload, then the queries; resolves with its messages and its close code. */
+const socketRunClosed = (
 	servers: { stop(force?: boolean): unknown }[],
 	graxia: ReturnType<typeof subgraph>,
 	payload: Record<string, unknown> | undefined,
@@ -123,12 +123,17 @@ const socketRun = (
 		'graphql-transport-ws',
 	);
 	const messages: Record<string, unknown>[] = [];
-	return new Promise<Record<string, unknown>[]>((resolve, reject) => {
+	return new Promise<{
+		messages: Record<string, unknown>[];
+		code: number;
+	}>((resolve, reject) => {
 		let ended = 0;
 		socket.onopen = () =>
 			socket.send(JSON.stringify({ type: 'connection_init', payload }));
 		socket.onerror = () => reject(new Error('socket error'));
-		socket.onclose = () => resolve(messages);
+		socket.onclose = (event) => {
+			resolve({ messages, code: event.code });
+		};
 		socket.onmessage = (event) => {
 			const message = JSON.parse(String(event.data)) as Record<string, unknown>;
 			messages.push(message);
@@ -150,6 +155,11 @@ const socketRun = (
 		};
 	});
 };
+
+const socketRun = async (
+	...args: Parameters<typeof socketRunClosed>
+): Promise<Record<string, unknown>[]> =>
+	(await socketRunClosed(...args)).messages;
 
 const socketErrorCode = (message: Record<string, unknown> | undefined) =>
 	(
@@ -539,29 +549,32 @@ describe('subgraphAuth: a later plugin cannot replace the refusal', () => {
 	test.each([
 		['signed then unsigned', [true, false]],
 		['unsigned then signed', [false, true]],
-	] as const)('a socket: %s', async (_label, order) => {
-		const graxia = withCache();
-		for (const isSigned of order) {
-			const payload = isSigned
-				? {
-						graxiaSubgraphToken: await signSubgraphToken({
-							name: NAME,
-							key,
-							ws: true,
-						}),
-					}
-				: {};
-			const [message] = (await overSocket(graxia, payload)).filter(
-				(entry) => entry['id'] === '0',
-			);
-			if (isSigned) {
-				expect(message?.['type']).toBe('next');
-			} else {
-				expect(message?.['type']).toBe('error');
-				expect(socketErrorCode(message)).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	] as const)(
+		'a socket, signed or refused at connection_init: %s',
+		async (_label, order) => {
+			const graxia = withCache();
+			for (const isSigned of order) {
+				const payload = isSigned
+					? {
+							graxiaSubgraphToken: await signSubgraphToken({
+								name: NAME,
+								key,
+								ws: true,
+							}),
+						}
+					: {};
+				const [message] = (await overSocket(graxia, payload)).filter(
+					(entry) => entry['id'] === '0',
+				);
+				if (isSigned) {
+					expect(message?.['type']).toBe('next');
+				} else {
+					// Refused at connection_init: closed before any acknowledgement.
+					expect(message).toBeUndefined();
+				}
 			}
-		}
-	});
+		},
+	);
 });
 
 describe('subgraphAuth: nonces', () => {
@@ -706,32 +719,62 @@ describe('subgraphAuth over a WebSocket', () => {
 		expect(byId(messages, '1')[0]?.['type']).toBe('next');
 	});
 
-	test('without a token every operation is refused', async () => {
-		const messages = await run(subgraph(), undefined, ['{ hello }']);
-		expect(byId(messages, '0')).toHaveLength(1);
-		expect(byId(messages, '0')[0]?.['type']).toBe('error');
-		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_REQUIRED');
+	/** The messages a socket got and the close code it ended with. */
+	const closedWith = async (
+		graxia: ReturnType<typeof subgraph>,
+		payload: Record<string, unknown> | undefined,
+	) => {
+		return socketRunClosed(servers, graxia, payload, ['{ hello }']);
+	};
+
+	test('without a token the socket closes 4401 before the acknowledgement', async () => {
+		for (const payload of [undefined, {}]) {
+			const { messages, code } = await closedWith(subgraph(), payload);
+			expect(code).toBe(4401);
+			expect(messages).toEqual([]);
+		}
 	});
 
-	test('a token signed for a body does not open a socket', async () => {
+	test('a token signed for a body closes the socket 4401 before the acknowledgement', async () => {
 		const token = await signSubgraphToken({ name: NAME, key, body: '' });
-		const messages = await run(subgraph(), { graxiaSubgraphToken: token }, [
-			'{ hello }',
-		]);
-		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_INVALID');
+		const { messages, code } = await closedWith(subgraph(), {
+			graxiaSubgraphToken: token,
+		});
+		expect(code).toBe(4401);
+		expect(messages).toEqual([]);
 	});
 
-	test('an expired token is refused as expired', async () => {
+	test('an expired token closes the socket 4401 before the acknowledgement', async () => {
 		const token = await signSubgraphToken({
 			name: NAME,
 			key,
 			ws: true,
 			now: () => Date.now() - 120_000,
 		});
-		const messages = await run(subgraph(), { graxiaSubgraphToken: token }, [
-			'{ hello }',
-		]);
-		expect(errorCode(byId(messages, '0')[0])).toBe('SUBGRAPH_TOKEN_EXPIRED');
+		const { messages, code } = await closedWith(subgraph(), {
+			graxiaSubgraphToken: token,
+		});
+		expect(code).toBe(4401);
+		expect(messages).toEqual([]);
+	});
+
+	test('a signed socket is acknowledged and closes normally', async () => {
+		const token = await signSubgraphToken({ name: NAME, key, ws: true });
+		const { messages, code } = await closedWith(subgraph(), {
+			graxiaSubgraphToken: token,
+		});
+		expect(messages[0]).toMatchObject({ type: 'connection_ack' });
+		expect(code).not.toBe(4401);
+	});
+
+	test("protect: 'federation': a wrong token still closes 4401, an absent one opens", async () => {
+		const wrong = await closedWith(subgraph({ protect: 'federation' }), {
+			graxiaSubgraphToken: 'nonsense',
+		});
+		expect(wrong.code).toBe(4401);
+		expect(wrong.messages).toEqual([]);
+		const none = await closedWith(subgraph({ protect: 'federation' }), {});
+		expect(none.messages[0]).toMatchObject({ type: 'connection_ack' });
 	});
 
 	test("protect: 'federation': an unsigned socket reads public fields only", async () => {
@@ -758,10 +801,57 @@ describe('subgraphAuth over a WebSocket', () => {
 		]);
 		expect(byId(first, '0')[0]?.['type']).toBe('next');
 		expect(byId(first, '1')[0]?.['type']).toBe('next');
-		const second = await run(graxia, { graxiaSubgraphToken: token }, [
+		const second = await closedWith(graxia, { graxiaSubgraphToken: token });
+		expect(second.messages).toEqual([]);
+		expect(second.code).toBe(4401);
+	});
+
+	test('onRefused hears a socket refused at connection_init once, with the reason escaped', async () => {
+		const seen: { code: string; reason: string; request: Request }[] = [];
+		const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
+		const { messages } = await closedWith(graxia, {
+			graxiaSubgraphToken: 'nonsense\n',
+		});
+		expect(seen).toHaveLength(1);
+		expect(seen[0]?.code).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(
+			[...(seen[0]?.reason ?? '')].every((char) => char >= ' ' && char <= '~'),
+		).toBe(true);
+		expect(JSON.stringify(messages)).not.toContain(seen[0]?.reason ?? '?');
+		const signedToken = await signSubgraphToken({ name: NAME, key, ws: true });
+		await closedWith(graxia, { graxiaSubgraphToken: signedToken });
+		expect(seen).toHaveLength(1);
+	});
+
+	test('onRefused hears a socket with no payload once', async () => {
+		const seen: { code: string }[] = [];
+		const graxia = subgraph({
+			protect: 'all',
+			onRefused: (call) => void seen.push(call),
+		});
+		await closedWith(graxia, undefined);
+		expect(seen.map((call) => call.code)).toEqual(['SUBGRAPH_TOKEN_REQUIRED']);
+	});
+
+	test('a nonce spent at connection_init is not a replay at the first operation', async () => {
+		const seen: { code: string }[] = [];
+		const graxia = subgraph({
+			nonces: createMemoryCache(),
+			onRefused: (call) => void seen.push(call),
+		});
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			nonce: true,
+		});
+		const messages = await run(graxia, { graxiaSubgraphToken: token }, [
+			'{ hello }',
 			'{ hello }',
 		]);
-		expect(errorCode(byId(second, '0')[0])).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(byId(messages, '0')[0]?.['type']).toBe('next');
+		expect(byId(messages, '1')[0]?.['type']).toBe('next');
+		expect(seen).toEqual([]);
 	});
 });
 
@@ -888,18 +978,18 @@ describe('subgraphAuth: onRefused', () => {
 
 		test('a refused socket operation: once, with its code and reason, and not in the answer', async () => {
 			const seen: Seen[] = [];
-			const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
-			const messages = await socketRun(
-				servers,
-				graxia,
-				{ graxiaSubgraphToken: 'nonsense' },
-				['{ hello }'],
-			);
+			const graxia = subgraph({
+				protect: 'federation',
+				onRefused: (call) => void seen.push(call),
+			});
+			const messages = await socketRun(servers, graxia, {}, [
+				'{ _service { sdl } }',
+			]);
 			expect(seen).toHaveLength(1);
-			expect(seen[0]?.code).toBe('SUBGRAPH_TOKEN_INVALID');
-			expect(seen[0]?.reason).toBe('the token does not have 4 or 5 segments');
+			expect(seen[0]?.code).toBe('SUBGRAPH_TOKEN_REQUIRED');
+			expect(seen[0]?.reason).toBe('the connection_init payload has no token');
 			expect(socketErrorCode(messages.find((m) => m['id'] === '0'))).toBe(
-				'SUBGRAPH_TOKEN_INVALID',
+				'SUBGRAPH_TOKEN_REQUIRED',
 			);
 			expect(JSON.stringify(messages)).not.toContain(seen[0]?.reason);
 		});
@@ -914,14 +1004,11 @@ describe('subgraphAuth: onRefused', () => {
 			const answer = await post(graxia, bodyOf('{ _service { sdl } }'));
 			expect(answer.status).toBe(401);
 			expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_REQUIRED');
-			const messages = await socketRun(
-				servers,
-				graxia,
-				{ graxiaSubgraphToken: 'nonsense' },
-				['{ hello }'],
-			);
+			const messages = await socketRun(servers, graxia, {}, [
+				'{ _service { sdl } }',
+			]);
 			expect(socketErrorCode(messages.find((m) => m['id'] === '0'))).toBe(
-				'SUBGRAPH_TOKEN_INVALID',
+				'SUBGRAPH_TOKEN_REQUIRED',
 			);
 		});
 	});

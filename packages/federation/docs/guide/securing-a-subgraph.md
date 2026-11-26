@@ -327,9 +327,13 @@ socket.send(
 );
 ```
 
-- The token is checked when the socket sends its first operation, and holds for the connection, within
-  the age limit below.
-- **A socket does not live for ever.** From that first operation, the socket lives for
+- The token is checked at `connection_init`, before the acknowledgement (it uses the `onConnect` plugin hook,
+  so it needs `@softistx/graxia` 0.18 or later). A wrong token, or none under `protect: 'all'`, closes the
+  socket with `4401` `Unauthorized`: the client never gets a `connection_ack` and its operations never run.
+  The verification is the HTTP one (signature, name, key, expiry with the skew, a nonce spent once in the
+  `nonces` cache); the result holds for the connection, within the age limit below, so the nonce is not
+  spent again by the first operation.
+- **A socket does not live for ever.** From `connection_init`, the socket lives for
   `maxConnectionAgeSeconds` (`maxTtlSeconds`, 300 s, by default), whatever its token's expiry: the token's
   expiry gates the acceptance of the connection, not its life, so a router that signs 30-second tokens keeps
   its subscriptions open. Then subgraphAuth closes it with `4403` and the reason "The connection outlived
@@ -340,10 +344,12 @@ socket.send(
   missed; see the router's "Federated subscriptions" guide). Any other client reconnects with a new token
   itself. Raise `maxConnectionAgeSeconds` (and `maxTtlSeconds`) for sockets that must live longer. The
   timer is cleared when the socket closes.
-- A socket's standing is kept for the connection, a refusal included: a socket whose token was refused
-  stays refused until it reconnects with a new token.
-- A socket without a good token still opens, and each of its operations is refused with an `error`
-  message carrying the code (with `protect: 'federation'`, only those asking `_entities` or `_service`).
+- A socket refused at `connection_init` is closed, so there is no `error` message to carry the code: it
+  reads `4401` and, on the subgraph's side, `onRefused` (called once, with the escaped `reason`). Reconnect
+  with a new token.
+- With `protect: 'federation'` a socket with no token still opens and only its operations asking `_entities`
+  or `_service` are refused with an `error` message carrying `SUBGRAPH_TOKEN_REQUIRED`; a token that is sent
+  and wrong closes the socket with `4401` in both modes.
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
 
