@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { serve } from '@graphql-hive/federation-gateway-audit';
 import manifest from '../../package.json';
 import { createRouter } from '../create-router';
+import { PlanFailedError } from '../errors';
 import {
 	type AuditOutcome,
 	EXPECTED_FAILURE_COUNT,
@@ -195,7 +196,7 @@ describe('federation gateway audit', () => {
 		60_000,
 	);
 
-	test('in production, a field that cannot be planned gives `data: null` and keeps its mark', async () => {
+	test('in production, a field that cannot be planned gives `data: null`, is masked and reaches onUnexpected', async () => {
 		const id = 'corrupted-supergraph-node-id';
 		const supergraph = await (await get(`${origin}/${id}/supergraph`)).text();
 		const [first] = (await (
@@ -218,10 +219,47 @@ describe('federation gateway audit', () => {
 			const result = await router.execute({ document: first?.query ?? '' });
 			expect(result.data).toBeNull();
 			expect(result.errors).toHaveLength(1);
-			expect(result.errors?.[0]?.message).toStartWith(
+			expect(result.errors?.[0]?.message).toBe('Unexpected error.');
+			expect(
+				result.errors?.[0]?.extensions?.['CRITICAL_ERROR'],
+			).toBeUndefined();
+			expect(JSON.stringify(result)).not.toContain('Was not able to find');
+			expect(unexpected).toHaveLength(1);
+			expect(unexpected[0]).toBeInstanceOf(PlanFailedError);
+			expect((unexpected[0] as PlanFailedError).code).toBe(
+				'SUBGRAPH_PLAN_FAILED',
+			);
+			expect((unexpected[0] as PlanFailedError).message).toStartWith(
 				'Was not able to find any options for ',
 			);
-			expect(result.errors?.[0]?.extensions?.['CRITICAL_ERROR']).toBe(true);
+		} finally {
+			await router.dispose({ timeout: 100 });
+		}
+	});
+
+	test('with maskErrors: false, it is SUBGRAPH_PLAN_FAILED with a fix, `data: null` and no mark', async () => {
+		const id = 'corrupted-supergraph-node-id';
+		const supergraph = await (await get(`${origin}/${id}/supergraph`)).text();
+		const [first] = (await (
+			await get(`${origin}/${id}/tests`)
+		).json()) as AuditCase[];
+		const unexpected: unknown[] = [];
+		const router = createRouter({
+			supergraph,
+			maskErrors: false,
+			onUnexpected: (error) => unexpected.push(error),
+		});
+		try {
+			const result = await router.execute({ document: first?.query ?? '' });
+			expect(result.data).toBeNull();
+			expect(result.errors).toHaveLength(1);
+			const [error] = result.errors ?? [];
+			expect(error?.message).toStartWith(
+				'Was not able to find any options for ',
+			);
+			expect(error?.extensions?.['code']).toBe('SUBGRAPH_PLAN_FAILED');
+			expect(error?.extensions?.['fix']).toContain('compose it again');
+			expect(error?.extensions?.['CRITICAL_ERROR']).toBeUndefined();
 			expect(unexpected).toEqual([]);
 		} finally {
 			await router.dispose({ timeout: 100 });

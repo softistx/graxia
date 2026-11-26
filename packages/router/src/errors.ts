@@ -5,6 +5,7 @@ export const ROUTER_ERROR_CODES = [
 	'SUBGRAPH_UNAVAILABLE',
 	'SUBGRAPH_TIMEOUT',
 	'SUBGRAPH_BAD_RESPONSE',
+	'SUBGRAPH_PLAN_FAILED',
 ] as const;
 
 /** A code only `@softistx/graxia-router` emits. */
@@ -18,6 +19,8 @@ declare module '@softistx/graxia' {
 		SUBGRAPH_TIMEOUT: true;
 		/** Emitted by @softistx/graxia-router: the subgraph answered something that is not a GraphQL response. */
 		SUBGRAPH_BAD_RESPONSE: true;
+		/** Emitted by @softistx/graxia-router: the query planner could not plan a field of the operation (the supergraph does not match its subgraphs). */
+		SUBGRAPH_PLAN_FAILED: true;
 		/** Emitted by @softistx/graxia-router: `@stream` on a root field, which no subgraph serves through the router (400). */
 		STREAM_ON_ROOT_FIELD_NOT_SUPPORTED: true;
 	}
@@ -30,6 +33,8 @@ const FIXES: Record<RouterErrorCode, string> = {
 		'Make the subgraph answer faster, or raise subgraphTimeoutMs (or the timeoutMs of this subgraph) in createRouter.',
 	SUBGRAPH_BAD_RESPONSE:
 		'Check that the url points at the GraphQL endpoint of the subgraph and that it answers JSON with data or errors.',
+	SUBGRAPH_PLAN_FAILED:
+		"The supergraph does not match its subgraphs: compose it again from the subgraphs' own SDL (composeSupergraph, or graxia-router compose) and reload the router.",
 };
 
 /**
@@ -79,4 +84,52 @@ export function toThrown(error: SubgraphError, exposed: boolean): Error {
 		fix: error.fix ?? FIXES[error.code],
 		extensions,
 	});
+}
+
+/** The planner errors an unmasked router exposed, so the response rule still finds them. */
+const exposedPlanFailures = new WeakSet<object>();
+
+/**
+ * What a field throws on a masked router when the query planner itself
+ * failed (a field no subgraph can resolve, a request left with nothing to
+ * select): a plain `Error`, so core masks it and hands it to `onUnexpected`,
+ * with the planner's own error in `cause`. The client never reads the
+ * planner's wording or its `CRITICAL_ERROR` mark.
+ */
+export class PlanFailedError extends Error {
+	/** Always `SUBGRAPH_PLAN_FAILED`. */
+	readonly code = 'SUBGRAPH_PLAN_FAILED' as const;
+
+	constructor(planner: Error) {
+		super(planner.message, { cause: planner });
+		this.name = 'PlanFailedError';
+	}
+}
+
+/**
+ * What a field throws for an error the planner raised: on an unmasked router
+ * the client reads it (`extensions.code`, `extensions.fix`), on a masked one
+ * the failure itself is thrown and core masks it. The planner's
+ * `CRITICAL_ERROR` mark is not kept on either: `data: null` is the router's
+ * answer for it, see {@link isPlanFailure}.
+ */
+export function planFailed(planner: Error, exposed: boolean): Error {
+	if (!exposed) return new PlanFailedError(planner);
+	const error = exposedError('SUBGRAPH_PLAN_FAILED', planner.message, {
+		fix: FIXES.SUBGRAPH_PLAN_FAILED,
+	});
+	exposedPlanFailures.add(error);
+	return error;
+}
+
+/** Whether an error of a result is one {@link planFailed} made, as thrown or as graphql located it. */
+export function isPlanFailure(error: { originalError?: unknown }): boolean {
+	return (
+		error instanceof PlanFailedError ||
+		error.originalError instanceof PlanFailedError ||
+		exposedPlanFailures.has(error) ||
+		(typeof error.originalError === 'object' &&
+			error.originalError !== null &&
+			exposedPlanFailures.has(error.originalError))
+	);
 }

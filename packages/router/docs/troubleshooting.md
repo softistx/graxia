@@ -292,8 +292,10 @@ names of your services stay out of public responses.
 ### Was not able to find any options for \<field>: This shouldn't have happened.
 
 The supergraph gives no subgraph that can resolve the field, so the operation cannot be planned. The
-error carries `extensions.CRITICAL_ERROR: true`, and the router answers `data: null` for the whole
-response, the fields it could resolve included. `Failed to create a gateway request. The request must
+error is the router's `SUBGRAPH_PLAN_FAILED`, and the router answers `data: null` for the whole
+response, the fields it could resolve included. A masked router (the default) sends the client
+`Unexpected error.` and hands this message to `onUnexpected` as a `PlanFailedError` (its `message`, and
+the planner's error in `cause`); read it there, or with `maskErrors: false`. `Failed to create a gateway request. The request must
 contain at least one operation.` is the same case, seen from a call to a subgraph.
 
 The supergraph does not match its subgraphs (it was edited by hand, or composed from other schemas than
@@ -313,8 +315,9 @@ if (!composed.ok) throw new Error(formatCompositionErrors(composed.errors));
 await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
-The message is the planner's own and names the field. It reaches the client as it is, with
-a masked router too; masking it is tracked in graxia#225.
+The message is the planner's own and names the field. A masked router keeps it from the client and
+reports it to `onUnexpected`; an unmasked one sends it with `extensions.code: "SUBGRAPH_PLAN_FAILED"`
+and a `fix`.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 

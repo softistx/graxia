@@ -135,15 +135,16 @@ router.serve({ port: 4000 });
 
 The field it owns is `null` with one error, and the rest of the response is still answered by the other subgraphs:
 
-| `extensions.code`       | when                                                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it                                               |
-| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                                                                    |
-| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, a body over `maxResponseBytes` (10 MiB by default), or a redirect |
+| `extensions.code`       | when                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it                                                                   |
+| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                                                                                        |
+| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, a body over `maxResponseBytes` (10 MiB by default), or a redirect                     |
+| `SUBGRAPH_PLAN_FAILED`  | the query planner could not plan a field (the supergraph does not match its subgraphs): `data: null`, masked and reported to `onUnexpected` |
 
 With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 
-By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the three codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

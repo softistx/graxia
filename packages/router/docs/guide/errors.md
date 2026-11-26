@@ -126,7 +126,12 @@ left with nothing to select (`Failed to create a gateway request. …`). The pla
 it again.
 
 When an error of a response carries `extensions.CRITICAL_ERROR === true`, the router answers
-`data: null` and keeps every error, the unmarked ones too:
+`data: null` and keeps every error, the unmarked ones too. The planner's own errors are the ones the
+router codes as `SUBGRAPH_PLAN_FAILED`:
+
+### Planner failures
+
+With `maskErrors: false` the client reads the planner's message, the code and a `fix`:
 
 ```json
 {
@@ -135,11 +140,20 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 		{
 			"message": "Was not able to find any options for id: This shouldn't have happened.",
 			"path": ["node"],
-			"extensions": { "CRITICAL_ERROR": true }
+			"extensions": {
+				"code": "SUBGRAPH_PLAN_FAILED",
+				"fix": "The supergraph does not match its subgraphs: compose it again from the subgraphs' own SDL (composeSupergraph, or graxia-router compose) and reload the router."
+			}
 		}
 	]
 }
 ```
+
+On a masked router (the default) the planner's wording and the field's name stay on the server: the
+client reads `Unexpected error.` with a correlation id, still with `data: null`, and the failure goes to
+`onUnexpected` as a `PlanFailedError` (`code: 'SUBGRAPH_PLAN_FAILED'`, the planner's error in `cause`),
+so a corrupted supergraph in production gives the operator a signal. An error a subgraph returned is
+never read as the planner's, and is not coded.
 
 - **Any other error** keeps graphql's rule: its field is `null` (or its nearest nullable parent), and the
   rest of `data` stays.
@@ -148,13 +162,10 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
   execute function set by a plugin (`setExecuteFn`) answers. A plugin that answers from its `onExecute`
   hook with `setResult` (a response cache) skips execution and the rule with it: that plugin has the last
   word.
-- **Masking comes after.** The rule is applied before the errors are masked, so it does not depend on
-  what masking leaves. The planner's errors are `GraphQLError`s, which core exposes as they are in every
-  environment: the client reads their message and the mark, with a masked router too, and
-  `maskError` is not called for them. So the planner's wording, with the name of the field, reaches
-  production clients today; masking it and reporting it to `onUnexpected` is tracked in
-  graxia#225. A marked error that is masked (its cause is not a `GraphQLError`)
-  still gives `data: null`, and the client reads `Unexpected error.` without the mark.
+- **The router codes it.** The planner's own error is replaced by `SUBGRAPH_PLAN_FAILED` (see
+  [planner failures](#planner-failures) below), and loses its mark: `CRITICAL_ERROR` is an internal detail,
+  and `data: null` is the whole of its effect on the client. The rule is applied before the errors are
+  masked, so it does not depend on what masking leaves.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
   the mark is forwarded like the rest, and nulls the response. `'verbatim'` is the default on an unmasked
@@ -167,6 +178,7 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 | `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body                             | `subgraph`, `fix`, `status`? |
 | `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                                  | `subgraph`, `fix`            |
 | `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, over `maxResponseBytes`, or a redirect (not followed) | `subgraph`, `fix`, `status`  |
+| `SUBGRAPH_PLAN_FAILED`  | the query planner could not plan a field (no call was made); see above                       | `fix`                        |
 
 A GraphQL response is a JSON object whose `data` is an object or `null`, whose `errors`, when present, is
 a list of objects with a string `message`, and which has at least one error when it has no `data`. Such a

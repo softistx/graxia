@@ -247,8 +247,8 @@ Production is the router's default, whatever `NODE_ENV` says: what a client read
   subgraph returned reaches the client only when it carries an `extensions.code` of its own, reduced to
   `message`, `path`, `code` and `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'`
   opts out: use it only when every subgraph masks its own errors. The planner's own errors (a field no
-  subgraph can resolve) are not masked yet: their wording, with the field's name, reaches the client
-  (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
+  subgraph can resolve) are masked too, coded `SUBGRAPH_PLAN_FAILED`, answered with `data: null` and
+  reported to `onUnexpected` as a `PlanFailedError`. See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
 - **Explain is off** unless `maskErrors` is `false`. `explain: true` and `x-graxia-explain: 1` add no
   `extensions.queryPlan` on a masked router. Monitor with the spans
   (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.

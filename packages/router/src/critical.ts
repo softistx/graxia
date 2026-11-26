@@ -5,6 +5,7 @@ import {
 } from '@softistx/graxia';
 import type { ExecutionResult } from 'graphql';
 import { deferScope } from './defer-scope';
+import { isPlanFailure } from './errors';
 
 /**
  * The extension stitching sets to `true` on an error that leaves the whole
@@ -22,16 +23,22 @@ export function isSingle(output: ExecutionOutput): output is ExecutionResult {
 	return !('initialResult' in output) && !(Symbol.asyncIterator in output);
 }
 
+/** Whether the error leaves the operation without an answer: a subgraph's or stitching's own mark, or a planner failure `forward.ts` already replaced (which lost the mark). */
+function isCritical(error: ExecutionResultError): boolean {
+	return error.extensions?.[CRITICAL_ERROR] === true || isPlanFailure(error);
+}
+
+type ExecutionResultError = NonNullable<ExecutionResult['errors']>[number];
+
 /**
  * The result with `data: null` when one of its errors carries
- * `extensions.CRITICAL_ERROR === true`; the errors are kept, all of them.
+ * `extensions.CRITICAL_ERROR === true` (or is a planner failure the router
+ * coded, `SUBGRAPH_PLAN_FAILED`); the errors are kept, all of them.
  * Any other result is returned as is.
  */
 export function nullOnCritical(result: ExecutionResult): ExecutionResult {
 	if (result.data == null) return result;
-	const critical = result.errors?.some(
-		(error) => error.extensions?.[CRITICAL_ERROR] === true,
-	);
+	const critical = result.errors?.some(isCritical);
 	return critical ? { ...result, data: null } : result;
 }
 

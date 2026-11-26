@@ -7,7 +7,11 @@ export type { PlanCall, PlanField, QueryPlan } from './dev/explain';
 export { EXPLAIN_HEADER } from './dev/explain';
 export type { DevCommand, DevConfig } from './dev/options';
 export type { RouterErrorCode } from './errors';
-export { ROUTER_ERROR_CODES, SubgraphError } from './errors';
+export {
+	PlanFailedError,
+	ROUTER_ERROR_CODES,
+	SubgraphError,
+} from './errors';
 export type { SubgraphResult } from './executor/response';
 export type { SubscriptionTransport } from './executor/upstream';
 export type { HealthOptions } from './health';
