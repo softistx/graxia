@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '@softistx/graxia';
-import { SubgraphError } from '../errors';
+import { SubgraphError, toThrown } from '../errors';
 import { resolveSubgraphs } from '../resolve';
 import { callSubgraph, type SubgraphTarget } from './call';
+import { inProcessTransport } from './in-process';
 import { readResult } from './response';
+import { openSse } from './sse-client';
 
 const OK = JSON.stringify({ data: { hi: 'there' } });
 
@@ -107,6 +109,114 @@ describe('the size cap of a subgraph response', () => {
 	});
 });
 
+describe('the size cap, edge cases', () => {
+	test('a body of cap + 1 bytes is refused, the cap itself is not', async () => {
+		const exact = `{"data":{"a":"${'x'.repeat(10)}"}}`;
+		const max = new TextEncoder().encode(exact).byteLength;
+		expect((await readResult(streamed([exact]), 'u', max)).data).toBeDefined();
+		const error = await caught(readResult(streamed([`${exact} `]), 'u', max));
+		expect(error.code).toBe('SUBGRAPH_BAD_RESPONSE');
+	});
+
+	test('a multi-byte character split across chunks is decoded whole', async () => {
+		const bytes = new TextEncoder().encode('{"data":{"a":"é€"}}');
+		const cut = bytes.indexOf(0xc3) + 1; // between the two bytes of "é"
+		const response = new Response(
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(bytes.slice(0, cut));
+					controller.enqueue(bytes.slice(cut));
+					controller.close();
+				},
+			}),
+		);
+		const result = await readResult(response, 'u', bytes.byteLength);
+		expect(result.data).toEqual({ a: 'é€' });
+	});
+
+	test.each(['abc', '12abc', '-5', '1e3', ''])(
+		'a Content-Length of %p falls back to counting',
+		async (length) => {
+			const big = streamed([OK.repeat(10)], {
+				headers: { 'content-length': length },
+			});
+			const error = await caught(readResult(big, 'u', OK.length));
+			expect(error.message).toContain('maxResponseBytes');
+			const small = streamed([OK], { headers: { 'content-length': length } });
+			expect((await readResult(small, 'u', OK.length)).data).toBeDefined();
+		},
+	);
+
+	test('the error carries its own fix on an unmasked router', async () => {
+		const error = await caught(readResult(streamed([OK]), 'users', 3));
+		const thrown = toThrown(error, true) as Error & {
+			extensions?: Record<string, unknown>;
+		};
+		expect(thrown.extensions?.['fix']).toBe(
+			'Raise maxResponseBytes on subgraphs.users in createRouter (or subgraphMaxResponseBytes), or bound what the subgraph returns.',
+		);
+		expect(thrown.extensions?.['code']).toBe('SUBGRAPH_BAD_RESPONSE');
+	});
+
+	test('an in-process app that streams past the cap is cut', async () => {
+		let cancelled = false;
+		const app = {
+			path: '/graphql',
+			serverContext: undefined,
+			fetch: async () =>
+				new Response(
+					new ReadableStream({
+						pull(controller) {
+							controller.enqueue(new TextEncoder().encode('x'.repeat(50)));
+						},
+						cancel() {
+							cancelled = true;
+						},
+					}),
+				),
+		};
+		const transport = inProcessTransport(app, {
+			subgraph: 'users',
+			maxBytes: 100,
+		});
+		const error = await caught(
+			transport('http://graxia.local/graphql', {
+				method: 'POST',
+				headers: {},
+				body: '{}',
+				signal: new AbortController().signal,
+			}),
+		);
+		expect(error.code).toBe('SUBGRAPH_BAD_RESPONSE');
+		expect(cancelled).toBe(true);
+	});
+
+	test('a refused subscription over the cap is cut', async () => {
+		const transport = (async () =>
+			streamed([OK.repeat(10)], {
+				headers: { 'content-type': 'application/json' },
+			})) as never;
+		const target: SubgraphTarget = {
+			subgraph: 'feed',
+			url: 'http://feed.test/graphql',
+			where: 'at http://feed.test/graphql',
+			timeoutMs: 5_000,
+			maxResponseBytes: OK.length,
+			transport,
+		};
+		const error = await caught(
+			openSse(target, {
+				body: '{}',
+				headers: new Headers(),
+				transport,
+				client: undefined,
+			}),
+		);
+		expect(error.code).toBe('SUBGRAPH_BAD_RESPONSE');
+		expect(error.message).toContain('maxResponseBytes');
+	});
+});
+
 describe('the maxResponseBytes option', () => {
 	const composed = [{ name: 'users', url: 'http://users.test/graphql' }];
 	const resolve = (entry: Record<string, unknown>) =>
@@ -125,6 +235,23 @@ describe('the maxResponseBytes option', () => {
 			resolve({ url: 'http://users.test/graphql', maxResponseBytes: 2048 })
 				?.maxResponseBytes,
 		).toBe(2048);
+	});
+
+	test('subgraphMaxResponseBytes is the fallback, a subgraph value wins', () => {
+		const resolved = resolveSubgraphs(
+			[...composed, { name: 'b', url: 'http://b.test/graphql' }],
+			{
+				subgraphMaxResponseBytes: 500,
+				subgraphs: {
+					users: { url: 'http://users.test/graphql', maxResponseBytes: 7 },
+				},
+			},
+		);
+		expect(resolved.get('users')?.maxResponseBytes).toBe(7);
+		expect(resolved.get('b')?.maxResponseBytes).toBe(500);
+		expect(() =>
+			resolveSubgraphs(composed, { subgraphMaxResponseBytes: 0 }),
+		).toThrow('subgraphMaxResponseBytes must be a whole number');
 	});
 
 	test.each([0, -1, 1.5, Number.NaN, '100', Number.POSITIVE_INFINITY])(

@@ -2,6 +2,7 @@ import type { GraphQLFormattedError } from 'graphql';
 import { SubgraphError } from '../errors';
 import { isRecord } from '../internal';
 import { DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES } from '../options';
+import { readCapped } from '../read-capped';
 
 /** The GraphQL response of a subgraph, as far as the router reads it. */
 export interface SubgraphResult {
@@ -34,46 +35,21 @@ export function asResult(body: unknown): SubgraphResult | undefined {
 	return errors?.length ? { data, errors } : { data };
 }
 
-function tooBig(subgraph: string, status: number, max: number): SubgraphError {
+/** The refusal of a body over the cap: the cap and the status, never the body. */
+export function bodyTooBig(
+	subgraph: string,
+	status: number,
+	max: number,
+): SubgraphError {
 	return new SubgraphError(
 		'SUBGRAPH_BAD_RESPONSE',
 		subgraph,
 		`The ${subgraph} subgraph answered ${status} with a body over maxResponseBytes (${max} bytes).`,
-		{ status },
+		{
+			status,
+			fix: `Raise maxResponseBytes on subgraphs.${subgraph} in createRouter (or subgraphMaxResponseBytes), or bound what the subgraph returns.`,
+		},
 	);
-}
-
-/**
- * The body as text, read as a stream: a `Content-Length` over `max` fails at
- * once, and so does a body that grows past it (the reader is cancelled, so
- * the rest is never buffered).
- */
-async function readCapped(
-	response: Response,
-	subgraph: string,
-	max: number,
-): Promise<string> {
-	const { status } = response;
-	const declared = Number(response.headers.get('content-length'));
-	if (response.headers.has('content-length') && declared > max) {
-		await response.body?.cancel().catch(() => {});
-		throw tooBig(subgraph, status, max);
-	}
-	if (!response.body) return '';
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let total = 0;
-	let text = '';
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) return text + decoder.decode();
-		total += value.byteLength;
-		if (total > max) {
-			await reader.cancel().catch(() => {});
-			throw tooBig(subgraph, status, max);
-		}
-		text += decoder.decode(value, { stream: true });
-	}
 }
 
 /** Reads the body as a GraphQL response, or throws the {@link SubgraphError} that says why it is not one. */
@@ -94,7 +70,9 @@ export async function readResult(
 			{ status },
 		);
 	}
-	const text = await readCapped(response, subgraph, maxBytes);
+	const text = await readCapped(response, maxBytes, () =>
+		bodyTooBig(subgraph, status, maxBytes),
+	);
 	let body: unknown;
 	try {
 		body = JSON.parse(text);

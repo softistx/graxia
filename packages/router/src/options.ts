@@ -149,6 +149,12 @@ export interface RouterSharedOptions {
 	 */
 	subgraphTimeoutMs?: number;
 	/**
+	 * The most bytes the router reads from one response of a subgraph that sets
+	 * no `maxResponseBytes` of its own: a whole number of bytes, at least 1;
+	 * {@link DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES} (10 MiB) by default.
+	 */
+	subgraphMaxResponseBytes?: number;
+	/**
 	 * Which errors returned by a subgraph reach the client: `coded` by default,
 	 * `verbatim` only when core's `maskErrors` is `false` (an unmasked router).
 	 * Core masks unless `maskErrors` is `false`, whatever `NODE_ENV` says.

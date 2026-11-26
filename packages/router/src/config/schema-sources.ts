@@ -115,6 +115,9 @@ export const RELOAD = shape(
 /** `forwardSubgraphErrors`. */
 export const FORWARD = oneOf(['coded', 'verbatim']);
 
+/** `subgraphMaxResponseBytes`. */
+export const SUBGRAPH_MAX_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
+
 /** `subgraphTimeoutMs`. */
 export const SUBGRAPH_TIMEOUT = TIMEOUT;
 

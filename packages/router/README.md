@@ -94,6 +94,7 @@ const supergraph = await Bun.file('supergraph.graphql').text();
 const router = createRouter({
 	supergraph,
 	subgraphTimeoutMs: 10_000, // every subgraph; 30 000 by default
+	subgraphMaxResponseBytes: 5 * 1024 * 1024, // largest response body read; 10 MiB by default
 	subgraphs: {
 		users: { url: 'http://users.internal:4001/graphql' },
 		reviews: { timeoutMs: 2_000 },

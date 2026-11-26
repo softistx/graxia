@@ -100,6 +100,7 @@ function subscriptionsOf(
 export interface SubgraphOptions {
 	readonly subgraphs?: Readonly<Record<string, SubgraphEntry>> | undefined;
 	readonly subgraphTimeoutMs?: number | undefined;
+	readonly subgraphMaxResponseBytes?: number | undefined;
 }
 
 /**
@@ -112,6 +113,10 @@ export function resolveSubgraphs(
 ): Map<string, RouterSubgraph> {
 	const sources = readSubgraphs(options.subgraphs);
 	const fallback = timeoutOf(options.subgraphTimeoutMs, 'subgraphTimeoutMs');
+	const fallbackBytes = maxResponseBytesOf(
+		options.subgraphMaxResponseBytes,
+		'subgraphMaxResponseBytes',
+	);
 	const resolved = new Map<string, RouterSubgraph>();
 	for (const { name, url: composedUrl } of composed) {
 		const source = sources.get(name);
@@ -119,10 +124,13 @@ export function resolveSubgraphs(
 			source?.timeoutMs === undefined
 				? fallback
 				: timeoutOf(source.timeoutMs, `subgraphs.${name}.timeoutMs`);
-		const maxResponseBytes = maxResponseBytesOf(
-			source?.maxResponseBytes,
-			`subgraphs.${name}.maxResponseBytes`,
-		);
+		const maxResponseBytes =
+			source?.maxResponseBytes === undefined
+				? fallbackBytes
+				: maxResponseBytesOf(
+						source.maxResponseBytes,
+						`subgraphs.${name}.maxResponseBytes`,
+					);
 		if (source?.app) {
 			const url = inProcessUrl(source.app.path);
 			const subscriptions = subscriptionsOf(source.subscriptions, name, true);
@@ -167,6 +175,13 @@ export function reach(subgraph: RouterSubgraph): {
 } {
 	const { url } = subgraph;
 	return subgraph.app
-		? { where: 'in process', url, transport: inProcessTransport(subgraph.app) }
+		? {
+				where: 'in process',
+				url,
+				transport: inProcessTransport(subgraph.app, {
+					subgraph: subgraph.name,
+					maxBytes: subgraph.maxResponseBytes,
+				}),
+			}
 		: { where: `at ${url}`, url, transport: httpTransport };
 }

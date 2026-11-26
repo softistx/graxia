@@ -1,6 +1,9 @@
 import type { ForwardOptions } from '../forward';
+import { DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES } from '../options';
+import { readCapped } from '../read-capped';
 import type { SubgraphTarget, Transport } from './call';
 import { createExecutor, type SubgraphExecutor } from './executor';
+import { bodyTooBig } from './response';
 
 /** The origin of the requests an in-process subgraph receives: no socket is behind it. */
 export const IN_PROCESS_ORIGIN = 'http://graxia.local';
@@ -37,7 +40,10 @@ export function inProcessUrl(path: string): string {
  * the app answers and while its body is read. A call whose signal is already
  * aborted never reaches the app.
  */
-export function inProcessTransport(target: InProcessTarget): Transport {
+export function inProcessTransport(
+	target: InProcessTarget,
+	limit?: { readonly subgraph: string; readonly maxBytes: number },
+): Transport {
 	return async (url, { signal, ...init }) => {
 		signal.throwIfAborted();
 		const { promise: aborted, reject } = Promise.withResolvers<never>();
@@ -54,9 +60,16 @@ export function inProcessTransport(target: InProcessTarget): Transport {
 				aborted,
 			]);
 			if (!response.body) return response;
-			// Read here, under the signal: a body that never ends is cut too.
-			const text = await Promise.race([response.text(), aborted]);
 			const { status, statusText, headers } = response;
+			// Read here, under the signal: a body that never ends is cut too.
+			const text = limit
+				? await readCapped(
+						response,
+						limit.maxBytes,
+						() => bodyTooBig(limit.subgraph, status, limit.maxBytes),
+						aborted,
+					)
+				: await Promise.race([response.text(), aborted]);
 			return new Response(text, { status, statusText, headers });
 		} finally {
 			signal.removeEventListener('abort', abort);
@@ -111,7 +124,10 @@ export function createInProcessExecutor({
 		...options,
 		where: 'in process',
 		url: inProcessUrl(app.path),
-		transport: inProcessTransport(app),
+		transport: inProcessTransport(app, {
+			subgraph: options.subgraph,
+			maxBytes: options.maxResponseBytes ?? DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
+		}),
 		via: { kind: 'sse', transport: inProcessStreamTransport(app) },
 	});
 }

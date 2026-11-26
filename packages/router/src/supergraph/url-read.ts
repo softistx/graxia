@@ -1,4 +1,5 @@
 import { GraxiaConfigError } from '@softistx/graxia';
+import { readCapped as readCappedText } from '../read-capped';
 import { shown } from '../resolve';
 import type { UrlSupergraph } from './source';
 
@@ -27,36 +28,13 @@ function tooBig(label: string, maxBytes: number): GraxiaConfigError {
 	);
 }
 
-/**
- * The body of `response` as text, read as a stream: a `Content-Length` over
- * `maxBytes` fails at once, and so does a body that grows past it (the stream
- * is cancelled). Throws a `GraxiaConfigError` for the cap.
- */
-export async function readCapped(
+/** Reads `response` under the cap of `supergraph.maxBytes`; see {@link readCappedText}. */
+export function readCapped(
 	response: Response,
 	maxBytes: number,
 	label: string,
 ): Promise<string> {
-	const length = Number(response.headers.get('content-length'));
-	if (Number.isFinite(length) && length > maxBytes) {
-		await response.body?.cancel();
-		throw tooBig(label, maxBytes);
-	}
-	if (response.body === null) return '';
-	const reader = response.body.getReader();
-	const chunks: Uint8Array[] = [];
-	let total = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
-		if (total > maxBytes) {
-			await reader.cancel();
-			throw tooBig(label, maxBytes);
-		}
-		chunks.push(value);
-	}
-	return new TextDecoder().decode(Buffer.concat(chunks));
+	return readCappedText(response, maxBytes, () => tooBig(label, maxBytes));
 }
 
 /** The most redirects a read of the url follows before it gives up. */

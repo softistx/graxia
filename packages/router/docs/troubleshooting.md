@@ -222,11 +222,12 @@ a runaway field), or the cap is too low for a response that is large by design:
 ```ts
 createRouter({
 	supergraph,
-	subgraphs: { reports: { maxResponseBytes: 50 * 1024 * 1024 } },
+	subgraphMaxResponseBytes: 2 * 1024 * 1024, // every subgraph
+	subgraphs: { reports: { maxResponseBytes: 50 * 1024 * 1024 } }, // this one
 });
 ```
 
-`maxResponseBytes` is a whole number of bytes, at least 1; anything else is a `GraxiaConfigError`.
+`maxResponseBytes` and `subgraphMaxResponseBytes` are a whole number of bytes, at least 1; anything else is a `GraxiaConfigError`.
 
 ### The users subgraph answered 307, a redirect, which the router does not follow (`SUBGRAPH_BAD_RESPONSE`)
 
