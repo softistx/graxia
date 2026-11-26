@@ -26,6 +26,8 @@ export interface SubgraphTarget {
 	readonly where: string;
 	/** How long one call may take, body included. */
 	readonly timeoutMs: number;
+	/** The most bytes of one response body the router reads; 10 MiB when unset. */
+	readonly maxResponseBytes?: number | undefined;
 	readonly transport: Transport;
 }
 
@@ -109,7 +111,11 @@ export function openCall(
 					body,
 					signal,
 				});
-				const result = await readResult(response, target.subgraph);
+				const result = await readResult(
+					response,
+					target.subgraph,
+					target.maxResponseBytes,
+				);
 				return { result, status: response.status, headers: response.headers };
 			} catch (error) {
 				// The client left: core answers the abort itself, there is no subgraph failure to name.

@@ -140,7 +140,11 @@ export async function openSse(
 	if (!type.toLowerCase().startsWith('text/event-stream') || !response.body) {
 		// A refusal before the first event: a GraphQL body (or a failure to name).
 		try {
-			const refused = await readResult(response, subgraph);
+			const refused = await readResult(
+				response,
+				subgraph,
+				target.maxResponseBytes,
+			);
 			if (reopening)
 				throw new SubgraphError(
 					'SUBGRAPH_UNAVAILABLE',

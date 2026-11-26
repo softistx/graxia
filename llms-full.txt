@@ -11692,17 +11692,17 @@ await router.ready; // rejects with the composition errors, in a readable format
 router.serve({ port: 4000 });
 ```
 
-`{ app, path, serverContext, timeoutMs }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
+`{ app, path, serverContext, timeoutMs, maxResponseBytes }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
 
 ## When a subgraph fails
 
 The field it owns is `null` with one error, and the rest of the response is still answered by the other subgraphs:
 
-| `extensions.code`       | when                                                                      |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it |
-| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                      |
-| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, or a redirect       |
+| `extensions.code`       | when                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it                                               |
+| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                                                                    |
+| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, a body over `maxResponseBytes` (10 MiB by default), or a redirect |
 
 With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 
@@ -11998,7 +11998,7 @@ core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`
 | Key                                          | Notes                                                                                                                                                                                                                                        |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `supergraph`                                 | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers?, allowInsecure?, maxBytes? }` (https outside localhost unless `allowInsecure`; body capped at `maxBytes`, 10 MiB). Needed unless `subgraphs` is what the router composes.           |
-| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                                         |
+| `subgraphs`                                  | By name: `{ url, sdl?, timeoutMs?, maxResponseBytes?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                      |
 | `reload`                                     | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                                          |
 | `keys`, `signing`                            | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` needs `keys`.                                                                                                                                |
 | `propagate`                                  | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                                              |
@@ -12377,11 +12377,11 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 
 ## Calls that fail
 
-| code                    | when                                                                         | `extensions`                 |
-| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------- |
-| `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body             | `subgraph`, `fix`, `status`? |
-| `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                  | `subgraph`, `fix`            |
-| `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, or a redirect (which is not followed) | `subgraph`, `fix`, `status`  |
+| code                    | when                                                                                         | `extensions`                 |
+| ----------------------- | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body                             | `subgraph`, `fix`, `status`? |
+| `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                                  | `subgraph`, `fix`            |
+| `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, over `maxResponseBytes`, or a redirect (not followed) | `subgraph`, `fix`, `status`  |
 
 A GraphQL response is a JSON object whose `data` is an object or `null`, whose `errors`, when present, is
 a list of objects with a string `message`, and which has at least one error when it has no `data`. Such a
@@ -14573,25 +14573,39 @@ const router = createRouter({
 A timeout is a whole number of milliseconds from 1 to 2 147 483 647 (`MAX_SUBGRAPH_TIMEOUT_MS`, about 24
 days: the longest delay a timer holds). There is no way to turn it off.
 
+A subgraph's response body is read as a stream and capped at 10 MiB (`DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES`),
+so a subgraph cannot make the router buffer any amount. Set `maxResponseBytes` (a whole number of bytes, at
+least 1) on an entry to change it. A `Content-Length` over the cap fails at once, and a body that grows past
+it is cut (the reader is cancelled); both fail the call with `SUBGRAPH_BAD_RESPONSE`, whose message names the
+cap and never repeats the body. It covers the answers of a call, the SDL read at composition and a refused
+subscription; an event stream is not capped as a whole, since it lives as long as the subscription.
+
+```ts
+const router = createRouter({
+	supergraph,
+	subgraphs: { reports: { maxResponseBytes: 50 * 1024 * 1024 } }, // this one may answer more
+});
+```
+
 ## Options
 
 The router's own options; every other option is `createGraxia`'s, documented in
 core's guides (`node_modules/@softistx/graxia/docs/README.md`). Their types are exported: `RouterSharedOptions` (the options
 below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
-of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs? }` form).
+of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs?, maxResponseBytes? }` form).
 
-| Option                  | Type                                                     | Default                                               | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supergraph`            | `string`                                                 | none                                                  | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                                                                                                                    |
-| `subgraphs`             | `Record<string, entry>`                                  | `{}`                                                  | With `supergraph`: changes the url or the timeout of a subgraph (`{ url?, timeoutMs?, subscriptions? }`) or serves it from an app, by its composed name (`{ app, subscriptions? }`); an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs?, subscriptions? }` (`'sse'` only) or `{ url, sdl?, timeoutMs?, subscriptions? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
-| `keys`                  | `{ kid, secret }` or `{ current, previous? }`            | none                                                  | Signs every call to a subgraph (`x-graxia-subgraph-token`, with a nonce), for subgraphs that use `subgraphAuth`; see [router security](./router-security.md#signed-calls-keys-and-signing).                                                                                                                                                                                                                                                                                   |
-| `signing`               | `{ ttlSeconds? }`                                        | `{ ttlSeconds: 30 }`                                  | The life of each token, in seconds. Needs `keys`.                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `propagate`             | `{ headers?, responseHeaders?, perSubgraph? }`           | none                                                  | The client's request headers forwarded to subgraphs and the subgraphs' response headers sent back, by name; nothing crosses by default. See [router security](./router-security.md).                                                                                                                                                                                                                                                                                          |
-| `subgraphTimeoutMs`     | `number`                                                 | `30_000`                                              | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                                                                                                                |
-| `planCache`             | `false \| { store?, max?, ttlMs?, keyPrefix?, warmup? }` | in-memory LRU, 500 plans, one hour                    | Caches the plan of each document per supergraph, re-plans the hottest documents after a start and a swap, and lets routers share plans through a store; `false` turns it off. See [plan record, plan cache and spans](./plan-cache.md).                                                                                                                                                                                                                                       |
-| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                                  | `'coded'`; `'verbatim'` when `maskErrors` is `false`  | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                                                                                                                    |
-| `explain`               | `boolean`                                                | `false` (`true` in [`dev`](./dev.md))                 | Adds `extensions.queryPlan` to the result of a request that sends `x-graxia-explain: 1`: the subgraph per field, the fetch order and the durations. Only when `maskErrors` is `false` (core's default masks), never without the header, never for a streamed result. See [explain over HTTP](./plan-cache.md#explain-over-http).                                                                                                                                              |
-| `health`                | `boolean \| { livePath?, readyPath?, drainDelayMs? }`    | `false` (`true` in the [CLI](./cli.md#health-probes)) | Answers `/healthz` and `/readyz` in `router.serve`, which then listens before `router.ready` and answers `503` until a supergraph is served. `router.fetch` does not answer them. On `dispose` the listener stays up for `drainDelayMs` (`1000`; `0` closes at once) while `/readyz` answers `503` `disposing`.                                                                                                                                                               |
+| Option                  | Type                                                     | Default                                               | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supergraph`            | `string`                                                 | none                                                  | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `subgraphs`             | `Record<string, entry>`                                  | `{}`                                                  | With `supergraph`: changes the url, the timeout or the response size cap (`maxResponseBytes`, 10 MiB) of a subgraph (`{ url?, timeoutMs?, maxResponseBytes?, subscriptions? }`) or serves it from an app, by its composed name (`{ app, subscriptions? }`); an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs?, subscriptions? }` (`'sse'` only) or `{ url, sdl?, timeoutMs?, subscriptions? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
+| `keys`                  | `{ kid, secret }` or `{ current, previous? }`            | none                                                  | Signs every call to a subgraph (`x-graxia-subgraph-token`, with a nonce), for subgraphs that use `subgraphAuth`; see [router security](./router-security.md#signed-calls-keys-and-signing).                                                                                                                                                                                                                                                                                                                                                          |
+| `signing`               | `{ ttlSeconds? }`                                        | `{ ttlSeconds: 30 }`                                  | The life of each token, in seconds. Needs `keys`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `propagate`             | `{ headers?, responseHeaders?, perSubgraph? }`           | none                                                  | The client's request headers forwarded to subgraphs and the subgraphs' response headers sent back, by name; nothing crosses by default. See [router security](./router-security.md).                                                                                                                                                                                                                                                                                                                                                                 |
+| `subgraphTimeoutMs`     | `number`                                                 | `30_000`                                              | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `planCache`             | `false \| { store?, max?, ttlMs?, keyPrefix?, warmup? }` | in-memory LRU, 500 plans, one hour                    | Caches the plan of each document per supergraph, re-plans the hottest documents after a start and a swap, and lets routers share plans through a store; `false` turns it off. See [plan record, plan cache and spans](./plan-cache.md).                                                                                                                                                                                                                                                                                                              |
+| `forwardSubgraphErrors` | `'coded' \| 'verbatim'`                                  | `'coded'`; `'verbatim'` when `maskErrors` is `false`  | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `explain`               | `boolean`                                                | `false` (`true` in [`dev`](./dev.md))                 | Adds `extensions.queryPlan` to the result of a request that sends `x-graxia-explain: 1`: the subgraph per field, the fetch order and the durations. Only when `maskErrors` is `false` (core's default masks), never without the header, never for a streamed result. See [explain over HTTP](./plan-cache.md#explain-over-http).                                                                                                                                                                                                                     |
+| `health`                | `boolean \| { livePath?, readyPath?, drainDelayMs? }`    | `false` (`true` in the [CLI](./cli.md#health-probes)) | Answers `/healthz` and `/readyz` in `router.serve`, which then listens before `router.ready` and answers `503` until a supergraph is served. `router.fetch` does not answer them. On `dispose` the listener stays up for `drainDelayMs` (`1000`; `0` closes at once) while `/readyz` answers `503` `disposing`.                                                                                                                                                                                                                                      |
 
 `router.explain({ document, variables?, operationName? })` (or `router.explain(text)`) returns the plan of a
 query or a mutation as a `PlanRecord` without calling a subgraph; see [plan record, plan cache and spans](./plan-cache.md#routerexplain).
@@ -15080,6 +15094,22 @@ The body is not JSON, or is JSON that is not a GraphQL response: `data` must be 
   GraphQL; fix the subgraph.
 - A GraphQL body is read whatever its status: a subgraph that answers `401` with `errors` is not a bad
   response, its errors are forwarded.
+
+### The users subgraph answered 200 with a body over maxResponseBytes (10485760 bytes) (`SUBGRAPH_BAD_RESPONSE`)
+
+The router reads a subgraph's response as a stream and stops at `maxResponseBytes` (10 MiB by default):
+its `Content-Length` was over the cap, or the body grew past it and was cut. Nothing of the body is
+kept or echoed in the error. Either the subgraph returns more than it should (a missing pagination limit,
+a runaway field), or the cap is too low for a response that is large by design:
+
+```ts
+createRouter({
+	supergraph,
+	subgraphs: { reports: { maxResponseBytes: 50 * 1024 * 1024 } },
+});
+```
+
+`maxResponseBytes` is a whole number of bytes, at least 1; anything else is a `GraxiaConfigError`.
 
 ### The users subgraph answered 307, a redirect, which the router does not follow (`SUBGRAPH_BAD_RESPONSE`)
 

@@ -94,7 +94,7 @@ export function inProcessStreamTransport(target: InProcessTarget): Transport {
 /** What {@link createInProcessExecutor} needs to know about a subgraph. */
 export interface InProcessExecutorOptions
 	extends ForwardOptions,
-		Pick<SubgraphTarget, 'timeoutMs'> {
+		Pick<SubgraphTarget, 'timeoutMs' | 'maxResponseBytes'> {
 	readonly app: InProcessTarget;
 }
 

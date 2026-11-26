@@ -35,6 +35,8 @@ export type InProcessSubgraph<HostCtx extends object = Record<never, never>> = {
 	path?: string;
 	/** The timeout of one call to this subgraph, in milliseconds; `subgraphTimeoutMs` by default. */
 	timeoutMs?: number;
+	/** The most bytes of one response of this subgraph the router reads; 10 MiB by default. */
+	maxResponseBytes?: number;
 	/** Its subscriptions go over server-sent events, through the app's `fetch`; a socket needs a url. */
 	subscriptions?: 'sse';
 } & WithServerContext<HostCtx>;
@@ -63,6 +65,7 @@ export type SubgraphEntry =
 			app: AnyApp;
 			path?: string;
 			timeoutMs?: number;
+			maxResponseBytes?: number;
 			subscriptions?: 'sse';
 			serverContext?: object;
 	  }
@@ -103,6 +106,7 @@ export type SubgraphSource =
 			readonly url?: undefined;
 			readonly sdl?: undefined;
 			readonly timeoutMs: number | undefined;
+			readonly maxResponseBytes: number | undefined;
 			readonly subscriptions: unknown;
 	  }
 	| {
@@ -110,6 +114,7 @@ export type SubgraphSource =
 			readonly url: string | undefined;
 			readonly sdl: string | undefined;
 			readonly timeoutMs: number | undefined;
+			readonly maxResponseBytes: number | undefined;
 			readonly subscriptions: unknown;
 	  };
 
@@ -135,15 +140,25 @@ function readEntry(name: string, entry: unknown): SubgraphSource {
 			return {
 				app: targetOf(name, entry),
 				timeoutMs: undefined,
+				maxResponseBytes: undefined,
 				subscriptions: undefined,
 			};
-		const { app, path, serverContext, url, sdl, timeoutMs, subscriptions } =
-			entry as Record<string, unknown>;
+		const {
+			app,
+			path,
+			serverContext,
+			url,
+			sdl,
+			timeoutMs,
+			maxResponseBytes,
+			subscriptions,
+		} = entry as Record<string, unknown>;
 		if (app === undefined)
 			return {
 				url: url as string | undefined,
 				sdl: sdl as string | undefined,
 				timeoutMs: timeoutMs as number | undefined,
+				maxResponseBytes: maxResponseBytes as number | undefined,
 				subscriptions,
 			};
 		if (typeof app === 'object' && app !== null && hasFetch(app)) {
@@ -156,6 +171,7 @@ function readEntry(name: string, entry: unknown): SubgraphSource {
 			return {
 				app: targetOf(name, app, path, serverContext as object | undefined),
 				timeoutMs: timeoutMs as number | undefined,
+				maxResponseBytes: maxResponseBytes as number | undefined,
 				subscriptions,
 			};
 		}

@@ -11,6 +11,7 @@ import {
 	type SubscriptionTransport,
 } from './executor/upstream';
 import {
+	DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';
@@ -24,6 +25,8 @@ export interface RouterSubgraph {
 	readonly url: string;
 	/** The timeout of one call, in milliseconds. */
 	readonly timeoutMs: number;
+	/** The most bytes of one response body the router reads. */
+	readonly maxResponseBytes: number;
 	/** How a subscription reaches it. */
 	readonly subscriptions: SubscriptionTransport;
 	/** The app that serves it, when it lives in this process. */
@@ -62,6 +65,15 @@ function timeoutOf(value: number | undefined, option: string): number {
 	if (!Number.isInteger(value) || value < 1 || value > MAX_SUBGRAPH_TIMEOUT_MS)
 		throw new GraxiaConfigError(
 			`${option} must be a whole number of milliseconds from 1 to ${MAX_SUBGRAPH_TIMEOUT_MS}; got ${shown(value)}.`,
+		);
+	return value;
+}
+
+function maxResponseBytesOf(value: number | undefined, option: string): number {
+	if (value === undefined) return DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES;
+	if (!Number.isSafeInteger(value) || value < 1)
+		throw new GraxiaConfigError(
+			`${option} must be a whole number of bytes, at least 1; got ${shown(value)}.`,
 		);
 	return value;
 }
@@ -107,6 +119,10 @@ export function resolveSubgraphs(
 			source?.timeoutMs === undefined
 				? fallback
 				: timeoutOf(source.timeoutMs, `subgraphs.${name}.timeoutMs`);
+		const maxResponseBytes = maxResponseBytesOf(
+			source?.maxResponseBytes,
+			`subgraphs.${name}.maxResponseBytes`,
+		);
 		if (source?.app) {
 			const url = inProcessUrl(source.app.path);
 			const subscriptions = subscriptionsOf(source.subscriptions, name, true);
@@ -114,6 +130,7 @@ export function resolveSubgraphs(
 				name,
 				url,
 				timeoutMs,
+				maxResponseBytes,
 				subscriptions,
 				app: source.app,
 			});
@@ -129,6 +146,7 @@ export function resolveSubgraphs(
 			name,
 			url,
 			timeoutMs,
+			maxResponseBytes,
 			subscriptions: subscriptionsOf(source?.subscriptions, name, false),
 		});
 	}

@@ -45,8 +45,13 @@ async function readSdl(
 	sign: Signer | undefined,
 	cancelled: AbortSignal,
 ): Promise<string> {
-	const { name, timeoutMs } = subgraph;
-	const target = { subgraph: name, timeoutMs, ...reach(subgraph) };
+	const { name, timeoutMs, maxResponseBytes } = subgraph;
+	const target = {
+		subgraph: name,
+		timeoutMs,
+		maxResponseBytes,
+		...reach(subgraph),
+	};
 	const headers = defaultHeaders();
 	// No operation is behind this call, so no phase runs: it is signed here.
 	if (sign) headers.set(SUBGRAPH_TOKEN_HEADER, await sign(name, SERVICE));
