@@ -3179,8 +3179,8 @@ Production is the router's default, whatever `NODE_ENV` says: what a client read
   subgraph returned reaches the client only when it carries an `extensions.code` of its own, reduced to
   `message`, `path`, `code` and `fix`; no subgraph name, url or stack. `forwardSubgraphErrors: 'verbatim'`
   opts out: use it only when every subgraph masks its own errors. The planner's own errors (a field no
-  subgraph can resolve) are not masked yet: their wording, with the field's name, reaches the client
-  (tracked in #225). See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
+  subgraph can resolve) are masked too, coded `SUBGRAPH_PLAN_FAILED`, answered with `data: null` and
+  reported to `onUnexpected` as a `PlanFailedError`. See router errors (`node_modules/@softistx/graxia-router/docs/guide/errors.md`).
 - **Explain is off** unless `maskErrors` is `false`. `explain: true` and `x-graxia-explain: 1` add no
   `extensions.queryPlan` on a masked router. Monitor with the spans
   (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#spans-and-trace-context`), not with explain.
@@ -11707,10 +11707,16 @@ The field it owns is `null` with one error, and the rest of the response is stil
 
 With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 
-By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the three codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError`:
+A failure of the router's own query planner is not one field's: the planner could not plan a field because the supergraph does not match its subgraphs, so the response is `data: null` with `SUBGRAPH_PLAN_FAILED` (masked and reported to `onUnexpected` like the codes above). See [planner failures](./docs/guide/errors.md#planner-failures).
+
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
 
 ```ts
-import { createRouter, SubgraphError } from '@softistx/graxia-router';
+import {
+	createRouter,
+	PlanFailedError,
+	SubgraphError,
+} from '@softistx/graxia-router';
 
 const supergraph = await Bun.file('supergraph.graphql').text();
 
@@ -11720,10 +11726,15 @@ const router = createRouter({
 		if (error instanceof SubgraphError)
 			// code, subgraph, status (when there was an answer) and cause
 			console.error(correlationId, error.code, error.subgraph, error.cause);
+		else if (error instanceof PlanFailedError)
+			// the supergraph does not match its subgraphs; the planner's error is the cause
+			console.error(correlationId, error.code, error.cause);
 		else console.error(correlationId, error);
 	},
 });
 ```
+
+A `PlanFailedError` also has `code === 'SUBGRAPH_PLAN_FAILED'`, a check that survives two copies of the package, where `instanceof` does not.
 
 `forwardSubgraphErrors: 'verbatim'` forwards what subgraphs return as is, whatever `maskErrors` says; see [its risk](./docs/guide/errors.md#forwardsubgrapherrors) first.
 
@@ -12342,20 +12353,7 @@ left with nothing to select (`Failed to create a gateway request. …`). The pla
 it again.
 
 When an error of a response carries `extensions.CRITICAL_ERROR === true`, the router answers
-`data: null` and keeps every error, the unmarked ones too:
-
-```json
-{
-	"data": null,
-	"errors": [
-		{
-			"message": "Was not able to find any options for id: This shouldn't have happened.",
-			"path": ["node"],
-			"extensions": { "CRITICAL_ERROR": true }
-		}
-	]
-}
-```
+`data: null` and keeps every error, the unmarked ones too. The rules around it:
 
 - **Any other error** keeps graphql's rule: its field is `null` (or its nearest nullable parent), and the
   rest of `data` stays.
@@ -12364,17 +12362,49 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
   execute function set by a plugin (`setExecuteFn`) answers. A plugin that answers from its `onExecute`
   hook with `setResult` (a response cache) skips execution and the rule with it: that plugin has the last
   word.
-- **Masking comes after.** The rule is applied before the errors are masked, so it does not depend on
-  what masking leaves. The planner's errors are `GraphQLError`s, which core exposes as they are in every
-  environment: the client reads their message and the mark, with a masked router too, and
-  `maskError` is not called for them. So the planner's wording, with the name of the field, reaches
-  production clients today; masking it and reporting it to `onUnexpected` is tracked in
-  graxia#225. A marked error that is masked (its cause is not a `GraphQLError`)
-  still gives `data: null`, and the client reads `Unexpected error.` without the mark.
+- **The router codes it.** The planner's own error is replaced by `SUBGRAPH_PLAN_FAILED` and loses its
+  mark; see [planner failures](#planner-failures) below.
 - **A subgraph's own mark.** With `'coded'`, an error a subgraph returned loses every extension but
   `code` and `fix`, the mark included: a subgraph cannot null the router's response. With `'verbatim'`
   the mark is forwarded like the rest, and nulls the response. `'verbatim'` is the default on an unmasked
   router (`graxia-router dev` is one), so in development any subgraph that returns a marked error nulls the response.
+
+### Planner failures
+
+With `maskErrors: false` the client reads the planner's message, the code and a `fix`:
+
+```json
+{
+	"data": null,
+	"errors": [
+		{
+			"message": "Was not able to find any options for id: This shouldn't have happened.",
+			"path": ["node"],
+			"extensions": {
+				"code": "SUBGRAPH_PLAN_FAILED",
+				"fix": "The supergraph does not match its subgraphs: compose it again from the subgraphs' own SDL (composeSupergraph, or graxia-router compose) and reload the router."
+			}
+		}
+	]
+}
+```
+
+On a masked router (the default) the planner's wording and the field's name stay on the server: the
+client reads `Unexpected error.` with a correlation id, still with `data: null`, and the failure goes to
+`onUnexpected` as a `PlanFailedError` (`code: 'SUBGRAPH_PLAN_FAILED'`, the planner's error in `cause`),
+so a corrupted supergraph in production gives the operator a signal. An error a subgraph returned is
+never read as the planner's, and is not coded. The rule is applied before the errors are masked, so it
+does not depend on what masking leaves.
+
+| code                   | when                                                                      | `extensions` |
+| ---------------------- | ------------------------------------------------------------------------- | ------------ |
+| `SUBGRAPH_PLAN_FAILED` | the query planner could not plan a field (no call was made): `data: null` | `fix`        |
+
+| `PlanFailedError` field | what it holds                                           |
+| ----------------------- | ------------------------------------------------------- |
+| `code`                  | always `SUBGRAPH_PLAN_FAILED`                           |
+| `message`               | the planner's message, which the client never reads     |
+| `cause`                 | the planner's own error, with its `CRITICAL_ERROR` mark |
 
 ## Calls that fail
 
@@ -12408,8 +12438,8 @@ says, and the response names no subgraph.
 
 ## Logging what was masked
 
-Everything the router masks goes to `onUnexpected` as a `SubgraphError`, with the correlation id the
-client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
+Everything the router masks goes to `onUnexpected` as a `SubgraphError` (a failed or refused subgraph
+call) or a `PlanFailedError` (the query planner failed), with the correlation id the client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
 call that failed behind several fields (one `_entities` call for twenty entities) masks an error at each
 of them and is reported once. A subgraph response that held several errors the router does not forward
 reports each of them, though the field shows one, when the first of them is one the router does not
@@ -12430,7 +12460,10 @@ const router = createRouter({
 			const key = `${error.subgraph}:${error.code}`;
 			failures.set(key, (failures.get(key) ?? 0) + 1);
 			console.error(correlationId, key, error.status, error.cause);
-		} else console.error(correlationId, error);
+		} else if ((error as { code?: unknown }).code === 'SUBGRAPH_PLAN_FAILED')
+			// The supergraph does not match its subgraphs: compose it again.
+			console.error(correlationId, 'plan failed', error);
+		else console.error(correlationId, error);
 	},
 });
 ```
@@ -12442,8 +12475,12 @@ const router = createRouter({
 | `status`              | the HTTP status, when the subgraph answered                                                                                                                       |
 | `cause`               | Bun's error for a failed call, or the error as the subgraph returned it                                                                                           |
 
-`ROUTER_ERROR_CODES` lists the three `SUBGRAPH_*` codes; `maskError` of `createGraxia` still replaces the
-masker.
+A `PlanFailedError` (fields in [planner failures](#planner-failures)) has `code === 'SUBGRAPH_PLAN_FAILED'`;
+testing `error.code` rather than `instanceof` survives a second copy of the package.
+
+`ROUTER_ERROR_CODES` lists the three `SUBGRAPH_*` codes of a failed call; `SUBGRAPH_PLAN_FAILED` is
+declared apart, as a code core's `GraxiaErrorCodes` knows, and is never a `SubgraphError` code. `maskError`
+of `createGraxia` still replaces the masker.
 
 # @softistx/graxia-router — Federated subscriptions
 
@@ -15010,13 +15047,17 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [router config: dev.events is \<path>, which is the router endpoint (path)](#router-config-devevents-is-path-which-is-the-router-endpoint-path)
 - [dev: cannot watch the files of dev.sdl and dev.watch](#dev-cannot-watch-the-files-of-devsdl-and-devwatch)
 
-By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` codes, nor an error a subgraph
+By default (core's `maskErrors` is not `false`) a client never sees the three `SUBGRAPH_*` call codes, nor `SUBGRAPH_PLAN_FAILED`, nor an error a subgraph
 returned without a code of its own: the error is masked (`Unexpected error.`, `INTERNAL_SERVER_ERROR`, a
 `correlationId`) and the original reaches `onUnexpected` as a `SubgraphError` with `code`, `subgraph`,
-`status` and `cause`. Log it there:
+`status` and `cause` (a planner failure is a `PlanFailedError`, `code: 'SUBGRAPH_PLAN_FAILED'`). Log it there:
 
 ```ts
-import { createRouter, SubgraphError } from '@softistx/graxia-router';
+import {
+	createRouter,
+	PlanFailedError,
+	SubgraphError,
+} from '@softistx/graxia-router';
 
 const supergraph = await Bun.file('supergraph.graphql').text();
 
@@ -15025,6 +15066,8 @@ const router = createRouter({
 	onUnexpected(error, { correlationId }) {
 		if (error instanceof SubgraphError)
 			console.error(correlationId, error.code, error.subgraph, error.cause);
+		else if (error instanceof PlanFailedError)
+			console.error(correlationId, error.code, error.cause);
 		else console.error(correlationId, error);
 	},
 });
@@ -15179,8 +15222,10 @@ names of your services stay out of public responses.
 ### Was not able to find any options for \<field>: This shouldn't have happened.
 
 The supergraph gives no subgraph that can resolve the field, so the operation cannot be planned. The
-error carries `extensions.CRITICAL_ERROR: true`, and the router answers `data: null` for the whole
-response, the fields it could resolve included. `Failed to create a gateway request. The request must
+error is the router's `SUBGRAPH_PLAN_FAILED`, and the router answers `data: null` for the whole
+response, the fields it could resolve included. A masked router (the default) sends the client
+`Unexpected error.` and hands this message to `onUnexpected` as a `PlanFailedError` (its `message`, and
+the planner's error in `cause`); read it there, or with `maskErrors: false`. `Failed to create a gateway request. The request must
 contain at least one operation.` is the same case, seen from a call to a subgraph.
 
 The supergraph does not match its subgraphs (it was edited by hand, or composed from other schemas than
@@ -15200,8 +15245,9 @@ if (!composed.ok) throw new Error(formatCompositionErrors(composed.errors));
 await Bun.write('supergraph.graphql', composed.supergraphSdl);
 ```
 
-The message is the planner's own and names the field. It reaches the client as it is, with
-a masked router too; masking it is tracked in graxia#225.
+The message is the planner's own and names the field. A masked router keeps it from the client and
+reports it to `onUnexpected`; an unmasked one sends it with `extensions.code: "SUBGRAPH_PLAN_FAILED"`
+and a `fix`.
 
 See [errors that null the whole response](./guide/errors.md#errors-that-null-the-whole-response).
 

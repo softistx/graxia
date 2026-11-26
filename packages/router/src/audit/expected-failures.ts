@@ -14,7 +14,7 @@ export interface ExpectedFailure {
 }
 
 const PARTIAL_UNION =
-	"returns the field of a union member the audit expects null below a shareable path; upstream's own executor does too, cause open (#222)";
+	'upstream: @graphql-tools/federation keeps partial union members below a shareable field (graphql-hive/gateway#2788)';
 
 const label = 'common label';
 

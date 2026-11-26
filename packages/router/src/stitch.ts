@@ -171,7 +171,7 @@ export function stitchSupergraph(
 			{ cause: error },
 		);
 	}
-	guardResolvers(schema);
+	guardResolvers(schema, exposeErrors);
 	if (options.phases)
 		wrapPlanBuilders(
 			schema,

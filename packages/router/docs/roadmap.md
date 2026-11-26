@@ -17,6 +17,8 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Shipped
 
+- **Query-planner failures are masked and reported** — an error the planner itself raises (`Was not able to find any options for …`, `Failed to create a gateway request. …`) is the router-coded `SUBGRAPH_PLAN_FAILED` with a `fix`, also when it comes from an entity step. On a masked router the client reads `Unexpected error.` and `onUnexpected` gets a `PlanFailedError` (new export); the response stays `data: null`, without the internal `CRITICAL_ERROR` mark. See [errors and masking](./guide/errors.md#planner-failures).
+
 - **A signed `sse` subscription is reopened at its subgraph's age limit** — a subgraph's `subgraphAuth` ends a
   signed event stream at `maxConnectionAgeSeconds` with a `SUBGRAPH_TOKEN_EXPIRED` error and a `complete`; the
   router signs a new token and reopens it, as for a `ws` socket closed with `4403`, and the client sees no end.

@@ -7,7 +7,7 @@ import {
 	isIntrospectionType,
 	isObjectType,
 } from 'graphql';
-import { SubgraphError } from './errors';
+import { planFailed, SubgraphError } from './errors';
 import type { ForwardSubgraphErrors } from './options';
 
 /** Where a masked error carries the failure the router reports; a symbol, so it is never serialised. */
@@ -93,11 +93,11 @@ export function hiddenWith(error: unknown): readonly SubgraphError[] {
  * What a field resolver hands graphql for `value`: the failure a hidden error
  * carries, in its place. A plain `Error`, so core masks it and reports it.
  */
-function surface(value: unknown): unknown {
+function surface(value: unknown, exposed: boolean): unknown {
 	if (value instanceof AggregateError) {
 		// Stitching joins several errors of one null response; the first one says where.
 		const first = hiddenOf(value.errors[0]);
-		if (!first) return surface(value.errors[0]);
+		if (!first) return surface(value.errors[0], exposed);
 		const rest = value.errors
 			.slice(1)
 			.map(hiddenOf)
@@ -108,9 +108,12 @@ function surface(value: unknown): unknown {
 		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
-	if (value instanceof Error) return hiddenOf(value) ?? exposable(value);
+	if (value instanceof Error)
+		return (
+			hiddenOf(value) ?? plannerFailure(value, exposed) ?? exposable(value)
+		);
 	if (Array.isArray(value) && value.some(needsSurface))
-		return value.map(surface);
+		return value.map((item) => surface(item, exposed));
 	return value;
 }
 
@@ -135,26 +138,62 @@ export function exposable(error: Error): Error {
 	});
 }
 
+/**
+ * The router's own error for one the query planner raised (see {@link planFailed}),
+ * or `undefined` for any other error. The planner marks its errors with
+ * `extensions.CRITICAL_ERROR` and gives them no cause: an error a subgraph
+ * returned, forwarded verbatim, keeps the subgraph's raw object as its cause
+ * (see {@link exposable}) and is not the planner's.
+ */
+function plannerFailure(error: Error, exposed: boolean): Error | undefined {
+	const planner = plannerOrigin(error);
+	return planner ? planFailed(planner, exposed) : undefined;
+}
+
+/**
+ * The planner's error behind `error`: the error itself, or the one a
+ * delegation relocated (`relocatedError` keeps the original as its cause and
+ * copies its extensions), found by walking the causes while they are
+ * GraphQL errors. A chain that ends in anything else (a subgraph's raw
+ * object, a plain `Error`) is not the planner's.
+ */
+function plannerOrigin(error: Error): GraphQLError | undefined {
+	let current: unknown = error;
+	while (current instanceof GraphQLError) {
+		const cause: unknown = current.originalError;
+		if (cause === undefined || cause === null)
+			return current.extensions?.['CRITICAL_ERROR'] === true
+				? current
+				: undefined;
+		current = cause;
+	}
+	return undefined;
+}
+
 function needsSurface(item: unknown): boolean {
 	return item instanceof Error || Array.isArray(item);
 }
 
 function guarded<Source, Context>(
 	inner: GraphQLFieldResolver<Source, Context>,
+	exposed: boolean,
 ): GraphQLFieldResolver<Source, Context> {
 	return (source, args, context, info) => {
 		let out: unknown;
 		try {
 			out = inner(source, args, context, info);
 		} catch (error) {
-			throw surface(error);
+			throw surface(error, exposed);
 		}
 		// Stitching hands back thenables of its own, not only promises.
 		if (typeof (out as { then?: unknown } | null)?.then === 'function')
-			return Promise.resolve(out).then(surface, (error: unknown) => {
-				throw surface(error);
-			});
-		return surface(out);
+			return Promise.resolve(out).then(
+				(done) => surface(done, exposed),
+				(error: unknown) => {
+					throw surface(error, exposed);
+				},
+			);
+		return surface(out, exposed);
 	};
 }
 
@@ -163,10 +202,16 @@ function guarded<Source, Context>(
  * {@link forwardErrors} hid is thrown as its `SubgraphError` at the field it
  * belongs to. Stitching itself only moves returned errors to their path.
  */
-export function guardResolvers(schema: GraphQLSchema): void {
+export function guardResolvers(
+	schema: GraphQLSchema,
+	exposeErrors: boolean,
+): void {
 	for (const type of Object.values(schema.getTypeMap())) {
 		if (!isObjectType(type) || isIntrospectionType(type)) continue;
 		for (const field of Object.values(type.getFields()))
-			field.resolve = guarded(field.resolve ?? defaultFieldResolver);
+			field.resolve = guarded(
+				field.resolve ?? defaultFieldResolver,
+				exposeErrors,
+			);
 	}
 }

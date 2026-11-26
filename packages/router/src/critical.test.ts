@@ -9,6 +9,7 @@ import {
 import { definePlugin } from '@softistx/graxia';
 import { type ExecutionResult, GraphQLError } from 'graphql';
 import { nullOnCritical, nullOutputOnCritical } from './critical';
+import { PlanFailedError } from './errors';
 import { errorHarness } from './errors.test-util';
 import { type Fixture, startFixture } from './fixtures.test-util';
 
@@ -271,6 +272,11 @@ describe('in production', () => {
 		const result = await at.router.execute({ document: BOTH });
 		expect(result.data).toBeNull();
 		expect(result.errors).toHaveLength(1);
+		// A subgraph's own mark is not the planner's: no router code, no plan-failure report.
+		expect(result.errors?.[0]?.extensions?.['code']).not.toBe(
+			'SUBGRAPH_PLAN_FAILED',
+		);
+		expect(at.unexpected.some((e) => e instanceof PlanFailedError)).toBe(false);
 	});
 
 	test('a GraphQLError keeps its mark: masking exposes it as is, data is null', async () => {
