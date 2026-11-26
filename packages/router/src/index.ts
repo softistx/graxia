@@ -20,6 +20,7 @@ export type {
 	SubgraphOverride,
 } from './options';
 export {
+	DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';

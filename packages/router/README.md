@@ -94,6 +94,7 @@ const supergraph = await Bun.file('supergraph.graphql').text();
 const router = createRouter({
 	supergraph,
 	subgraphTimeoutMs: 10_000, // every subgraph; 30 000 by default
+	subgraphMaxResponseBytes: 5 * 1024 * 1024, // largest response body read; 10 MiB by default
 	subgraphs: {
 		users: { url: 'http://users.internal:4001/graphql' },
 		reviews: { timeoutMs: 2_000 },
@@ -128,17 +129,17 @@ await router.ready; // rejects with the composition errors, in a readable format
 router.serve({ port: 4000 });
 ```
 
-`{ app, path, serverContext, timeoutMs }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
+`{ app, path, serverContext, timeoutMs, maxResponseBytes }` sets an app's endpoint path and the host context each call hands it; `serverContext` is required, and typed, when the app's host context has required keys. See the [guide](./docs/guide/in-process-subgraphs.md), which has a testing recipe.
 
 ## When a subgraph fails
 
 The field it owns is `null` with one error, and the rest of the response is still answered by the other subgraphs:
 
-| `extensions.code`       | when                                                                      |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it |
-| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                      |
-| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, or a redirect       |
+| `extensions.code`       | when                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the subgraph cannot be reached, or a proxy answers 502, 503 or 504 for it                                               |
+| `SUBGRAPH_TIMEOUT`      | it did not answer within its timeout                                                                                    |
+| `SUBGRAPH_BAD_RESPONSE` | it answered something that is not a GraphQL response, a body over `maxResponseBytes` (10 MiB by default), or a redirect |
 
 With `maskErrors: false` the client reads these errors, with `extensions.subgraph` and a `fix`, and the errors a subgraph returns as they are.
 

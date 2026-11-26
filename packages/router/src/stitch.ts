@@ -135,6 +135,7 @@ export function stitchSupergraph(
 			const shared = {
 				subgraph: subgraph.name,
 				timeoutMs: subgraph.timeoutMs,
+				maxResponseBytes: subgraph.maxResponseBytes,
 				phases: options.phases,
 				forward,
 				exposeErrors,

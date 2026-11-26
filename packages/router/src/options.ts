@@ -19,6 +19,9 @@ type PluginList = NonNullable<GraxiaOptions['plugins']>;
 /** The timeout of a subgraph call when no option sets one: 30 seconds. */
 export const DEFAULT_SUBGRAPH_TIMEOUT_MS = 30_000;
 
+/** The largest body the router reads from one subgraph response when no option sets one: 10 MiB. */
+export const DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
 /** The longest timeout a subgraph call can have: what a timer holds, about 24.8 days. */
 export const MAX_SUBGRAPH_TIMEOUT_MS = MAX_TIMER_MS;
 
@@ -40,6 +43,12 @@ export interface SubgraphOverride {
 	url?: string;
 	/** The timeout of one call to this subgraph, in milliseconds; `subgraphTimeoutMs` by default. */
 	timeoutMs?: number;
+	/**
+	 * The most bytes the router reads from one response of this subgraph: a whole
+	 * number of bytes, at least 1; {@link DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES}
+	 * (10 MiB) by default. A larger body fails the call with `SUBGRAPH_BAD_RESPONSE`.
+	 */
+	maxResponseBytes?: number;
 	/**
 	 * How a subscription reaches this subgraph: `sse` (server-sent events, the
 	 * default) or `ws` (graphql-transport-ws, one socket per subscription).
@@ -139,6 +148,12 @@ export interface RouterSharedOptions {
 	 * {@link MAX_SUBGRAPH_TIMEOUT_MS}; {@link DEFAULT_SUBGRAPH_TIMEOUT_MS} by default.
 	 */
 	subgraphTimeoutMs?: number;
+	/**
+	 * The most bytes the router reads from one response of a subgraph that sets
+	 * no `maxResponseBytes` of its own: a whole number of bytes, at least 1;
+	 * {@link DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES} (10 MiB) by default.
+	 */
+	subgraphMaxResponseBytes?: number;
 	/**
 	 * Which errors returned by a subgraph reach the client: `coded` by default,
 	 * `verbatim` only when core's `maskErrors` is `false` (an unmasked router).

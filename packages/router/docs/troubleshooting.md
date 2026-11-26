@@ -212,6 +212,23 @@ The body is not JSON, or is JSON that is not a GraphQL response: `data` must be 
 - A GraphQL body is read whatever its status: a subgraph that answers `401` with `errors` is not a bad
   response, its errors are forwarded.
 
+### The users subgraph answered 200 with a body over maxResponseBytes (10485760 bytes) (`SUBGRAPH_BAD_RESPONSE`)
+
+The router reads a subgraph's response as a stream and stops at `maxResponseBytes` (10 MiB by default):
+its `Content-Length` was over the cap, or the body grew past it and was cut. Nothing of the body is
+kept or echoed in the error. Either the subgraph returns more than it should (a missing pagination limit,
+a runaway field), or the cap is too low for a response that is large by design:
+
+```ts
+createRouter({
+	supergraph,
+	subgraphMaxResponseBytes: 2 * 1024 * 1024, // every subgraph
+	subgraphs: { reports: { maxResponseBytes: 50 * 1024 * 1024 } }, // this one
+});
+```
+
+`maxResponseBytes` and `subgraphMaxResponseBytes` are a whole number of bytes, at least 1; anything else is a `GraxiaConfigError`.
+
 ### The users subgraph answered 307, a redirect, which the router does not follow (`SUBGRAPH_BAD_RESPONSE`)
 
 The subgraph, or a proxy in front of it, answered a 3xx. The router never follows a redirect: its request

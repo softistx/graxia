@@ -10,7 +10,7 @@ export const httpTransport: Transport = (url, init) =>
 /** What {@link createHttpExecutor} needs to know about a subgraph. */
 export interface HttpExecutorOptions
 	extends ForwardOptions,
-		Pick<SubgraphTarget, 'timeoutMs'> {
+		Pick<SubgraphTarget, 'timeoutMs' | 'maxResponseBytes'> {
 	/** Its GraphQL endpoint. */
 	readonly url: string;
 	/** How a subscription reaches it: server-sent events (`sse`, the default) or graphql-transport-ws (`ws`). */

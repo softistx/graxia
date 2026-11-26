@@ -14,6 +14,7 @@ const VALID: Record<string, unknown> = {
 	propagate: { headers: ['x-tenant'] },
 	planCache: { max: 10 },
 	subgraphTimeoutMs: 1000,
+	subgraphMaxResponseBytes: 1024,
 	forwardSubgraphErrors: 'verbatim',
 	health: { livePath: '/live', readyPath: '/ready', drainDelayMs: 500 },
 	server: { port: 0, hostname: '127.0.0.1' },

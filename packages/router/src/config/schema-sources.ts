@@ -13,6 +13,7 @@ import {
 } from './kit';
 
 const TIMEOUT = whole(1, MAX_TIMER_MS, '30000');
+const MAX_RESPONSE_BYTES = whole(1, Number.MAX_SAFE_INTEGER, '10485760');
 
 const WATCH = byShape((value) =>
 	typeof value === 'boolean'
@@ -68,6 +69,7 @@ const IN_PROCESS = shape(
 		app: APP,
 		path: text('"/graphql"').optional(),
 		timeoutMs: TIMEOUT.optional(),
+		maxResponseBytes: MAX_RESPONSE_BYTES.optional(),
 		subscriptions: oneOf(['sse']).optional(),
 		serverContext: must<object>(
 			isRecord,
@@ -82,6 +84,7 @@ const OVER_HTTP = shape(
 		url: httpUrl('https://products.internal/graphql'),
 		sdl: text('"type Query { … }"').optional(),
 		timeoutMs: TIMEOUT.optional(),
+		maxResponseBytes: MAX_RESPONSE_BYTES.optional(),
 		subscriptions: oneOf(['sse', 'ws']).optional(),
 	},
 	'{ url: "https://products.internal/graphql" }',
@@ -111,6 +114,9 @@ export const RELOAD = shape(
 
 /** `forwardSubgraphErrors`. */
 export const FORWARD = oneOf(['coded', 'verbatim']);
+
+/** `subgraphMaxResponseBytes`. */
+export const SUBGRAPH_MAX_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
 
 /** `subgraphTimeoutMs`. */
 export const SUBGRAPH_TIMEOUT = TIMEOUT;

@@ -6,6 +6,7 @@ import { createHttpExecutor } from './executor/http';
 import { type Fixture, startFixture } from './fixtures.test-util';
 import { createGeneration } from './generation';
 import {
+	DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
 	DEFAULT_SUBGRAPH_TIMEOUT_MS,
 	MAX_SUBGRAPH_TIMEOUT_MS,
 } from './options';
@@ -39,6 +40,7 @@ describe('the subgraphs of a supergraph', () => {
 				name,
 				url: fx.urls[name],
 				timeoutMs: DEFAULT_SUBGRAPH_TIMEOUT_MS,
+				maxResponseBytes: DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
 				subscriptions: 'sse',
 			})),
 		);
@@ -61,18 +63,21 @@ describe('the subgraphs of a supergraph', () => {
 				name: 'products',
 				url: fx.urls.products,
 				timeoutMs: 5_000,
+				maxResponseBytes: 10_485_760,
 				subscriptions: 'sse',
 			},
 			{
 				name: 'reviews',
 				url: fx.urls.reviews,
 				timeoutMs: 200,
+				maxResponseBytes: 10_485_760,
 				subscriptions: 'ws',
 			},
 			{
 				name: 'users',
 				url: 'http://users.internal/graphql',
 				timeoutMs: 5_000,
+				maxResponseBytes: 10_485_760,
 				subscriptions: 'sse',
 			},
 		]);
@@ -218,6 +223,7 @@ describe('the HTTP executor', () => {
 			subgraph: 'users',
 			url: fx.urls.users,
 			timeoutMs: 1_000,
+			maxResponseBytes: 10_485_760,
 			forward: 'verbatim',
 			exposeErrors: true,
 		});

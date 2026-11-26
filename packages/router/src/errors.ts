@@ -47,18 +47,21 @@ export class SubgraphError extends Error {
 	readonly subgraph: string;
 	/** The HTTP status the subgraph answered, when it answered. */
 	readonly status: number | undefined;
+	/** What to do about it, when the code's general advice does not fit. */
+	readonly fix: string | undefined;
 
 	constructor(
 		code: RouterErrorCode | 'INTERNAL_SERVER_ERROR',
 		subgraph: string,
 		message: string,
-		options: ErrorOptions & { status?: number } = {},
+		options: ErrorOptions & { status?: number; fix?: string } = {},
 	) {
 		super(message, options);
 		this.name = 'SubgraphError';
 		this.code = code;
 		this.subgraph = subgraph;
 		this.status = options.status;
+		this.fix = options.fix;
 	}
 }
 
@@ -73,7 +76,7 @@ export function toThrown(error: SubgraphError, exposed: boolean): Error {
 	const extensions: Record<string, unknown> = { subgraph: error.subgraph };
 	if (error.status !== undefined) extensions['status'] = error.status;
 	return exposedError(error.code, error.message, {
-		fix: FIXES[error.code],
+		fix: error.fix ?? FIXES[error.code],
 		extensions,
 	});
 }

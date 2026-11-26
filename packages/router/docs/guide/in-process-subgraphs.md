@@ -46,12 +46,13 @@ router.serve({ port: 4000 });
 The key of each entry is the subgraph's name, as composition and the error messages use it. An entry is an
 app, or `{ app }` with its settings:
 
-| Field           | Default                           | Effect                                                                                 |
-| --------------- | --------------------------------- | -------------------------------------------------------------------------------------- |
-| `app`           | required                          | A graxia instance, or any object with `fetch(request)` that answers GraphQL over HTTP. |
-| `path`          | `'/graphql'`                      | The path of the app's GraphQL endpoint: the `path` option the app was created with.    |
-| `serverContext` | none                              | The host context each call hands the app; see [below](#the-host-context-of-an-app).    |
-| `timeoutMs`     | `subgraphTimeoutMs`, 30 s default | The timeout of one call to this subgraph.                                              |
+| Field              | Default                                    | Effect                                                                                                                |
+| ------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `app`              | required                                   | A graxia instance, or any object with `fetch(request)` that answers GraphQL over HTTP.                                |
+| `path`             | `'/graphql'`                               | The path of the app's GraphQL endpoint: the `path` option the app was created with.                                   |
+| `serverContext`    | none                                       | The host context each call hands the app; see [below](#the-host-context-of-an-app).                                   |
+| `timeoutMs`        | `subgraphTimeoutMs`, 30 s default          | The timeout of one call to this subgraph.                                                                             |
+| `maxResponseBytes` | `subgraphMaxResponseBytes`, 10 MiB default | The most bytes of one response body the router reads from this app; more fails the call with `SUBGRAPH_BAD_RESPONSE`. |
 
 Each call is a `Request` to `http://graxia.local<path>` handed to `app.fetch`: a JSON `POST`, exactly what
 the subgraph would receive over HTTP. The app's whole pipeline runs (its plugins, its limits, its own

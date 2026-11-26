@@ -73,6 +73,7 @@ export function createGeneration<HostCtx extends object>(
 		supergraph,
 		subgraphs: _subgraphs,
 		subgraphTimeoutMs: _timeout,
+		subgraphMaxResponseBytes: _maxBytes,
 		forwardSubgraphErrors: _forward,
 		keys: _keys,
 		signing: _signing,

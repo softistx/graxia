@@ -1,6 +1,8 @@
 import type { GraphQLFormattedError } from 'graphql';
 import { SubgraphError } from '../errors';
 import { isRecord } from '../internal';
+import { DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES } from '../options';
+import { readCapped } from '../read-capped';
 
 /** The GraphQL response of a subgraph, as far as the router reads it. */
 export interface SubgraphResult {
@@ -33,10 +35,28 @@ export function asResult(body: unknown): SubgraphResult | undefined {
 	return errors?.length ? { data, errors } : { data };
 }
 
+/** The refusal of a body over the cap: the cap and the status, never the body. */
+export function bodyTooBig(
+	subgraph: string,
+	status: number,
+	max: number,
+): SubgraphError {
+	return new SubgraphError(
+		'SUBGRAPH_BAD_RESPONSE',
+		subgraph,
+		`The ${subgraph} subgraph answered ${status} with a body over maxResponseBytes (${max} bytes).`,
+		{
+			status,
+			fix: `Raise maxResponseBytes on subgraphs.${subgraph} in createRouter (or subgraphMaxResponseBytes), or bound what the subgraph returns.`,
+		},
+	);
+}
+
 /** Reads the body as a GraphQL response, or throws the {@link SubgraphError} that says why it is not one. */
 export async function readResult(
 	response: Response,
 	subgraph: string,
+	maxBytes: number = DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES,
 ): Promise<SubgraphResult> {
 	const { status } = response;
 	// Redirects are not followed: the body of another address is not this subgraph's answer.
@@ -50,7 +70,9 @@ export async function readResult(
 			{ status },
 		);
 	}
-	const text = await response.text();
+	const text = await readCapped(response, maxBytes, () =>
+		bodyTooBig(subgraph, status, maxBytes),
+	);
 	let body: unknown;
 	try {
 		body = JSON.parse(text);

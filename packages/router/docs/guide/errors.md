@@ -162,11 +162,11 @@ When an error of a response carries `extensions.CRITICAL_ERROR === true`, the ro
 
 ## Calls that fail
 
-| code                    | when                                                                         | `extensions`                 |
-| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------- |
-| `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body             | `subgraph`, `fix`, `status`? |
-| `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                  | `subgraph`, `fix`            |
-| `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, or a redirect (which is not followed) | `subgraph`, `fix`, `status`  |
+| code                    | when                                                                                         | `extensions`                 |
+| ----------------------- | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| `SUBGRAPH_UNAVAILABLE`  | the connection failed, or 502, 503 or 504 without a GraphQL body                             | `subgraph`, `fix`, `status`? |
+| `SUBGRAPH_TIMEOUT`      | no answer within the timeout, body included                                                  | `subgraph`, `fix`            |
+| `SUBGRAPH_BAD_RESPONSE` | a body that is not a GraphQL response, over `maxResponseBytes`, or a redirect (not followed) | `subgraph`, `fix`, `status`  |
 
 A GraphQL response is a JSON object whose `data` is an object or `null`, whose `errors`, when present, is
 a list of objects with a string `message`, and which has at least one error when it has no `data`. Such a
