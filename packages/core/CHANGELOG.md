@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.19.0
+
+### Minor Changes
+
+- 8b3a5c7: `subscriptions.refusalFix` words the `fix` of the `SUBSCRIPTION_NOT_SUPPORTED` refusal (a subscription sent as a plain POST), told which transports are on, for a server whose clients reach it another way than a graxia server's. Without it the fix is unchanged.
+
 ## 0.18.0
 
 ### Minor Changes

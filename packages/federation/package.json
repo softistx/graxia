@@ -1,6 +1,6 @@
 {
 	"name": "@softistx/graxia-federation",
-	"version": "0.5.0",
+	"version": "0.5.1",
 	"description": "Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph",
 	"license": "MIT",
 	"type": "module",
