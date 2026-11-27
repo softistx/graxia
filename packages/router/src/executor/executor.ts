@@ -7,7 +7,7 @@ import {
 	print,
 } from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
-import { type ForwardOptions, forwardErrors } from '../forward';
+import { type ForwardOptions, forwardErrors, logHidden } from '../forward';
 import { mockResponse } from '../plan/mock';
 import { NO_PHASES, type RouterPluginEngine } from '../plugins/engine';
 import { runPlanStep } from '../plugins/plan';
@@ -151,7 +151,16 @@ export function createExecutor(options: ExecutorOptions): SubgraphExecutor {
 			throw toThrown(error, options.exposeErrors);
 		});
 		// Outside the call: a failure here is the router's own, not the subgraph's.
-		return errors ? { data, errors: forwardErrors(errors, options) } : { data };
+		if (!errors) return { data };
+		const state = stateOf(request.context);
+		return {
+			data,
+			errors: forwardErrors(
+				errors,
+				options,
+				state && ((hidden) => logHidden(state, hidden)),
+			),
+		};
 	};
 	return call as SubgraphExecutor;
 }

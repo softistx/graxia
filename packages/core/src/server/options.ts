@@ -62,6 +62,18 @@ export interface SubscriptionsOptions {
 	 * leaves an upgrade request to the normal HTTP handling.
 	 */
 	ws?: boolean | WebSocketOptions;
+	/**
+	 * Words the `fix` of the `SUBSCRIPTION_NOT_SUPPORTED` refusal, which a
+	 * subscription sent as a plain JSON request gets. It is told which
+	 * transports are on and returns the text that replaces the default, for a
+	 * server whose clients reach it another way than a graxia server's (a
+	 * gateway in front of it). A function that throws, or returns an empty
+	 * string, leaves the default fix.
+	 */
+	refusalFix?: (transports: {
+		readonly sse: boolean;
+		readonly ws: boolean;
+	}) => string;
 }
 
 /** The `incremental` option of {@link createGraxia}: `@defer` and `@stream` delivery. */
@@ -230,6 +242,8 @@ export interface ResolvedOptions {
 	errorHttp: boolean;
 	sse: boolean;
 	keepAliveMs: number;
+	/** The `subscriptions.refusalFix` option, when set. */
+	subscriptionFix: SubscriptionsOptions['refusalFix'] | undefined;
 	/** The WebSocket settings, or `false` when it is off. */
 	ws: ResolvedWebSocket | false;
 	/** The CSRF and origin checks, or `false` when they are off. */

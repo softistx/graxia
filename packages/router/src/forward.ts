@@ -1,3 +1,4 @@
+import { createStateKey, type RequestState } from '@softistx/graxia';
 import {
 	defaultFieldResolver,
 	GraphQLError,
@@ -13,6 +14,29 @@ import type { ForwardSubgraphErrors } from './options';
 /** Where a masked error carries the failure the router reports; a symbol, so it is never serialised. */
 const HIDDEN = Symbol('graxia.router.hidden');
 
+/** Where an operation keeps the failures `hide` made, so those no field carried are reported when it ends. */
+const HIDDEN_LOG = createStateKey<SubgraphError[]>('router:hidden-errors');
+
+/** The failures that no field of the operation carried: reported by {@link claimed}'s complement. */
+const claimed = new WeakSet<SubgraphError>();
+
+/** Records a failure `hide` made in the operation's state. */
+export function logHidden(state: RequestState, hidden: SubgraphError): void {
+	const log = state.get(HIDDEN_LOG);
+	if (log) log.push(hidden);
+	else state.set(HIDDEN_LOG, [hidden]);
+}
+
+/**
+ * The failures of the operation that no field carried to core, so core never
+ * reports them: the hidden errors joined behind a coded first error, and a
+ * hidden error that matches no field. A failure a field carries is reported
+ * by core (masked) with the ones joined behind it.
+ */
+export function strayHidden(state: RequestState): readonly SubgraphError[] {
+	return (state.get(HIDDEN_LOG) ?? []).filter((error) => !claimed.has(error));
+}
+
 /** How the errors a subgraph returned are forwarded. */
 export interface ForwardOptions {
 	/** The subgraph's name, as composed. */
@@ -26,6 +50,7 @@ export interface ForwardOptions {
 function hide(
 	error: GraphQLFormattedError,
 	subgraph: string,
+	log: HiddenLog | undefined,
 ): GraphQLFormattedError {
 	const hidden = new SubgraphError(
 		'INTERNAL_SERVER_ERROR',
@@ -33,6 +58,7 @@ function hide(
 		`The ${subgraph} subgraph returned an error the router does not forward: ${error.message}`,
 		{ cause: error },
 	);
+	log?.(hidden);
 	return {
 		message: 'Unexpected error.',
 		...(error.path ? { path: error.path } : {}),
@@ -44,10 +70,11 @@ function hide(
 function reduce(
 	error: GraphQLFormattedError,
 	subgraph: string,
+	log: HiddenLog | undefined,
 ): GraphQLFormattedError {
 	const code = error.extensions?.['code'];
 	if (typeof code !== 'string' || code === 'INTERNAL_SERVER_ERROR')
-		return hide(error, subgraph);
+		return hide(error, subgraph, log);
 	const fix = error.extensions?.['fix'];
 	return {
 		message: error.message,
@@ -56,13 +83,20 @@ function reduce(
 	};
 }
 
-/** The errors of a subgraph's response, as the stitched schema may place them in the client's. */
+/** Told of each failure the router hides, so it can be reported when no field carries it. */
+export type HiddenLog = (hidden: SubgraphError) => void;
+
+/**
+ * The errors of a subgraph's response, as the stitched schema may place them
+ * in the client's. `log` receives the failure of each one the router hides.
+ */
 export function forwardErrors(
 	errors: readonly GraphQLFormattedError[],
 	{ subgraph, forward, exposeErrors }: ForwardOptions,
+	log?: HiddenLog,
 ): GraphQLFormattedError[] {
 	if (forward === 'coded')
-		return errors.map((error) => reduce(error, subgraph));
+		return errors.map((error) => reduce(error, subgraph, log));
 	if (!exposeErrors) return [...errors];
 	return errors.map((error) => ({
 		...error,
@@ -97,7 +131,9 @@ function surface(value: unknown, exposed: boolean): unknown {
 	if (value instanceof AggregateError) {
 		// Stitching joins several errors of one null response; the first one says where.
 		const first = hiddenOf(value.errors[0]);
+		// A coded first error is no failure of core's: the hidden ones behind it stay unclaimed, reported when the operation ends.
 		if (!first) return surface(value.errors[0], exposed);
+		claimed.add(first);
 		const rest = value.errors
 			.slice(1)
 			.map(hiddenOf)
@@ -105,13 +141,15 @@ function surface(value: unknown, exposed: boolean): unknown {
 				(other): other is SubgraphError =>
 					other !== undefined && other !== first,
 			);
+		for (const other of rest) claimed.add(other);
 		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
-	if (value instanceof Error)
-		return (
-			hiddenOf(value) ?? plannerFailure(value, exposed) ?? exposable(value)
-		);
+	if (value instanceof Error) {
+		const hidden = hiddenOf(value);
+		if (hidden) claimed.add(hidden);
+		return hidden ?? plannerFailure(value, exposed) ?? exposable(value);
+	}
 	if (Array.isArray(value) && value.some(needsSurface))
 		return value.map((item) => surface(item, exposed));
 	return value;

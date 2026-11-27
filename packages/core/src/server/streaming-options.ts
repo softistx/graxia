@@ -5,7 +5,10 @@ import type { GraxiaOptions, ResolvedOptions } from './options';
 /** @internal Resolves the options of the streamed transports (SSE, incremental delivery). */
 export function resolveStreaming(
 	options: GraxiaOptions<any>,
-): Pick<ResolvedOptions, 'sse' | 'keepAliveMs' | 'incremental' | 'ws'> {
+): Pick<
+	ResolvedOptions,
+	'sse' | 'keepAliveMs' | 'incremental' | 'ws' | 'subscriptionFix'
+> {
 	const givenSse = options.subscriptions?.sse;
 	const keepAliveMs =
 		typeof givenSse === 'object' ? (givenSse.keepAliveMs ?? 12_000) : 12_000;
@@ -28,6 +31,7 @@ export function resolveStreaming(
 		sse: givenSse !== false,
 		ws: resolveWebSocket(options.subscriptions?.ws),
 		keepAliveMs,
+		subscriptionFix: options.subscriptions?.refusalFix,
 		incremental: given === false ? false : format,
 	};
 }
