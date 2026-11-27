@@ -17,6 +17,7 @@ import {
 	settleParams,
 	validateStep,
 } from './operation-steps';
+import type { SubscriptionsOptions } from './options';
 import { failed, failure, type Outcome, settle, unexpected } from './outcome';
 import type { Runtime } from './runtime';
 import { subscription } from './subscription';
@@ -103,7 +104,11 @@ async function prepare(
 	}
 	if (operation.operation === 'subscription' && !input.sse)
 		return failure(
-			...subscriptionRefusal(rt.options.sse, rt.options.ws !== false),
+			...subscriptionRefusal(
+				rt.options.sse,
+				rt.options.ws !== false,
+				rt.options.refusalFix,
+			),
 		);
 	// Only a document that passed every check is stored, and only the query the
 	// client sent, never one a plugin rewrote.
@@ -179,6 +184,21 @@ async function executeOperation(
 
 /** Why a subscription sent as plain JSON is refused, naming the transports that are on, and what to send instead. */
 function subscriptionRefusal(
+	sse: boolean,
+	ws: boolean,
+	worded: SubscriptionsOptions['refusalFix'],
+): [message: string, options: { code: GraxiaErrorCode; fix: string }] {
+	const [message, options] = defaultRefusal(sse, ws);
+	let fix: string | undefined;
+	try {
+		fix = worded?.({ sse, ws });
+	} catch {
+		// The default fix stands.
+	}
+	return [message, fix ? { ...options, fix } : options];
+}
+
+function defaultRefusal(
 	sse: boolean,
 	ws: boolean,
 ): [message: string, options: { code: GraxiaErrorCode; fix: string }] {

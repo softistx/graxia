@@ -1,3 +1,4 @@
+import type { UnexpectedInfo } from '@softistx/graxia';
 import { createRouter } from './create-router';
 import { type Fixture, serveRaw } from './fixtures.test-util';
 import type { RouterOptions } from './options';
@@ -10,9 +11,13 @@ export function errorHarness(fixture: () => Fixture) {
 	/** A router over the fixture whose unexpected errors are collected, and its cleanup. */
 	function routerWith(options: Edge = {}) {
 		const unexpected: unknown[] = [];
+		const infos: UnexpectedInfo[] = [];
 		const router = createRouter({
 			supergraph: fixture().supergraphSdl,
-			onUnexpected: (error) => unexpected.push(error),
+			onUnexpected: (error, info) => {
+				unexpected.push(error);
+				infos.push(info);
+			},
 			// The specs read the details of subgraph errors; masking is asked for.
 			maskErrors: false,
 			...options,
@@ -20,6 +25,7 @@ export function errorHarness(fixture: () => Fixture) {
 		return {
 			router,
 			unexpected,
+			infos,
 			[Symbol.asyncDispose]: () => router.dispose(),
 		};
 	}

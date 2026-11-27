@@ -215,9 +215,11 @@ Everything the router masks goes to `onUnexpected` as a `SubgraphError` (a faile
 call) or a `PlanFailedError` (the query planner failed), with the correlation id the client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
 call that failed behind several fields (one `_entities` call for twenty entities) masks an error at each
 of them and is reported once. A subgraph response that held several errors the router does not forward
-reports each of them, though the field shows one, when the first of them is one the router does not
-forward; behind a first error that is forwarded, the others are not reported yet
-(graxia#230).
+reports each of them, though the field shows one, whether its first error is forwarded or not; an error
+that matches no field (a `path` the response has no field for) is reported too, once the operation has run.
+Those reports carry the request's id like core's. The errors of a subscription's events, and of `@defer`
+or `@stream` chunks that arrive after the first result, are not watched: only a hidden error a field
+carries reaches `onUnexpected` there.
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

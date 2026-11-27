@@ -15,6 +15,8 @@ import { supergraphPlugins } from './plugins/supergraph';
 import type { SupergraphInfo } from './plugins/types';
 import type { Propagation } from './security/propagate';
 import { forwardOf, type RouterSubgraph, stitchSupergraph } from './stitch';
+import { strayReports } from './stray-report';
+import { routerRefusalFix } from './subscription-fix';
 import { warnerOf } from './warn';
 
 /** The options of a router once `createRouter` has checked them: the plugin list as a plain list. */
@@ -104,9 +106,14 @@ export function createGeneration<HostCtx extends object>(
 	// The curried form keeps the host type; `createRouter` has checked the plugins' context.
 	const graxia = createGraxia<HostCtx>()({
 		...edge,
+		subscriptions: {
+			...edge.subscriptions,
+			refusalFix: edge.subscriptions?.refusalFix ?? routerRefusalFix,
+		},
 		...(parts.plugins ? { plugins: parts.plugins } : {}),
 		internalPlugins: [
 			...ROUTER_PLUGINS,
+			strayReports(options.onUnexpected),
 			carryState,
 			...(parts.plan
 				? [planPlugin(parts.plan, { id: info.id, schema: stitched.schema })]

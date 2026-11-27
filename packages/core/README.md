@@ -463,8 +463,9 @@ for await (const result of client.iterate({
 	console.log(result.data);
 ```
 
-`onSubscribe` and `onResultChunk` plugin hooks run on these streams. See
-[Subscriptions](./docs/guide/subscriptions.md).
+`onSubscribe` and `onResultChunk` plugin hooks run on these streams. A subscription sent as a plain
+POST is refused with `SUBSCRIPTION_NOT_SUPPORTED`; `subscriptions.refusalFix` words that refusal's `fix`
+for a server behind a gateway. See [Subscriptions](./docs/guide/subscriptions.md).
 
 ### Over WebSocket
 

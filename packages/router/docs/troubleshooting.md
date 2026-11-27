@@ -384,11 +384,13 @@ A subgraph served from an app of the router's process has no socket: it is reach
 ### Subscriptions are served over server-sent events (send "Accept: text/event-stream") or WebSocket (graphql-transport-ws). (`SUBSCRIPTION_NOT_SUPPORTED`)
 
 A subscription reached the router as a plain JSON `POST`, through `router.execute` or through the test
-client. The refusal is the engine's own, made before any subgraph is asked, and its `fix` (`Send the
-subscription with "Accept: text/event-stream", or over a graphql-transport-ws WebSocket.`; the wording
-follows the `subscriptions` option) is the one to follow: send the subscription with
+client. The refusal is the engine's own, made before any subgraph is asked, and the router words its
+`fix` for the router (`The router serves subscriptions over its own transports, not over a plain POST:
+send the subscription to the router with "Accept: text/event-stream", or over a graphql-transport-ws
+WebSocket. …`; it names only the transports the router has on). Follow it: send the subscription with
 `Accept: text/event-stream` or over a `graphql-transport-ws` WebSocket, and the router forwards it, see
-[federated subscriptions](./guide/federated-subscriptions.md).
+[federated subscriptions](./guide/federated-subscriptions.md). To word it yourself, give
+`subscriptions: { refusalFix }` to `createRouter`.
 
 ### The subscription operation is not supported by the schema (`GRAPHQL_VALIDATION_FAILED`)
 

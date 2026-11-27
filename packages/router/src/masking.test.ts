@@ -177,6 +177,47 @@ describe('in production, a subgraph that did not mask', () => {
 		]);
 	});
 
+	test('hidden errors behind a coded first error are reported too', async () => {
+		const coded = {
+			message: 'Sign in.',
+			extensions: { code: 'UNAUTHENTICATED' },
+		};
+		await using at = inProduction(
+			brokenUsers(() =>
+				Response.json({
+					data: null,
+					errors: [coded, leak, { message: DB_URL }],
+				}),
+			),
+		);
+		const result = await at.router.execute({ document: ME });
+		expect(result.errors).toHaveLength(1);
+		expect(result.errors?.[0]?.message).toBe('Sign in.');
+		expectNoLeak(result);
+		const reported = at.unexpected as SubgraphError[];
+		expect(reported.map((e) => e.cause)).toEqual([leak, { message: DB_URL }]);
+		expect(reported.every((e) => e instanceof SubgraphError)).toBe(true);
+		expect(at.infos.every((info) => info.phase === 'execution')).toBe(true);
+		expect(at.infos.every((info) => typeof info.requestId === 'string')).toBe(
+			true,
+		);
+		expect(at.infos.every((i) => i.correlationId === i.requestId)).toBe(true);
+	});
+
+	test('an error that matches no field is reported, not shown', async () => {
+		const stray = { message: `lost ${DB_URL}`, path: ['nowhere'] };
+		await using at = inProduction(
+			brokenUsers(() =>
+				Response.json({ data: { me: { name: 'Ada' } }, errors: [stray] }),
+			),
+		);
+		const result = await at.router.execute({ document: ME });
+		expectNoLeak(result);
+		const reported = at.unexpected as SubgraphError[];
+		expect(reported.map((e) => e.cause)).toEqual([stray]);
+		expect(typeof at.infos[0]?.requestId).toBe('string');
+	});
+
 	test('an error on an entity fetched for another subgraph is masked at its field', async () => {
 		const entity = {
 			message: `query failed on ${DB_URL}`,

@@ -469,8 +469,9 @@ for await (const result of client.iterate({
 	console.log(result.data);
 ```
 
-`onSubscribe` and `onResultChunk` plugin hooks run on these streams. See
-[Subscriptions](./docs/guide/subscriptions.md).
+`onSubscribe` and `onResultChunk` plugin hooks run on these streams. A subscription sent as a plain
+POST is refused with `SUBSCRIPTION_NOT_SUPPORTED`; `subscriptions.refusalFix` words that refusal's `fix`
+for a server behind a gateway. See [Subscriptions](./docs/guide/subscriptions.md).
 
 ### Over WebSocket
 
@@ -4008,6 +4009,24 @@ Without `Accept: text/event-stream` a subscription still answers `SUBSCRIPTION_N
 the message says to request the event stream. `graxia.execute` and the test client do not run
 subscriptions: `execute` of a subscription returns that refusal in the result.
 
+A server whose clients reach it another way than a graxia server's (a gateway in front of it) words
+the refusal's `fix` itself, told which transports are on; a function that throws or returns an empty
+string leaves the default:
+
+```ts
+import { createGraxia } from '@softistx/graxia';
+
+const graxia = createGraxia({
+	schema,
+	subscriptions: {
+		refusalFix: ({ sse, ws }) =>
+			sse || ws
+				? 'Open the subscription through the gateway, not with a plain POST.'
+				: 'This API serves no subscriptions.',
+	},
+});
+```
+
 ## Behaviour
 
 - **Headers**: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`,
@@ -6169,6 +6188,10 @@ await fetch('http://localhost:3000/graphql', {
 ```
 
 `graxia.execute` and the test client never run subscriptions, so they always get this refusal.
+
+When clients reach the server through a gateway, the default `fix` may not fit: `subscriptions.refusalFix`
+returns the text to use instead, told which transports are on
+([Subscriptions](./guide/subscriptions.md)).
 
 ## Subscriptions are served over server-sent events: send "Accept: text/event-stream".
 
@@ -11709,7 +11732,7 @@ With `maskErrors: false` the client reads these errors, with `extensions.subgrap
 
 A failure of the router's own query planner is not one field's: the planner could not plan a field because the supergraph does not match its subgraphs, so the response is `data: null` with `SUBGRAPH_PLAN_FAILED` (masked and reported to `onUnexpected` like the codes above). See [planner failures](./docs/guide/errors.md#planner-failures).
 
-By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. Every error the router hides, whatever its place in the response, goes to `onUnexpected`, once the operation has run (see [errors](./docs/guide/errors.md#logging-what-was-masked)). What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
 
 ```ts
 import {
@@ -12442,9 +12465,11 @@ Everything the router masks goes to `onUnexpected` as a `SubgraphError` (a faile
 call) or a `PlanFailedError` (the query planner failed), with the correlation id the client received. When `onUnexpected` is a function, it is called once per failure, not once per field: a
 call that failed behind several fields (one `_entities` call for twenty entities) masks an error at each
 of them and is reported once. A subgraph response that held several errors the router does not forward
-reports each of them, though the field shows one, when the first of them is one the router does not
-forward; behind a first error that is forwarded, the others are not reported yet
-(graxia#230).
+reports each of them, though the field shows one, whether its first error is forwarded or not; an error
+that matches no field (a `path` the response has no field for) is reported too, once the operation has run.
+Those reports carry the request's id like core's. The errors of a subscription's events, and of `@defer`
+or `@stream` chunks that arrive after the first result, are not watched: only a hidden error a field
+carries reaches `onUnexpected` there.
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';
@@ -15308,11 +15333,13 @@ A subgraph served from an app of the router's process has no socket: it is reach
 ### Subscriptions are served over server-sent events (send "Accept: text/event-stream") or WebSocket (graphql-transport-ws). (`SUBSCRIPTION_NOT_SUPPORTED`)
 
 A subscription reached the router as a plain JSON `POST`, through `router.execute` or through the test
-client. The refusal is the engine's own, made before any subgraph is asked, and its `fix` (`Send the
-subscription with "Accept: text/event-stream", or over a graphql-transport-ws WebSocket.`; the wording
-follows the `subscriptions` option) is the one to follow: send the subscription with
+client. The refusal is the engine's own, made before any subgraph is asked, and the router words its
+`fix` for the router (`The router serves subscriptions over its own transports, not over a plain POST:
+send the subscription to the router with "Accept: text/event-stream", or over a graphql-transport-ws
+WebSocket. …`; it names only the transports the router has on). Follow it: send the subscription with
 `Accept: text/event-stream` or over a `graphql-transport-ws` WebSocket, and the router forwards it, see
-[federated subscriptions](./guide/federated-subscriptions.md).
+[federated subscriptions](./guide/federated-subscriptions.md). To word it yourself, give
+`subscriptions: { refusalFix }` to `createRouter`.
 
 ### The subscription operation is not supported by the schema (`GRAPHQL_VALIDATION_FAILED`)
 

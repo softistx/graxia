@@ -8,6 +8,7 @@ import {
 	isObjectType,
 } from 'graphql';
 import { planFailed, SubgraphError } from './errors';
+import { claim, type HiddenLog } from './hidden-log';
 import type { ForwardSubgraphErrors } from './options';
 
 /** Where a masked error carries the failure the router reports; a symbol, so it is never serialised. */
@@ -26,6 +27,7 @@ export interface ForwardOptions {
 function hide(
 	error: GraphQLFormattedError,
 	subgraph: string,
+	log: HiddenLog | undefined,
 ): GraphQLFormattedError {
 	const hidden = new SubgraphError(
 		'INTERNAL_SERVER_ERROR',
@@ -33,6 +35,7 @@ function hide(
 		`The ${subgraph} subgraph returned an error the router does not forward: ${error.message}`,
 		{ cause: error },
 	);
+	log?.(hidden);
 	return {
 		message: 'Unexpected error.',
 		...(error.path ? { path: error.path } : {}),
@@ -44,10 +47,11 @@ function hide(
 function reduce(
 	error: GraphQLFormattedError,
 	subgraph: string,
+	log: HiddenLog | undefined,
 ): GraphQLFormattedError {
 	const code = error.extensions?.['code'];
 	if (typeof code !== 'string' || code === 'INTERNAL_SERVER_ERROR')
-		return hide(error, subgraph);
+		return hide(error, subgraph, log);
 	const fix = error.extensions?.['fix'];
 	return {
 		message: error.message,
@@ -56,13 +60,17 @@ function reduce(
 	};
 }
 
-/** The errors of a subgraph's response, as the stitched schema may place them in the client's. */
+/**
+ * The errors of a subgraph's response, as the stitched schema may place them
+ * in the client's. `log` receives the failure of each one the router hides.
+ */
 export function forwardErrors(
 	errors: readonly GraphQLFormattedError[],
 	{ subgraph, forward, exposeErrors }: ForwardOptions,
+	log?: HiddenLog,
 ): GraphQLFormattedError[] {
 	if (forward === 'coded')
-		return errors.map((error) => reduce(error, subgraph));
+		return errors.map((error) => reduce(error, subgraph, log));
 	if (!exposeErrors) return [...errors];
 	return errors.map((error) => ({
 		...error,
@@ -97,7 +105,9 @@ function surface(value: unknown, exposed: boolean): unknown {
 	if (value instanceof AggregateError) {
 		// Stitching joins several errors of one null response; the first one says where.
 		const first = hiddenOf(value.errors[0]);
+		// A coded first error is no failure of core's: the hidden ones behind it stay unclaimed, reported when the operation ends.
 		if (!first) return surface(value.errors[0], exposed);
+		claim(first);
 		const rest = value.errors
 			.slice(1)
 			.map(hiddenOf)
@@ -105,13 +115,15 @@ function surface(value: unknown, exposed: boolean): unknown {
 				(other): other is SubgraphError =>
 					other !== undefined && other !== first,
 			);
+		for (const other of rest) claim(other);
 		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
-	if (value instanceof Error)
-		return (
-			hiddenOf(value) ?? plannerFailure(value, exposed) ?? exposable(value)
-		);
+	if (value instanceof Error) {
+		const hidden = hiddenOf(value);
+		if (hidden) claim(hidden);
+		return hidden ?? plannerFailure(value, exposed) ?? exposable(value);
+	}
 	if (Array.isArray(value) && value.some(needsSurface))
 		return value.map((item) => surface(item, exposed));
 	return value;

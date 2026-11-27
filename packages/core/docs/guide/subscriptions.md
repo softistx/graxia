@@ -82,6 +82,24 @@ Without `Accept: text/event-stream` a subscription still answers `SUBSCRIPTION_N
 the message says to request the event stream. `graxia.execute` and the test client do not run
 subscriptions: `execute` of a subscription returns that refusal in the result.
 
+A server whose clients reach it another way than a graxia server's (a gateway in front of it) words
+the refusal's `fix` itself, told which transports are on; a function that throws or returns an empty
+string leaves the default:
+
+```ts
+import { createGraxia } from '@softistx/graxia';
+
+const graxia = createGraxia({
+	schema,
+	subscriptions: {
+		refusalFix: ({ sse, ws }) =>
+			sse || ws
+				? 'Open the subscription through the gateway, not with a plain POST.'
+				: 'This API serves no subscriptions.',
+	},
+});
+```
+
 ## Behaviour
 
 - **Headers**: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-cache`,
