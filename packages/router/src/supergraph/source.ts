@@ -185,7 +185,9 @@ function urlSource(
 				});
 				// The timeout and the abort cover the body too.
 				sdl =
-					response.status === 304 ? '' : await readBodyCapped(response, cap, label);
+					response.status === 304
+						? ''
+						: await readBodyCapped(response, cap, label);
 			} catch (cause) {
 				if (cancelled.aborted) throw cancelled.reason;
 				if (cause instanceof GraxiaConfigError) throw cause;
