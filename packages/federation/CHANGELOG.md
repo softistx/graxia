@@ -1,5 +1,12 @@
 # @softistx/graxia-federation
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [8b3a5c7]
+  - @softistx/graxia@0.19.0
+
 ## 0.5.0
 
 ### Minor Changes
