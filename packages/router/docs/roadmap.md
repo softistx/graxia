@@ -23,7 +23,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
   signed event stream at `maxConnectionAgeSeconds` with a `SUBGRAPH_TOKEN_EXPIRED` error and a `complete`; the
   router signs a new token and reopens it, as for a `ws` socket closed with `4403`, and the client sees no end.
 
-- **Router hardening** — a supergraph `url` is read over https outside localhost (`allowInsecure` opts out), its redirects too, and its body is capped (`maxBytes`, 10 MiB), with the supergraph documented as a trust root. `router.dispose()` also disposes `routerMcp`. A `ws` subscription survives its subgraph's socket age limit: the router reopens the upstream with a new token on a `4403` (events published meanwhile are missed). See [federated subscriptions](./guide/federated-subscriptions.md).
+- **Router hardening** — a supergraph `url` is read over https outside localhost (`allowInsecure` opts out), its redirects too, and its body is capped (`maxBytes`, 10 MiB), with the supergraph documented as a trust root. A subgraph's response body is capped too (`maxResponseBytes`), in process and over HTTP. `router.dispose()` also disposes `routerMcp`. A `ws` subscription survives its subgraph's socket age limit: the router reopens the upstream with a new token on a `4403` (events published meanwhile are missed). See [federated subscriptions](./guide/federated-subscriptions.md).
 
 - **Subgraph errors follow core's `maskErrors`** — the router exposes subgraph errors (`forwardSubgraphErrors`
   `'verbatim'`, the `SUBGRAPH_*` details, `explain`) only where core's `maskErrors` is `false`, whatever

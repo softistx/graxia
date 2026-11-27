@@ -314,6 +314,7 @@ describe('keys are checked when the router is created', () => {
 
 describe('the in-process transport', () => {
 	const URL = 'http://graxia.local/graphql';
+	const LIMIT = { subgraph: 'users', maxBytes: 1024 };
 	const init = (signal: AbortSignal) =>
 		({ method: 'POST', headers: {}, body: '{}', signal }) as const;
 	const target = (fetch: () => Response | Promise<Response>) => ({
@@ -329,6 +330,7 @@ describe('the in-process transport', () => {
 				reached += 1;
 				return new Response('{}');
 			}),
+			LIMIT,
 		);
 		const reason = new Error('left');
 		await expect(transport(URL, init(AbortSignal.abort(reason)))).rejects.toBe(
@@ -339,7 +341,10 @@ describe('the in-process transport', () => {
 
 	test('a body that never ends is cut by the signal', async () => {
 		const endless = new ReadableStream<Uint8Array>({ start() {} });
-		const transport = inProcessTransport(target(() => new Response(endless)));
+		const transport = inProcessTransport(
+			target(() => new Response(endless)),
+			LIMIT,
+		);
 		const abort = new AbortController();
 		const call = transport(URL, init(abort.signal));
 		const reason = new Error('too slow');

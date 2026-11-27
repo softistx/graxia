@@ -29,7 +29,7 @@ function tooBig(label: string, maxBytes: number): GraxiaConfigError {
 }
 
 /** Reads `response` under the cap of `supergraph.maxBytes`; see {@link readCappedText}. */
-export function readCapped(
+export function readBodyCapped(
 	response: Response,
 	maxBytes: number,
 	label: string,
