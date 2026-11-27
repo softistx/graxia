@@ -114,7 +114,11 @@ const SSE = flagOr(
 );
 
 const SUBSCRIPTIONS = shape(
-	{ sse: SSE.optional(), ws: WS.optional() },
+	{
+		sse: SSE.optional(),
+		ws: WS.optional(),
+		refusalFix: fn('({ sse, ws }) => "Use the gateway."').optional(),
+	},
 	'{ sse: true, ws: { keepAliveMs: 12000 } }',
 );
 

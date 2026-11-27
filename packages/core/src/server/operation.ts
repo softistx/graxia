@@ -107,7 +107,7 @@ async function prepare(
 			...subscriptionRefusal(
 				rt.options.sse,
 				rt.options.ws !== false,
-				rt.options.subscriptionFix,
+				rt.options.refusalFix,
 			),
 		);
 	// Only a document that passed every check is stored, and only the query the

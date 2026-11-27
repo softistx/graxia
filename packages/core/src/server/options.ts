@@ -243,7 +243,7 @@ export interface ResolvedOptions {
 	sse: boolean;
 	keepAliveMs: number;
 	/** The `subscriptions.refusalFix` option, when set. */
-	subscriptionFix: SubscriptionsOptions['refusalFix'] | undefined;
+	refusalFix: SubscriptionsOptions['refusalFix'] | undefined;
 	/** The WebSocket settings, or `false` when it is off. */
 	ws: ResolvedWebSocket | false;
 	/** The CSRF and origin checks, or `false` when they are off. */

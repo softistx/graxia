@@ -7,7 +7,8 @@ import {
 	print,
 } from 'graphql';
 import { SubgraphError, toThrown } from '../errors';
-import { type ForwardOptions, forwardErrors, logHidden } from '../forward';
+import { type ForwardOptions, forwardErrors } from '../forward';
+import { logHidden } from '../hidden-log';
 import { mockResponse } from '../plan/mock';
 import { NO_PHASES, type RouterPluginEngine } from '../plugins/engine';
 import { runPlanStep } from '../plugins/plan';

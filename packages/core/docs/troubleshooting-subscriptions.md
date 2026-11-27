@@ -17,6 +17,10 @@ await fetch('http://localhost:3000/graphql', {
 
 `graxia.execute` and the test client never run subscriptions, so they always get this refusal.
 
+When clients reach the server through a gateway, the default `fix` may not fit: `subscriptions.refusalFix`
+returns the text to use instead, told which transports are on
+([Subscriptions](./guide/subscriptions.md)).
+
 ## Subscriptions are served over server-sent events: send "Accept: text/event-stream".
 
 The same refusal when `subscriptions.ws` is `false`: only the event stream is on. Send the `Accept` header as above.

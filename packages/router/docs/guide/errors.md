@@ -217,7 +217,9 @@ call that failed behind several fields (one `_entities` call for twenty entities
 of them and is reported once. A subgraph response that held several errors the router does not forward
 reports each of them, though the field shows one, whether its first error is forwarded or not; an error
 that matches no field (a `path` the response has no field for) is reported too, once the operation has run.
-A report made when the operation has run carries no `requestId` (`info.requestId` is `undefined`).
+Those reports carry the request's id like core's. The errors of a subscription's events, and of `@defer`
+or `@stream` chunks that arrive after the first result, are not watched: only a hidden error a field
+carries reaches `onUnexpected` there.
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

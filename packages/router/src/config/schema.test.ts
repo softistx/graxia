@@ -26,6 +26,17 @@ describe('a valid config', () => {
 		expect(parseRouterConfig(config)).toBe(config);
 	});
 
+	test('accepts subscriptions.refusalFix, a function', () => {
+		const config = {
+			supergraph: SDL,
+			subscriptions: { refusalFix: () => 'Use the gateway.' },
+		};
+		expect(parseRouterConfig(config)).toBe(config);
+		expect(
+			refused({ supergraph: SDL, subscriptions: { refusalFix: 'text' } }),
+		).toContain('subscriptions.refusalFix');
+	});
+
 	test('subgraphs alone are enough', () => {
 		parseRouterConfig({
 			subgraphs: { products: { url: 'https://products.internal/graphql' } },

@@ -7,7 +7,7 @@ export function resolveStreaming(
 	options: GraxiaOptions<any>,
 ): Pick<
 	ResolvedOptions,
-	'sse' | 'keepAliveMs' | 'incremental' | 'ws' | 'subscriptionFix'
+	'sse' | 'keepAliveMs' | 'incremental' | 'ws' | 'refusalFix'
 > {
 	const givenSse = options.subscriptions?.sse;
 	const keepAliveMs =
@@ -31,7 +31,7 @@ export function resolveStreaming(
 		sse: givenSse !== false,
 		ws: resolveWebSocket(options.subscriptions?.ws),
 		keepAliveMs,
-		subscriptionFix: options.subscriptions?.refusalFix,
+		refusalFix: options.subscriptions?.refusalFix,
 		incremental: given === false ? false : format,
 	};
 }

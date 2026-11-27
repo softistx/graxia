@@ -1,4 +1,3 @@
-import { createStateKey, type RequestState } from '@softistx/graxia';
 import {
 	defaultFieldResolver,
 	GraphQLError,
@@ -9,33 +8,11 @@ import {
 	isObjectType,
 } from 'graphql';
 import { planFailed, SubgraphError } from './errors';
+import { claim, type HiddenLog } from './hidden-log';
 import type { ForwardSubgraphErrors } from './options';
 
 /** Where a masked error carries the failure the router reports; a symbol, so it is never serialised. */
 const HIDDEN = Symbol('graxia.router.hidden');
-
-/** Where an operation keeps the failures `hide` made, so those no field carried are reported when it ends. */
-const HIDDEN_LOG = createStateKey<SubgraphError[]>('router:hidden-errors');
-
-/** The failures that no field of the operation carried: reported by {@link claimed}'s complement. */
-const claimed = new WeakSet<SubgraphError>();
-
-/** Records a failure `hide` made in the operation's state. */
-export function logHidden(state: RequestState, hidden: SubgraphError): void {
-	const log = state.get(HIDDEN_LOG);
-	if (log) log.push(hidden);
-	else state.set(HIDDEN_LOG, [hidden]);
-}
-
-/**
- * The failures of the operation that no field carried to core, so core never
- * reports them: the hidden errors joined behind a coded first error, and a
- * hidden error that matches no field. A failure a field carries is reported
- * by core (masked) with the ones joined behind it.
- */
-export function strayHidden(state: RequestState): readonly SubgraphError[] {
-	return (state.get(HIDDEN_LOG) ?? []).filter((error) => !claimed.has(error));
-}
 
 /** How the errors a subgraph returned are forwarded. */
 export interface ForwardOptions {
@@ -82,9 +59,6 @@ function reduce(
 		extensions: { code, ...(typeof fix === 'string' ? { fix } : {}) },
 	};
 }
-
-/** Told of each failure the router hides, so it can be reported when no field carries it. */
-export type HiddenLog = (hidden: SubgraphError) => void;
 
 /**
  * The errors of a subgraph's response, as the stitched schema may place them
@@ -133,7 +107,7 @@ function surface(value: unknown, exposed: boolean): unknown {
 		const first = hiddenOf(value.errors[0]);
 		// A coded first error is no failure of core's: the hidden ones behind it stay unclaimed, reported when the operation ends.
 		if (!first) return surface(value.errors[0], exposed);
-		claimed.add(first);
+		claim(first);
 		const rest = value.errors
 			.slice(1)
 			.map(hiddenOf)
@@ -141,13 +115,13 @@ function surface(value: unknown, exposed: boolean): unknown {
 				(other): other is SubgraphError =>
 					other !== undefined && other !== first,
 			);
-		for (const other of rest) claimed.add(other);
+		for (const other of rest) claim(other);
 		if (rest.length > 0) joined.set(first, rest);
 		return first;
 	}
 	if (value instanceof Error) {
 		const hidden = hiddenOf(value);
-		if (hidden) claimed.add(hidden);
+		if (hidden) claim(hidden);
 		return hidden ?? plannerFailure(value, exposed) ?? exposable(value);
 	}
 	if (Array.isArray(value) && value.some(needsSurface))

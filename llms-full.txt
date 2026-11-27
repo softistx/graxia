@@ -469,8 +469,9 @@ for await (const result of client.iterate({
 	console.log(result.data);
 ```
 
-`onSubscribe` and `onResultChunk` plugin hooks run on these streams. See
-[Subscriptions](./docs/guide/subscriptions.md).
+`onSubscribe` and `onResultChunk` plugin hooks run on these streams. A subscription sent as a plain
+POST is refused with `SUBSCRIPTION_NOT_SUPPORTED`; `subscriptions.refusalFix` words that refusal's `fix`
+for a server behind a gateway. See [Subscriptions](./docs/guide/subscriptions.md).
 
 ### Over WebSocket
 
@@ -6188,6 +6189,10 @@ await fetch('http://localhost:3000/graphql', {
 
 `graxia.execute` and the test client never run subscriptions, so they always get this refusal.
 
+When clients reach the server through a gateway, the default `fix` may not fit: `subscriptions.refusalFix`
+returns the text to use instead, told which transports are on
+([Subscriptions](./guide/subscriptions.md)).
+
 ## Subscriptions are served over server-sent events: send "Accept: text/event-stream".
 
 The same refusal when `subscriptions.ws` is `false`: only the event stream is on. Send the `Accept` header as above.
@@ -11727,7 +11732,7 @@ With `maskErrors: false` the client reads these errors, with `extensions.subgrap
 
 A failure of the router's own query planner is not one field's: the planner could not plan a field because the supergraph does not match its subgraphs, so the response is `data: null` with `SUBGRAPH_PLAN_FAILED` (masked and reported to `onUnexpected` like the codes above). See [planner failures](./docs/guide/errors.md#planner-failures).
 
-By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
+By default (core's `maskErrors`, masked whatever `NODE_ENV` says) the client reads `Unexpected error.` (`INTERNAL_SERVER_ERROR`, a correlation id) for the codes above and for every error a subgraph returned without an `extensions.code`, or with `INTERNAL_SERVER_ERROR`. An error a subgraph gave another code (`NOT_FOUND`, `UNAUTHENTICATED`…) is forwarded with its `message`, `path`, `extensions.code` and `extensions.fix`, and nothing else. Every error the router hides, whatever its place in the response, goes to `onUnexpected`, once the operation has run (see [errors](./docs/guide/errors.md#logging-what-was-masked)). What was masked goes to `onUnexpected` as a `SubgraphError` (or, for `SUBGRAPH_PLAN_FAILED`, a `PlanFailedError` with the planner's error in `cause`):
 
 ```ts
 import {
@@ -12462,7 +12467,9 @@ call that failed behind several fields (one `_entities` call for twenty entities
 of them and is reported once. A subgraph response that held several errors the router does not forward
 reports each of them, though the field shows one, whether its first error is forwarded or not; an error
 that matches no field (a `path` the response has no field for) is reported too, once the operation has run.
-A report made when the operation has run carries no `requestId` (`info.requestId` is `undefined`).
+Those reports carry the request's id like core's. The errors of a subscription's events, and of `@defer`
+or `@stream` chunks that arrive after the first result, are not watched: only a hidden error a field
+carries reaches `onUnexpected` there.
 
 ```ts
 import { createRouter, SubgraphError } from '@softistx/graxia-router';

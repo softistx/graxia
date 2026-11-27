@@ -197,6 +197,11 @@ describe('in production, a subgraph that did not mask', () => {
 		const reported = at.unexpected as SubgraphError[];
 		expect(reported.map((e) => e.cause)).toEqual([leak, { message: DB_URL }]);
 		expect(reported.every((e) => e instanceof SubgraphError)).toBe(true);
+		expect(at.infos.every((info) => info.phase === 'execution')).toBe(true);
+		expect(at.infos.every((info) => typeof info.requestId === 'string')).toBe(
+			true,
+		);
+		expect(at.infos.every((i) => i.correlationId === i.requestId)).toBe(true);
 	});
 
 	test('an error that matches no field is reported, not shown', async () => {
@@ -210,6 +215,7 @@ describe('in production, a subgraph that did not mask', () => {
 		expectNoLeak(result);
 		const reported = at.unexpected as SubgraphError[];
 		expect(reported.map((e) => e.cause)).toEqual([stray]);
+		expect(typeof at.infos[0]?.requestId).toBe('string');
 	});
 
 	test('an error on an entity fetched for another subgraph is masked at its field', async () => {
