@@ -1,7 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { MAX_TIMER_MS } from '../internal';
 import { shown } from '../resolve';
-import { checkUrlOptions, fetchFollowing, readCapped } from './url-read';
+import { checkUrlOptions, fetchFollowing, readBodyCapped } from './url-read';
 
 /** How long a read of the url may take: 30 seconds. */
 const URL_TIMEOUT_MS = 30_000;
@@ -185,7 +185,7 @@ function urlSource(
 				});
 				// The timeout and the abort cover the body too.
 				sdl =
-					response.status === 304 ? '' : await readCapped(response, cap, label);
+					response.status === 304 ? '' : await readBodyCapped(response, cap, label);
 			} catch (cause) {
 				if (cancelled.aborted) throw cancelled.reason;
 				if (cause instanceof GraxiaConfigError) throw cause;

@@ -42,7 +42,7 @@ export function inProcessUrl(path: string): string {
  */
 export function inProcessTransport(
 	target: InProcessTarget,
-	limit?: { readonly subgraph: string; readonly maxBytes: number },
+	limit: { readonly subgraph: string; readonly maxBytes: number },
 ): Transport {
 	return async (url, { signal, ...init }) => {
 		signal.throwIfAborted();
@@ -62,14 +62,12 @@ export function inProcessTransport(
 			if (!response.body) return response;
 			const { status, statusText, headers } = response;
 			// Read here, under the signal: a body that never ends is cut too.
-			const text = limit
-				? await readCapped(
-						response,
-						limit.maxBytes,
-						() => bodyTooBig(limit.subgraph, status, limit.maxBytes),
-						aborted,
-					)
-				: await Promise.race([response.text(), aborted]);
+			const text = await readCapped(
+				response,
+				limit.maxBytes,
+				() => bodyTooBig(limit.subgraph, status, limit.maxBytes),
+				aborted,
+			);
 			return new Response(text, { status, statusText, headers });
 		} finally {
 			signal.removeEventListener('abort', abort);
