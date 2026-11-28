@@ -885,7 +885,7 @@ describe('subgraphAuth: onRefused', () => {
 		]);
 		expect(seen.map((call) => call.reason)).toEqual([
 			'the request has no subgraph token',
-			'the token does not have 4 or 5 segments',
+			'the token does not have 4, 5 or 6 segments',
 			'the nonce was already used',
 		]);
 		expect(seen[0]?.request.method).toBe('POST');

@@ -39,18 +39,20 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option                    | Type                                       | Default         | Effect                                                                                                                                      |
-| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                           |
-| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                      |
-| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                       |
-| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                      |
-| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                      |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams). |
-| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                |
-| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                     |
-| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).     |
-| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                      |
+| Option                    | Type                                       | Default         | Effect                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                                                              |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                                                         |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                                                          |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                                                         |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                                                         |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams).                                    |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                                                   |
+| `signedHeaders`           | `string[]` (header names, up to 32)        | none            | Headers that must be covered by the token when the request carries them. A v1 token, or a v2 one that does not name one, is refused. See [Signed headers](#signed-headers-v2). |
+| `minTokenVersion`         | `1` or `2`                                 | `1`             | `2` refuses a v1 token. See [Signed headers](#signed-headers-v2).                                                                                                              |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                                                        |
+| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).                                        |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                                                         |
 
 ## What `protect` refuses
 
@@ -73,11 +75,11 @@ subgraph's SDL without the subgraph opening its introspection.
 
 Each is a `401` with `cache-control: no-store`, `www-authenticate: GraxiaSubgraph`, a code and a `fix`:
 
-| Code                      | When                                                                                                                                                                                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                                                                                                                                    |
-| `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice or without a nonce (with `nonces`), sent with a `GET`, over a body larger than `maxBodyBytes`, or set to expire later than `maxTtlSeconds` allows. |
-| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew, or a socket sends an operation after its age limit (see [WebSocket](#websocket)).                                                                                                 |
+| Code                      | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SUBGRAPH_TOKEN_REQUIRED` | No token, and the request needs one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `SUBGRAPH_TOKEN_INVALID`  | The token is malformed, signed with an unknown key, for another subgraph or another body, used twice or without a nonce (with `nonces`), sent with a `GET`, over a body larger than `maxBodyBytes`, set to expire later than `maxTtlSeconds` allows, carrying a header listed in `signedHeaders` that the token does not cover ([`The authorization header must be signed`](../troubleshooting.md#the-authorization-header-must-be-signed-sign-the-call-with-a-v2-token-that-covers-it-signsubgraphtokencoverheaders-authorization-headers-or-remove-the-header)), a v1 token under `minTokenVersion: 2` ([`This subgraph takes v2 tokens only`](../troubleshooting.md#this-subgraph-takes-v2-tokens-only-upgrade-the-router-that-signs-the-call-signingversion-2-the-default-or-sign-with-coverheaders)), or headers that cannot be read ([`the headers cannot be read`](../troubleshooting.md#the-headers-cannot-be-read-a-value-or-a-name-is-not-valid-in-an-http-header)). |
+| `SUBGRAPH_TOKEN_EXPIRED`  | The signature is good and the token is past its expiry plus the skew, or a socket sends an operation after its age limit (see [WebSocket](#websocket)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ```json
 {
@@ -181,6 +183,8 @@ assertSigningKey(key); // throws here, not at the first call
 ```text
 x-graxia-subgraph-token: v1.<kid>.<exp>.<sig>
 x-graxia-subgraph-token: v1.<kid>.<exp>.<nonce>.<sig>     with a nonce
+x-graxia-subgraph-token: v2.<kid>.<exp>.<hdrs>.<sig>       covers headers too
+x-graxia-subgraph-token: v2.<kid>.<exp>.<nonce>.<hdrs>.<sig>
 ```
 
 - `kid`: the key id, base64url of its UTF-8 bytes.
@@ -196,6 +200,14 @@ v1
 <base64url of SHA-256(body)>      or the two letters ws, for a WebSocket
 <nonce>                           only when the token has one
 ```
+
+A v2 token starts with `v2`, adds the segment `hdrs` (see [Signed headers](#signed-headers-v2)) and signs
+two more lines after the nonce: the covered names joined by `,` (an empty line for none) and the base64url
+SHA-256 of `name:value\n` for each covered name in sorted order, `value` being the header's value or
+`\u0000absent` when the request has no such header. `hdrs` is the base64url of the names, lower case, sorted,
+without duplicates and joined by `,`, or `-` when the list is empty, so a v2 token has 5 segments (6 with a
+nonce) and a v1 token 4 (5). A token is read up to 6144 characters: the longest v2 token (32 names of 128
+characters) is about 5 800.
 
 It is made with Web Crypto (`crypto.subtle`), and the signature is compared in constant time. Any
 language with an HMAC can produce it.
@@ -228,7 +240,20 @@ async function isFromTheRouter(request: Request): Promise<boolean> {
 It takes `skewSeconds`, `maxTtlSeconds` and `now` as the plugin does, and `ws: true` in place of `body`
 for a socket's token.
 
-It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce? }` or
+For a v2 token pass the request's headers too (`headers`, a `Headers` or a record), so the covered values
+are read from them:
+
+```ts
+await verifySubgraphToken(token, {
+	name: 'products',
+	keys,
+	body,
+	headers: request.headers,
+});
+```
+
+It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce?, version, headers }`
+(`version` is 1 or 2, `headers` the covered names, empty for v1) or
 `{ ok: false, code, reason }`. The signature is checked before the expiry, so only a token that was
 once good is reported as expired.
 
@@ -269,10 +294,10 @@ bound.
 A token is good for one body, for one subgraph, until it expires. Within that time, whoever captured
 the request can send it again and get the same answer.
 
-The token covers the body only. The request's headers and its URL are not signed: a captured token can
-be sent again with the same body and other headers. So a subgraph must not read who the user is from a
-header, even on a signed request. Carry the identity in the body (the operation's `extensions`, which
-the signature covers), or turn nonces on, so a captured token cannot be sent a second time.
+A v1 token covers the body only. The request's headers and its URL are not signed: a captured token can
+be sent again with the same body and other headers. A v2 token also covers the headers it names (see
+[Signed headers](#signed-headers-v2)): replayed with another `authorization` or `x-user-id`, it is
+refused. The URL is still not signed. Turn nonces on too, so a captured token cannot be sent a second time.
 
 Three things bound a replay:
 
@@ -300,10 +325,61 @@ one token that arrive at the same instant cannot both pass: one is accepted, the
 without `add` falls back to a read then a write, which is not atomic: pass a cache that implements `add`. When the
 cache cannot be read, the call is not answered (a `500`): the check fails closed.
 
+## Signed headers (v2)
+
+A v2 token signs the names of some headers and their values, so a captured call replayed within its
+life with a forged `authorization` or `x-user-id` fails, and so does one with a covered header stripped.
+Headers the token does not name stay free (a proxy may add `x-forwarded-for`).
+
+```ts
+// schematic: `key`, `body` and `headers` come from the call you sign
+import { signSubgraphToken } from '@softistx/graxia-federation/token';
+
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	body,
+	headers, // the headers of the call, as sent
+	coverHeaders: ['authorization', 'x-user-id'], // gives a v2 token
+});
+```
+
+`coverHeaders` takes up to 32 names of at most 128 characters; without it the token is v1. An empty list
+is a v2 token that covers none. A list without `headers` is a `GraxiaConfigError`.
+`@softistx/graxia-router` signs v2 and covers every header it sends but the hop-by-hop ones, `host`,
+`content-length`, `accept-encoding` and the token itself (`signing.version`, 2 by default).
+
+On the subgraph, two options turn it into a rule:
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	// A request with one of these needs a token that covers it:
+	signedHeaders: ['authorization', 'x-user-id'],
+	// Once every router signs v2: refuse v1 tokens.
+	minTokenVersion: 2,
+});
+```
+
+- `signedHeaders`: when the request carries one of them, a v1 token, or a v2 token that does not name it, is
+  refused with `SUBGRAPH_TOKEN_INVALID`, and the `fix` names the header. A request without the header is
+  not affected. Names in any case.
+- `minTokenVersion: 2` refuses every v1 token, `signedHeaders` or not.
+- Both apply to a WebSocket too: the token of a socket is checked at `connection_init` against the headers
+  of its upgrade request (`signedHeaders` and the covered list, as for a request), and `minTokenVersion: 2`
+  refuses a v1 socket token with `4401`. A forged `x-user-id` on the upgrade does not match the headers the
+  token covers and closes the socket. See [WebSocket](#websocket).
+
+**Rollout, in this order**: 1. upgrade the subgraphs (they accept v1 and v2); 2. upgrade the routers
+(they sign v2); 3. set `signedHeaders` and `minTokenVersion: 2` on the subgraphs. A router can stay on v1
+meanwhile with `signing: { version: 1 }`.
+
 ## WebSocket
 
 A socket has no body when it opens. The router signs `ws: true` and sends the token in the
-`connection_init` payload:
+`connection_init` payload. A v2 token covers the headers of the upgrade request (`headers`,
+`coverHeaders`), and the subgraph checks them against the headers it received on the upgrade:
 
 ```ts
 import {
@@ -317,7 +393,14 @@ const socket = new WebSocket(
 	'graphql-transport-ws',
 );
 
-const token = await signSubgraphToken({ name: 'products', key, ws: true });
+const upgrade = new Headers({ authorization: 'Bearer …', 'x-user-id': 'u1' }); // the headers the upgrade sends
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	headers: upgrade,
+	coverHeaders: ['authorization', 'x-user-id'],
+});
 await new Promise((resolve) => socket.addEventListener('open', resolve));
 socket.send(
 	JSON.stringify({
@@ -350,6 +433,8 @@ socket.send(
 - With `protect: 'federation'` a socket with no token still opens and only its operations asking `_entities`
   or `_service` are refused with an `error` message carrying `SUBGRAPH_TOKEN_REQUIRED`; a token that is sent
   and wrong closes the socket with `4401` in both modes.
+- A socket whose upgrade carries a header listed in `signedHeaders` needs a v2 token that covers it, and the
+  value must be the one the token signed: otherwise it closes with `4401` and the `fix` names the header.
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
 
@@ -406,5 +491,6 @@ socket's limit), then the `complete` event, and closes it.
 - A `GET` is checked for CSRF before plugins run, so an unsigned `GET` without a CSRF header gets core's
   `403`, not the `401`.
 - The token proves the call comes from a holder of the secret, for this body. It carries no user, and
-  it does not cover the headers or the URL: see [Replay](#replay) before forwarding a user's identity.
+  a v1 token does not cover the headers or the URL, a v2 one covers the headers it names: see
+  [Signed headers](#signed-headers-v2) and [Replay](#replay) before forwarding a user's identity.
 - A socket without a good token is not closed: each of its operations is refused.

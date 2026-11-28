@@ -132,12 +132,16 @@ describe('verifySubgraphToken', () => {
 			ok: true,
 			kid: '2026-11',
 			exp: T0 + 30,
+			version: 1,
+			headers: [],
 		});
 		expect(await verify(await sign({ nonce: 'abc' }))).toEqual({
 			ok: true,
 			kid: '2026-11',
 			exp: T0 + 30,
 			nonce: 'abc',
+			version: 1,
+			headers: [],
 		});
 	});
 

@@ -328,6 +328,8 @@ Otherwise, check in this order:
   rotation, add the new key to the subgraphs before the router signs with it.
 - **The transport.** A WebSocket takes a token signed with `ws: true`; a request takes one signed with
   its `body`.
+- **The headers.** With `signedHeaders` or `minTokenVersion: 2` the `fix` names the cause: see the two
+  entries below.
 - **The life.** A token signed with a `ttlSeconds` above the subgraph's `maxTtlSeconds` (300 by
   default) is refused until it is within that life. Sign with a shorter `ttlSeconds`, or raise
   `maxTtlSeconds`. A router whose clock runs far ahead of the subgraph's gives this too.
@@ -351,6 +353,58 @@ async function why(token: string | null, body: string) {
 	if (!verdict.ok) console.warn(verdict.reason); // "the signature does not match", 'no key has the kid "2026-10"'
 }
 ```
+
+## The authorization header must be signed: sign the call with a v2 token that covers it (signSubgraphToken({ coverHeaders: ['authorization'], headers })), or remove the header.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID` (the header's name is the one in the message). The subgraph
+has `signedHeaders: ['authorization']`, the request carries that header, and its token is a v1 token or a v2
+token that does not name it. Sign with a v2 token that covers it:
+`signSubgraphToken({ ..., headers, coverHeaders: ['authorization'] })`, or upgrade the router (`signing.version`
+is 2 by default), or take the header out of `signedHeaders` while a rollout is under way. A token that covers
+it but whose value differs from the one signed is the plain "The subgraph token is not valid.".
+
+## This subgraph takes v2 tokens only: upgrade the router that signs the call (signing.version 2, the default) or sign with coverHeaders.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersion: 2` and the token is v1.
+Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
+keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
+
+## The headers cannot be read: a value or a name is not valid in an HTTP header
+
+Two forms of one fault: the `headers` record holds a value with a CR or LF, or a name that is not an HTTP
+header name, so the platform cannot build a `Headers` from it.
+
+- On verify, `verifySubgraphToken` returns `{ ok: false, code: 'SUBGRAPH_TOKEN_INVALID', reason: 'the headers cannot be read: a value or a name is not valid in an HTTP header' }` (it never throws for a bad
+  input), and `subgraphAuth` answers a `401`. Pass the `Headers` the server received, not a record you built.
+- On sign, `signSubgraphToken` throws `GraxiaConfigError: "headers" cannot be read: a value or a name is not valid in an HTTP header.`
+  Strip the line break from the value, or fix the name, before signing:
+
+```ts
+const headers = { 'x-user-id': userId.replace(/[\r\n]/g, '') };
+```
+
+## subgraphAuth: "signedHeaders" must be an array of header names, such as ['authorization'].
+
+A `GraxiaConfigError` from `subgraphAuth`: `signedHeaders` is a string or an object. Other forms of the same
+error: `subgraphAuth: "signedHeaders" holds "bad name", which is not an HTTP header name.` (a name that is
+not a header name, empty, or over 128 characters) and `subgraphAuth: "signedHeaders" names 33 headers; a token
+covers at most 32.`
+
+## subgraphAuth: "minTokenVersion" is 1 or 2, not 3.
+
+A `GraxiaConfigError`: `minTokenVersion` takes `1` (default) or `2`.
+
+## "coverHeaders" must be an array of header names, such as ['authorization'].
+
+A `GraxiaConfigError` from `signSubgraphToken`: `coverHeaders` is not an array. Related messages:
+`"coverHeaders" holds "bad name", which is not an HTTP header name.` (or "is not 1 to 128 characters", "is
+not a string"), and `"coverHeaders" names 33 headers; a token covers at most 32.` (also through the router:
+a call that sends more than 32 headers cannot be signed in v2).
+
+## "coverHeaders" needs "headers": the values of the covered headers are read from them.
+
+A `GraxiaConfigError` from `signSubgraphToken`: `coverHeaders` names headers and `headers` was not given.
+Pass the headers of the call as sent (a `Headers` or a record).
 
 ## The subgraph token has expired.
 

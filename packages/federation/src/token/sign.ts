@@ -1,18 +1,25 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { BASE64URL, toBase64Url, toBytes } from './encoding';
+import {
+	canonicalNames,
+	encodeNames,
+	type HeaderSource,
+	UNREADABLE_HEADERS,
+} from './headers';
 import { hmacKey, type SubgraphKey, type SubgraphKeySet } from './keys';
 import {
 	assertName,
 	type SubgraphTokenSubject,
 	signedBytes,
 	TOKEN_VERSION,
+	TOKEN_VERSION_2,
 } from './payload';
 
 /** How long a token lives when `ttlSeconds` is not given. */
 export const DEFAULT_TOKEN_TTL_SECONDS = 30;
 
-/** Options of {@link signSubgraphToken}. */
-export type SignSubgraphTokenOptions = SubgraphTokenSubject & {
+/** The options every token takes. */
+type CommonOptions = SubgraphTokenSubject & {
 	/** The subgraph the call goes to, as the subgraph names itself in `subgraphAuth({ name })`. */
 	name: string;
 	/** The key to sign with; of a key set, `current`. */
@@ -28,6 +35,29 @@ export type SignSubgraphTokenOptions = SubgraphTokenSubject & {
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
 };
+
+/**
+ * What makes a token v1 or v2: without `coverHeaders` it is a v1 token (the
+ * body only); with them it is a v2 token
+ * (`v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`) and the subgraph refuses a call
+ * whose value of one of them differs, or that lacks one the token saw.
+ */
+type Coverage =
+	| {
+			/** Up to 32 names of at most 128 characters; any case, sorted and deduplicated in the token. */
+			coverHeaders: readonly string[];
+			/** The headers of the call, as sent: the values of `coverHeaders` are read here. */
+			headers: HeaderSource;
+	  }
+	| {
+			/** An empty list: a v2 token that covers no header. */
+			coverHeaders: readonly [];
+			headers?: HeaderSource | undefined;
+	  }
+	| { coverHeaders?: undefined; headers?: HeaderSource | undefined };
+
+/** Options of {@link signSubgraphToken}. */
+export type SignSubgraphTokenOptions = CommonOptions & Coverage;
 
 function nonceOf(option: boolean | string | undefined): string | undefined {
 	if (option === undefined || option === false) return undefined;
@@ -48,7 +78,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
 
 /**
  * Signs one call from the router to a subgraph. The token is
- * `v1.<kid>.<exp>.<sig>`, or `v1.<kid>.<exp>.<nonce>.<sig>` with a nonce:
+ * `v1.<kid>.<exp>.<sig>`, or `v1.<kid>.<exp>.<nonce>.<sig>` with a nonce
+ * (with `coverHeaders`: `v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`, the covered
+ * names and the digest of their values signed too):
  * the key id and the signature are base64url, `exp` is in unix seconds, and
  * the signature is an HMAC-SHA256 over the key id, the subgraph name, the
  * expiry and the SHA-256 of the body. Send it in the
@@ -66,8 +98,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
  *   body,
  * });
  * @throws {GraxiaConfigError} on a name or a key id that is not one line, a
- * secret under 32 bytes, a `ttlSeconds` that is not a positive number, or a
- * nonce outside the base64url alphabet.
+ * secret under 32 bytes, a `ttlSeconds` that is not a positive number, a
+ * nonce outside the base64url alphabet, or a `coverHeaders` that is not up to
+ * 32 header names (or has no `headers` to read them from).
  */
 export async function signSubgraphToken(
 	options: SignSubgraphTokenOptions,
@@ -86,16 +119,34 @@ export async function signSubgraphToken(
 	const nonce = nonceOf(options.nonce);
 	const subject: SubgraphTokenSubject =
 		options.ws === true ? { ws: true } : { body: options.body };
-	const signature = await crypto.subtle.sign(
-		'HMAC',
-		secret,
-		await signedBytes({ kid: key.kid, name, exp, nonce }, subject),
-	);
+	const covered =
+		options.coverHeaders === undefined
+			? undefined
+			: canonicalNames(options.coverHeaders, '"coverHeaders"');
+	if (covered && covered.length > 0 && options.headers === undefined) {
+		throw new GraxiaConfigError(
+			'"coverHeaders" needs "headers": the values of the covered headers are read from them.',
+		);
+	}
+	const bytes = await signedBytes(
+		{ kid: key.kid, name, exp, nonce, headers: covered },
+		subject,
+		options.headers,
+	).catch((error: unknown) => {
+		if (error instanceof Error && error.message === UNREADABLE_HEADERS) {
+			throw new GraxiaConfigError(
+				'"headers" cannot be read: a value or a name is not valid in an HTTP header.',
+			);
+		}
+		throw error;
+	});
+	const signature = await crypto.subtle.sign('HMAC', secret, bytes);
 	return [
-		TOKEN_VERSION,
+		covered === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
 		toBase64Url(toBytes(key.kid)),
 		String(exp),
 		...(nonce === undefined ? [] : [nonce]),
+		...(covered === undefined ? [] : [encodeNames(covered)]),
 		toBase64Url(new Uint8Array(signature)),
 	].join('.');
 }

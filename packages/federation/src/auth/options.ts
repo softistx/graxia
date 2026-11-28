@@ -1,5 +1,6 @@
 import { GraxiaConfigError, type KeyValueCache } from '@softistx/graxia';
 import type { FederationErrorCode } from '../token/codes';
+import { canonicalNames } from '../token/headers';
 import { listKeys, type SubgraphKey, type SubgraphKeys } from '../token/keys';
 import { assertName } from '../token/payload';
 import { resolveWindow } from '../token/verify';
@@ -60,6 +61,21 @@ export interface SubgraphAuthOptions {
 	 * A whole number from 1 to 2 147 483.
 	 */
 	maxConnectionAgeSeconds?: number | undefined;
+	/**
+	 * Headers that, when the request carries one, the token must cover: a v1
+	 * token (it covers none) or a v2 token that does not name it is refused
+	 * with `SUBGRAPH_TOKEN_INVALID`, so a captured call cannot be replayed with
+	 * a forged `authorization` or `x-user-id`. Names in any case, at most 32.
+	 * None by default. A WebSocket is checked the same way against the headers
+	 * of its upgrade request (the token travels in `connection_init`).
+	 */
+	signedHeaders?: readonly string[] | undefined;
+	/**
+	 * The oldest token version accepted: 1 (default) takes v1 and v2 tokens,
+	 * 2 refuses a v1 token (WebSockets included). Set 2 once every router signs
+	 * v2 (`signing.version`, 2 by default in the router).
+	 */
+	minTokenVersion?: 1 | 2 | undefined;
 	/** The largest body hashed, in bytes; a larger signed body is refused. 1 MiB by default: keep it at the instance's `limits.bodyBytes`. */
 	maxBodyBytes?: number | undefined;
 	/**
@@ -85,6 +101,8 @@ export interface ResolvedSubgraphAuth {
 	maxConnectionAgeSeconds: number;
 	nonces: KeyValueCache | undefined;
 	maxBodyBytes: number;
+	signedHeaders: readonly string[];
+	minTokenVersion: 1 | 2;
 	onRefused: SubgraphAuthOptions['onRefused'];
 	now: () => number;
 }
@@ -100,6 +118,16 @@ export function resolveSubgraphAuth(
 	}
 	const { protect = 'all', maxBodyBytes = DEFAULT_MAX_BODY_BYTES } = options;
 	assertName(options.name);
+	const signedHeaders =
+		options.signedHeaders === undefined
+			? []
+			: canonicalNames(options.signedHeaders, 'subgraphAuth: "signedHeaders"');
+	const { minTokenVersion = 1 } = options;
+	if (minTokenVersion !== 1 && minTokenVersion !== 2) {
+		throw new GraxiaConfigError(
+			`subgraphAuth: "minTokenVersion" is 1 or 2, not ${JSON.stringify(minTokenVersion)}.`,
+		);
+	}
 	if (protect !== 'all' && protect !== 'federation') {
 		throw new GraxiaConfigError(
 			`subgraphAuth: "protect" is 'all' or 'federation', not ${JSON.stringify(protect)}.`,
@@ -135,6 +163,8 @@ export function resolveSubgraphAuth(
 		maxConnectionAgeSeconds,
 		nonces: options.nonces,
 		maxBodyBytes,
+		signedHeaders,
+		minTokenVersion,
 		onRefused: options.onRefused,
 		now: options.now ?? Date.now,
 	};

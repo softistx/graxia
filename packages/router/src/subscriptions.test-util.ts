@@ -155,6 +155,7 @@ export function startFeed(
 	signed = false,
 	listen = true,
 	maxConnectionAgeSeconds?: number,
+	auth: { signedHeaders?: string[]; minTokenVersion?: 1 | 2 } = {},
 ): Feed & { readonly app: ReturnType<typeof createGraxia> } {
 	const log: string[] = [];
 	const headers: Headers[] = [];
@@ -176,6 +177,7 @@ export function startFeed(
 						name: 'feed',
 						keys: { current: KEY },
 						maxConnectionAgeSeconds,
+						...auth,
 					}),
 					record,
 				]

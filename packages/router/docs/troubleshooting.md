@@ -48,7 +48,14 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
 - [The secret of the subgraph key "2026-11" must be at least 32 bytes](#the-secret-of-the-subgraph-key-2026-11-must-be-at-least-32-bytes-generate-one-with-cryptogetrandomvaluesnew-uint8array32)
 - [The signing option of createRouter needs the keys option](#the-signing-option-of-createrouter-needs-the-keys-option-without-a-key-no-call-is-signed)
+- [signing.version must be 1 or 2](#signingversion-must-be-1-or-2-not-3)
 - [signing.ttlSeconds must be a positive number of seconds](#signingttlseconds-must-be-a-positive-number-of-seconds-such-as-30)
+- [signing.skipHeaders must be an array of header names](#signingskipheaders-must-be-an-array-of-header-names-such-as-x-request-id)
+- [signing.skipHeaders holds "x tenant", which is not a header name](#signingskipheaders-holds-x-tenant-which-is-not-a-header-name)
+- [signing.skipHeaders names 33 headers; at most 32](#signingskipheaders-names-33-headers-at-most-32)
+- [The calls to a subgraph would be signed over 33 headers](#the-calls-to-a-subgraph-would-be-signed-over-33-headers-a-v2-token-covers-at-most-32)
+- [The header "x-…" is over 128 characters](#the-header-x--is-over-128-characters-which-a-v2-token-cannot-cover)
+- [Every call is refused after upgrading the router, behind a proxy](#every-call-is-refused-after-upgrading-the-router-behind-a-proxy)
 - [The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }](#the-propagate-option-of-createrouter-must-be--headers-responseheaders-persubgraph--each-list-an-array-of-header-names)
 - [propagate.headers cannot forward "connection"](#propagateheaders-cannot-forward-connection-it-is-a-hop-by-hop-header-which-belongs-to-one-connection)
 - [propagate.responseHeaders cannot send back "content-length"](#propagateresponseheaders-cannot-send-back-content-length-the-router-sets-it-itself-on-its-response)
@@ -587,11 +594,62 @@ const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
 The other form is `The signing option of createRouter must be an object, such as { ttlSeconds: 30 }.`, for
 a number or a string passed as `signing`.
 
+### signing.version must be 1 or 2, not 3.
+
+`signing.version` is the token version the router signs: `2` (default) covers the headers of each call,
+`1` the body only, for subgraphs not upgraded yet. Anything else (`3`, `'2'`) is a `GraxiaConfigError`. A v2
+token cannot cover more than 32 headers: a call that sends more fails with `"coverHeaders" names 33
+headers; a token covers at most 32.`: since the count is checked at start, this now shows as
+[`createRouter` throwing](#the-calls-to-a-subgraph-would-be-signed-over-33-headers-a-v2-token-covers-at-most-32).
+
 ### signing.ttlSeconds must be a positive number of seconds, such as 30
 
 `ttlSeconds` is `0`, negative, `NaN`, `Infinity` or not a number (a value read from the environment is a
 string: convert it). It is the life of each token in seconds; keep it at or under the `maxTtlSeconds` of
 the subgraphs (300 by default), or they refuse the token.
+
+### signing.skipHeaders must be an array of header names, such as ['x-request-id'].
+
+`signing.skipHeaders` is a string, an object or another value. It is the list of headers a v2 token leaves
+out (see [router security](./guide/router-security.md#signed-calls-keys-and-signing)):
+
+```ts
+signing: { skipHeaders: ['x-forwarded-for'] },
+```
+
+### signing.skipHeaders holds "x tenant", which is not a header name.
+
+An entry is not a string, is empty, or has a character a header name cannot have (a space, a colon, a slash).
+There is no wildcard: name each header.
+
+### signing.skipHeaders names 33 headers; at most 32.
+
+The list is longer than a token can cover. It is meant for the few headers a proxy changes, not for all of
+them: shorten it.
+
+### The calls to a subgraph would be signed over 33 headers; a v2 token covers at most 32.
+
+`createRouter` counts the headers each call sends (the propagated names plus `content-type`, `accept`,
+`x-request-id` and `traceparent`, minus `signing.skipHeaders`) and a count over 32 is a `GraxiaConfigError`
+at start, naming the subgraph when only its own `perSubgraph` list is too long. Propagate fewer headers, add
+some to `skipHeaders`, or sign v1 meanwhile:
+
+```ts
+signing: { skipHeaders: ['x-forwarded-for', 'x-forwarded-proto'] }, // or { version: 1 }
+```
+
+### The header "x-…" is over 128 characters, which a v2 token cannot cover.
+
+A propagated header name longer than 128 characters cannot be signed. Add it to `signing.skipHeaders`, stop
+propagating it, or set `signing.version` to 1.
+
+### Every call is refused after upgrading the router, behind a proxy
+
+Every call answers `SUBGRAPH_TOKEN_INVALID` after the router moved to v2 (the default), while v1 worked. A
+proxy between the router and the subgraph rewrites or adds a header (`x-forwarded-for`, `via`): the subgraph
+sees other values than the ones the token covers. Add the header to `signing.skipHeaders`, or keep
+`signing: { version: 1 }` during the rollout (subgraphs first, routers next, then `signedHeaders` on the
+subgraphs: see [the rollout](./guide/router-security.md#rollout-of-signed-headers)).
 
 ### The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }, each list an array of header names
 
@@ -601,7 +659,7 @@ the subgraphs (300 by default), or they refuse the token.
 - `propagate.headers must be an array of header names, such as ['authorization'].`: the list is a bare
   string or another value.
 - `propagate.headers holds "x tenant", which is not a header name.`: an entry is not a string, is empty,
-  or has a character a header name cannot have (a space, a colon, a `*`). There is no wildcard: name each
+  or has a character a header name cannot have (a space, a colon, a slash). There is no wildcard: name each
   header.
 
 ```ts

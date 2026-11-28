@@ -1,12 +1,13 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import type { SubgraphTokenRefusalCode } from './codes';
-import { BASE64URL, fromBase64Url } from './encoding';
+import { type HeaderSource, UNREADABLE_HEADERS } from './headers';
 import { hmacKey, listKeys, type SubgraphKey, type SubgraphKeys } from './keys';
+import { type Parsed, parseToken } from './parse';
 import {
 	assertName,
 	type SubgraphTokenSubject,
 	signedBytes,
-	TOKEN_VERSION,
+	type TokenVersion,
 } from './payload';
 
 /** The clock difference tolerated between the router and a subgraph, in seconds. */
@@ -14,11 +15,6 @@ export const DEFAULT_SKEW_SECONDS = 5;
 
 /** The longest life a token may claim when `maxTtlSeconds` is not given, in seconds. */
 export const DEFAULT_MAX_TTL_SECONDS = 300;
-
-/** The longest token read; a longer one is refused before any work. */
-const MAX_TOKEN_LENGTH = 512;
-
-const decoder = new TextDecoder('utf-8', { fatal: true });
 
 /** Options of {@link verifySubgraphToken}. */
 export type VerifySubgraphTokenOptions = SubgraphTokenSubject & {
@@ -36,6 +32,12 @@ export type VerifySubgraphTokenOptions = SubgraphTokenSubject & {
 	maxTtlSeconds?: number | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
+	/**
+	 * The headers of the request, read for a v2 token: the values of the
+	 * names it covers are checked against its signature. Without it a v2
+	 * token that covers a header the request has cannot verify.
+	 */
+	headers?: HeaderSource | undefined;
 };
 
 /** The time bounds of a check, validated. */
@@ -86,6 +88,10 @@ export type SubgraphTokenVerdict =
 			exp: number;
 			/** The token's single-use value, when it has one. */
 			nonce?: string;
+			/** 1 when the token signs the body only, 2 when it signs headers too. */
+			version: TokenVersion;
+			/** The header names a v2 token covers (lower case, sorted); empty for v1. */
+			headers: string[];
 	  }
 	| {
 			ok: false;
@@ -99,44 +105,6 @@ const invalid = (reason: string): SubgraphTokenVerdict => ({
 	code: 'SUBGRAPH_TOKEN_INVALID',
 	reason,
 });
-
-interface Parsed {
-	kid: string;
-	exp: number;
-	nonce: string | undefined;
-	signature: Uint8Array<ArrayBuffer>;
-}
-
-/** The segments of a token, or why it cannot be read. */
-function parseToken(token: unknown): Parsed | string {
-	if (typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH) {
-		return 'the token is not a string of at most 512 characters';
-	}
-	const parts = token.split('.');
-	if (parts.length !== 4 && parts.length !== 5) {
-		return 'the token does not have 4 or 5 segments';
-	}
-	const [version, kidPart, expPart] = parts as [string, string, string];
-	if (version !== TOKEN_VERSION) return 'the token version is not v1';
-	const kidBytes = fromBase64Url(kidPart);
-	let kid: string | undefined;
-	try {
-		kid = kidBytes && decoder.decode(kidBytes);
-	} catch {
-		kid = undefined;
-	}
-	if (!kid) return 'the key id is not base64url text';
-	if (!/^[0-9]{1,12}$/.test(expPart)) return 'the expiry is not unix seconds';
-	const nonce = parts.length === 5 ? parts[3] : undefined;
-	if (nonce !== undefined && (nonce.length > 64 || !BASE64URL.test(nonce))) {
-		return 'the nonce is not base64url';
-	}
-	const signature = fromBase64Url(parts[parts.length - 1] as string);
-	if (signature?.byteLength !== 32) {
-		return 'the signature is not 32 bytes of base64url';
-	}
-	return { kid, exp: Number(expPart), nonce, signature };
-}
 
 /** A token whose shape is right and whose key id names one of the keys. */
 export interface OpenedToken {
@@ -159,24 +127,49 @@ export function openToken(
 	return { parsed, key };
 }
 
-/** Checks an opened token's signature over the subject, then its expiry. */
+/**
+ * Checks an opened token's signature over the subject (and, for a v2 token,
+ * over the covered headers of `headers`), then its expiry.
+ */
 export async function checkOpenedToken(
 	{ parsed, key }: OpenedToken,
 	name: string,
 	subject: SubgraphTokenSubject,
 	window: TokenWindow,
 	clock: () => number,
+	headers?: HeaderSource,
 ): Promise<SubgraphTokenVerdict> {
-	const { kid, exp, nonce, signature } = parsed;
+	const { kid, exp, nonce, signature, version } = parsed;
+	let bytes: Uint8Array<ArrayBuffer>;
+	try {
+		bytes = await signedBytes(
+			{
+				kid,
+				name,
+				exp,
+				nonce,
+				headers: version === 2 ? parsed.headers : undefined,
+			},
+			subject,
+			headers,
+		);
+	} catch (error) {
+		if (error instanceof Error && error.message === UNREADABLE_HEADERS) {
+			return invalid(UNREADABLE_HEADERS);
+		}
+		throw error;
+	}
 	const matches = await crypto.subtle.verify(
 		'HMAC',
 		await hmacKey(key),
 		signature,
-		await signedBytes({ kid, name, exp, nonce }, subject),
+		bytes,
 	);
 	if (!matches) {
 		return invalid(
-			'the signature does not match: the body, the subgraph name or the secret differs from what was signed',
+			version === 2
+				? 'the signature does not match: the body, a covered header, the subgraph name or the secret differs from what was signed'
+				: 'the signature does not match: the body, the subgraph name or the secret differs from what was signed',
 		);
 	}
 	const now = Math.floor(clock() / 1000);
@@ -192,7 +185,14 @@ export async function checkOpenedToken(
 			`the token expires in ${exp - now} s, past the ${window.maxTtlSeconds} s a token may live (maxTtlSeconds)`,
 		);
 	}
-	return { ok: true, kid, exp, ...(nonce === undefined ? {} : { nonce }) };
+	return {
+		ok: true,
+		kid,
+		exp,
+		...(nonce === undefined ? {} : { nonce }),
+		version,
+		headers: [...parsed.headers],
+	};
 }
 
 /**
@@ -229,5 +229,6 @@ export async function verifySubgraphToken(
 		subject,
 		window,
 		options.now ?? Date.now,
+		options.headers,
 	);
 }

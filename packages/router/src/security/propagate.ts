@@ -45,7 +45,8 @@ const HOP_BY_HOP =
 const OWN_CALL = 'the router sets it itself on each call.';
 const OWN_RESPONSE = 'the router sets it itself on its response.';
 
-const HOPS = [
+/** The hop-by-hop header names: they belong to one connection and never cross the router. */
+export const HOP_BY_HOP_HEADERS: readonly string[] = [
 	'connection',
 	'keep-alive',
 	'proxy-authenticate',
@@ -55,7 +56,9 @@ const HOPS = [
 	'trailer',
 	'transfer-encoding',
 	'upgrade',
-].map((name) => [name, HOP_BY_HOP] as const);
+];
+
+const HOPS = HOP_BY_HOP_HEADERS.map((name) => [name, HOP_BY_HOP] as const);
 
 /** The request headers no allow-list can name, with why. */
 const NEVER_FORWARDED = new Map<string, string>([

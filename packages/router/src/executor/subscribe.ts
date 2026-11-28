@@ -15,6 +15,7 @@ import { defaultHeaders, type SubgraphTarget, type Transport } from './call';
 import type { SubgraphResult } from './response';
 import { openSse } from './sse-client';
 import { type Fail, iterate, single } from './subscribe-iterate';
+import { upgradeHeaders } from './upgrade-headers';
 import type { Upstream } from './upstream';
 import { openWs, reconnecting, type WsRequest } from './ws';
 import type { SocketAged } from './ws/state';
@@ -41,14 +42,6 @@ export interface SubscribeRequest {
 	readonly state: () => RequestState;
 	/** The operation's abort signal. */
 	readonly client: AbortSignal | undefined;
-}
-
-/** The headers of a socket's upgrade: the call's own, without what only a JSON `POST` needs. */
-function upgradeHeaders(headers: Headers): Headers {
-	const upgrade = new Headers(headers);
-	for (const name of ['content-type', 'accept', SUBGRAPH_TOKEN_HEADER])
-		upgrade.delete(name);
-	return upgrade;
 }
 
 /** The router's headers for a subscription: an event stream is asked for. */

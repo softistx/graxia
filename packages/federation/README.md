@@ -41,10 +41,10 @@ and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `Su
 `CompositionErrorLocation`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphCheckFailure`,
 `SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
-Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
-`SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
+Exports of `./token` (a v2 verdict carries `version` and `headers`; `HeaderSource` types the `headers` option): `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
+`SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS`, `MAX_TOKEN_LENGTH`, `isHeaderName`, `MAX_COVERED_HEADERS`, `MAX_HEADER_NAME_LENGTH` and the types
 `SignSubgraphTokenOptions`, `VerifySubgraphTokenOptions`, `SubgraphTokenVerdict`, `SubgraphTokenSubject`,
-`SubgraphTokenRefusalCode`, `FederationErrorCode`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
+`SubgraphTokenRefusalCode`, `FederationErrorCode`, `HeaderSource`, `TokenVersion`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 
 ## A subgraph schema
 
@@ -198,7 +198,8 @@ const graxia = createGraxia({
 });
 ```
 
-A caller signs the exact body it sends, with the `./token` subpath:
+A caller signs the headers it sends and the exact body, with the `./token` subpath (token v2). The headers
+it lists in `coverHeaders` are read from `headers`, which must be the headers of the call:
 
 ```ts
 import {
@@ -208,18 +209,35 @@ import {
 
 const key = { kid: '2026-11', secret: process.env['SUBGRAPH_SECRET']! };
 const body = JSON.stringify({ query: '{ _service { sdl } }' });
-const token = await signSubgraphToken({ name: 'products', key, body });
+const headers = {
+	'content-type': 'application/json',
+	authorization: 'Bearer …',
+	'x-user-id': 'u1',
+};
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	body,
+	headers,
+	coverHeaders: ['authorization', 'x-user-id'],
+});
 await fetch('https://products.internal/graphql', {
 	method: 'POST',
-	headers: {
-		'content-type': 'application/json',
-		[SUBGRAPH_TOKEN_HEADER]: token,
-	},
+	headers: { ...headers, [SUBGRAPH_TOKEN_HEADER]: token },
 	body,
 });
 ```
 
-The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
+A captured call replayed with a forged `authorization` or `x-user-id` is refused once the subgraph demands
+the headers with `subgraphAuth({ signedHeaders: ['authorization', 'x-user-id'], minTokenVersion: 2 })`
+(see [signed headers](./docs/guide/securing-a-subgraph.md#signed-headers-v2)). Without `coverHeaders` the
+token is v1 and covers the body only:
+
+```ts
+const token = await signSubgraphToken({ name: 'products', key, body });
+```
+
+The URL is not covered. Two keys for rotation, the clock skew, the longest
 life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 

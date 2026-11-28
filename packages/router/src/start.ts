@@ -18,7 +18,7 @@ import { createPluginLifecycle } from './plugins/lifecycle';
 import type { SupergraphInfo } from './plugins/types';
 import { reporterOf } from './report';
 import { propagation, resolvePropagate } from './security/propagate';
-import { signerOf, signing } from './security/sign';
+import { assertCoverage, signerOf, signing } from './security/sign';
 import { DISPOSED, notStartedError, report } from './start-report';
 import { forwardOf } from './stitch';
 import type { Active } from './supergraph/active';
@@ -169,6 +169,7 @@ export function startRouter<HostCtx extends object>(
 ): Start<HostCtx> {
 	const sign = signerOf(options.keys, options.signing);
 	const lists = resolvePropagate(options.propagate);
+	assertCoverage(options.keys, options.signing, lists);
 	const source = resolveSource(options.supergraph);
 	const hostPlugins = options.plugins ?? [];
 	const plan = createPlanRuntime(options.planCache, options.telemetry);

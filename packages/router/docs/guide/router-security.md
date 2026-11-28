@@ -152,8 +152,8 @@ if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
 const router = createRouter({
 	supergraph,
 	keys: { kid: '2026-11', secret },
-	// Optional: 30 seconds by default.
-	signing: { ttlSeconds: 10 },
+	// Optional: 30 seconds by default, version 2 (signed headers) by default.
+	signing: { ttlSeconds: 10, version: 2 },
 });
 ```
 
@@ -163,6 +163,23 @@ carries `x-graxia-subgraph-token`:
 - **Signed for one subgraph and one body.** The token names the subgraph (the key of its entry in
   `subgraphs`, or its name in the supergraph) and covers the exact bytes of the body sent. It is refused by
   another subgraph and for another body.
+- **The headers, too (token v2).** By default (`signing.version: 2`) the token also covers the names and
+  the values of every header the call sends (`propagate.headers`, `x-request-id`, `content-type`, a header a
+  plugin set) but the hop-by-hop ones, `host`, `content-length`, `accept-encoding` and the token itself. A
+  captured call replayed with another `authorization` or `x-user-id`, or without one, is refused by a
+  subgraph that takes v2 (a subgraph on an older federation package refuses a v2 token: upgrade the subgraphs first, see
+  [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the headers of the upgrade request, the ones the subgraph sees
+  (without `content-type`, `accept` and the token). `signing: { version: 1 }` signs the body only,
+  for a rollout where the subgraphs are not upgraded yet.
+- **Headers a proxy changes: `signing.skipHeaders`.** A header that a proxy between the router and a
+  subgraph rewrites or adds (a `x-forwarded-for`, a `via`) would break the signature of a v2 token. List its
+  name in `signing: { skipHeaders: ['x-forwarded-for'] }` and the token does not cover it (default: nothing is
+  skipped; names in any case, at most 32). The built-ins `content-type`, `accept`, `x-request-id` and
+  `traceparent` are covered unless listed there.
+- **The count is checked at start.** A token covers at most 32 headers of at most 128 characters each.
+  `createRouter` counts the headers it propagates, plus the four built-ins, minus `skipHeaders`, and throws a
+  `GraxiaConfigError` when a call (or a subgraph with its own `perSubgraph` list) is over: see
+  [the troubleshooting entry](../troubleshooting.md#the-calls-to-a-subgraph-would-be-signed-over-33-headers-a-v2-token-covers-at-most-32).
 - **A nonce in each token.** Every token has its own random nonce, so a subgraph whose `subgraphAuth` has
   `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts each token once, and a
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
@@ -301,12 +318,25 @@ signed calls, the `keys`-signed tokens and the propagated headers go. Treat its 
 
 See [supergraph and hot reload](./supergraph-and-hot-reload.md).
 
+## Rollout of signed headers
+
+1. Upgrade the subgraphs to a `@softistx/graxia-federation` that takes v2: they accept v1 and v2 tokens.
+2. Upgrade the routers: they sign v2 (`signing.version` 2 is the default). Keep `signing: { version: 1 }`
+   until every subgraph runs this release: a subgraph on an older federation package refuses a v2 token.
+   Behind a proxy that changes a header, add it to `signing.skipHeaders` first.
+3. On each subgraph set `signedHeaders: ['authorization', 'x-user-id']` (the headers it trusts) and
+   `minTokenVersion: 2`
+   (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#signed-headers-v2`).
+   A replay with a forged header is refused only from this step: a subgraph without `signedHeaders` accepts
+   it, v2 token or not.
+
 ## Limits
 
-- **The token covers the body, not the headers.** A forwarded `authorization` is not signed. Whoever can
-  capture a call between the router and a subgraph could send its body and token again with other headers,
-  until the token expires. Give the subgraph [`nonces`](#refuse-direct-calls-to-a-subgraph) so a token
-  works once, and serve subgraphs over TLS.
+- **The URL is not signed, and a v1 token does not cover the headers.** With `signing.version: 1`, or on a
+  subgraph without `signedHeaders`, a forwarded `authorization` is not protected: whoever can capture a call
+  between the router and a subgraph could send its body and token again with other headers, until the token
+  expires. Keep `signing.version` at 2 and set `signedHeaders` on the subgraphs, give them
+  [`nonces`](#refuse-direct-calls-to-a-subgraph) so a token works once, and serve subgraphs over TLS.
 - **`fetch` wrappers are trusted.** A plugin that replaces what sends a call (`setFetch`) receives the
   signed headers and decides what leaves the process. Plugins are your code.
 - **A plugin that replaces the context breaks the calls.** The router finds the client's headers and the

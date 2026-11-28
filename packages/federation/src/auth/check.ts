@@ -2,6 +2,7 @@ import type { CacheSetOptions, KeyValueCache } from '@softistx/graxia';
 import { SUBGRAPH_TOKEN_PARAM } from '../token/payload';
 import {
 	checkOpenedToken,
+	type OpenedToken,
 	openToken,
 	type SubgraphTokenVerdict,
 } from '../token/verify';
@@ -73,6 +74,33 @@ const standingOf = (
 		? spendNonce(config, verdict)
 		: refused({ code: verdict.code, reason: verdict.reason });
 
+/** A refusal when the token is older than `minTokenVersion`. */
+function tooOld(config: ResolvedSubgraphAuth, { parsed }: OpenedToken) {
+	if (parsed.version >= config.minTokenVersion) return undefined;
+	return refused({
+		code: 'SUBGRAPH_TOKEN_INVALID',
+		reason: `the token is v${parsed.version} and this subgraph takes v${config.minTokenVersion} or later (minTokenVersion)`,
+		fix: 'This subgraph takes v2 tokens only: upgrade the router that signs the call (signing.version 2, the default) or sign with coverHeaders.',
+	});
+}
+
+/** A refusal when a `signedHeaders` entry is on the request and the token does not cover it. */
+function uncovered(
+	config: ResolvedSubgraphAuth,
+	{ parsed }: OpenedToken,
+	headers: Headers,
+) {
+	const missed = config.signedHeaders.find(
+		(name) => headers.has(name) && !parsed.headers.includes(name),
+	);
+	if (missed === undefined) return undefined;
+	return refused({
+		code: 'SUBGRAPH_TOKEN_INVALID',
+		reason: `the request carries the header ${missed} and the v${parsed.version} token does not cover it (signedHeaders)`,
+		fix: `The ${missed} header must be signed: sign the call with a v2 token that covers it (signSubgraphToken({ coverHeaders: ['${missed}'], headers })), or remove the header.`,
+	});
+}
+
 /** Checks the token of an HTTP call against the body the request carries. */
 export async function checkHttp(
 	config: ResolvedSubgraphAuth,
@@ -91,6 +119,10 @@ export async function checkHttp(
 	if (typeof opened === 'string') {
 		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
+	// What the token says is enough to refuse: no body is read and no hash taken.
+	const stale =
+		tooOld(config, opened) ?? uncovered(config, opened, request.headers);
+	if (stale) return stale;
 	const body = await readBody(request, config.maxBodyBytes);
 	if (!body) {
 		return refused({
@@ -101,21 +133,36 @@ export async function checkHttp(
 	}
 	return standingOf(
 		config,
-		await checkOpenedToken(opened, config.name, { body }, config, config.now),
+		await checkOpenedToken(
+			opened,
+			config.name,
+			{ body },
+			config,
+			config.now,
+			request.headers,
+		),
 	);
 }
 
 /**
- * Checks the token a socket sent in its `connection_init` payload. The
+ * Checks the token a socket sent in its `connection_init` payload, against
+ * the headers of its upgrade request. The
  * standing is worked out once per connection (per payload object) and kept
  * for its operations, so a socket outlives its token.
  */
 export function socketChecker(config: ResolvedSubgraphAuth) {
 	const known = new WeakMap<object, Promise<Standing>>();
-	return (connectionParams: Readonly<Record<string, unknown>>) => {
+	return (
+		connectionParams: Readonly<Record<string, unknown>>,
+		upgrade: Headers,
+	) => {
 		let standing = known.get(connectionParams);
 		if (!standing) {
-			standing = checkSocket(config, connectionParams[SUBGRAPH_TOKEN_PARAM]);
+			standing = checkSocket(
+				config,
+				connectionParams[SUBGRAPH_TOKEN_PARAM],
+				upgrade,
+			);
 			known.set(connectionParams, standing);
 		}
 		return standing;
@@ -125,6 +172,7 @@ export function socketChecker(config: ResolvedSubgraphAuth) {
 async function checkSocket(
 	config: ResolvedSubgraphAuth,
 	token: unknown,
+	upgrade: Headers,
 ): Promise<Standing> {
 	if (token === undefined || token === null) {
 		return refused({
@@ -136,6 +184,9 @@ async function checkSocket(
 	if (typeof opened === 'string') {
 		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
+	// The token covers the upgrade request's headers, as an HTTP call's covers its own.
+	const stale = tooOld(config, opened) ?? uncovered(config, opened, upgrade);
+	if (stale) return stale;
 	return standingOf(
 		config,
 		await checkOpenedToken(
@@ -144,6 +195,7 @@ async function checkSocket(
 			{ ws: true },
 			config,
 			config.now,
+			upgrade,
 		),
 	);
 }

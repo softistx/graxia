@@ -198,7 +198,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph and one body, has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
+Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph, one body and the headers of the call (token v2; `signing: { version: 1 }` signs the body only, for a rollout, and `signing.skipHeaders` leaves out headers a proxy changes), has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
 
 ## Router plugins
 

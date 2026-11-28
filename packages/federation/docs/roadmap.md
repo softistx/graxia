@@ -12,6 +12,7 @@ Nothing is in progress.
 
 ## Shipped
 
+- **Signed headers (token v2)** — `signSubgraphToken` takes `headers` and `coverHeaders`, `verifySubgraphToken` reads v1 and v2, and `subgraphAuth` takes `signedHeaders` and `minTokenVersion`, for HTTP and for a WebSocket's upgrade headers. See [the guide](./guide/securing-a-subgraph.md#signed-headers-v2).
 - **0.1.0, the first release**
   - **Subgraph schema** — `createSubgraphSchema` builds a federation v2 subgraph from SDL with its `@link`
     (v2.0 to v2.9, imports, `as:` renames), and serves `_service { sdl }`. `federationDirectives` gives the

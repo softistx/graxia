@@ -208,8 +208,9 @@ off. Without `keys` nothing is signed.
   refused with `SUBGRAPH_TOKEN_INVALID`.
 - **A bad key throws at once.** A key that cannot sign (a secret under 32 bytes, an empty `kid`) is a
   `GraxiaConfigError` thrown by `createRouter`, not a failure of the first call.
-- **A nonce and a short life.** Each token has its own nonce and expires after 30 seconds
-  (`signing: { ttlSeconds }` changes it), so a subgraph whose `subgraphAuth` has
+- **A nonce, a short life and the headers.** The token is v2: it covers the headers of the call as well as
+  the body (`signing: { version: 1 }` signs the body only). Each token has its own nonce and expires after
+  30 seconds (`signing: { ttlSeconds }` changes it), so a subgraph whose `subgraphAuth` has
   `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts the router's calls,
   each once.
 
