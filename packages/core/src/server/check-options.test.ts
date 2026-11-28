@@ -34,6 +34,33 @@ describe('checkGraxiaOptions', () => {
 		expect(checked).toBe(created);
 	});
 
+	test('the cost limit passes without a schema', () => {
+		expect(() =>
+			checkGraxiaOptions({ limits: { cost: { max: 10 } } }),
+		).not.toThrow();
+	});
+
+	test('a schema with its own @cost throws the same message from both', () => {
+		const clash = createSchema()({
+			typeDefs:
+				'directive @cost(weight: String) on FIELD_DEFINITION\ntype Query { a: String @cost(weight: "1") }',
+		});
+		const options = { schema: clash, limits: { cost: { max: 10 } } };
+		const checked = messageOf(() => checkGraxiaOptions(options));
+		expect(checked).toContain('@cost');
+		expect(checked).toBe(messageOf(() => createGraxia(options)));
+	});
+
+	test.each([
+		['trustedDocuments', { trustedDocuments: 1 }],
+		['telemetry', { telemetry: 1 }],
+	])('a bad %s gives the same message from both', (_n, bad) => {
+		const checked = messageOf(() => checkGraxiaOptions(bad as never));
+		expect(checked).toBe(
+			messageOf(() => createGraxia({ schema, ...bad } as never)),
+		);
+	});
+
 	test('a duplicate plugin name throws', () => {
 		expect(() =>
 			checkGraxiaOptions({ plugins: [{ name: 'a' }, { name: 'a' }] }),

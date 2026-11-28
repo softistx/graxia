@@ -74,7 +74,8 @@ The SDL of each subgraph is read with `{ _service { sdl } }`, the query every fe
 
 `createRouter` still returns at once; the reads and the composition run in the background.
 `router.ready` resolves when the supergraph is served, and rejects with a `GraxiaConfigError` when it
-cannot be:
+cannot be composed (a subgraph that cannot be read, composition errors). A wrong option forwarded to
+`createGraxia` (`path`, `limits`…) does not wait for it: `createRouter` throws it at once.
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';

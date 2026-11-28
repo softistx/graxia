@@ -58,7 +58,7 @@ A new supergraph is built and ready before it takes over, requests in flight fin
 
 ## Edge options
 
-Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. The operation is checked once, at the router, before any subgraph is called:
+Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. A wrong value is thrown by `createRouter` itself, whatever the supergraph source (it runs core's `checkGraxiaOptions` first). The operation is checked once, at the router, before any subgraph is called:
 
 ```ts
 import { definePlugin } from '@softistx/graxia';

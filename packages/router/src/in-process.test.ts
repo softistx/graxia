@@ -81,6 +81,18 @@ describe('forwarded createGraxia options', () => {
 	);
 });
 
+describe('forwarded options over a supergraph file', () => {
+	test('a bad option throws from createRouter', () => {
+		expect(() =>
+			createRouter({
+				supergraph: { file: '/nonexistent/supergraph.graphql' },
+				onUnexpected: false,
+				path: 'graphql',
+			}),
+		).toThrow(/path must start with "\/"/);
+	});
+});
+
 describe('queries', () => {
 	test('a query that crosses the three apps is answered as one', async () => {
 		const result = await router.execute({

@@ -11665,7 +11665,7 @@ A new supergraph is built and ready before it takes over, requests in flight fin
 
 ## Edge options
 
-Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. The operation is checked once, at the router, before any subgraph is called:
+Every option of `createGraxia` except `schema` and `internalPlugins` is accepted and passed to core unchanged. A wrong value is thrown by `createRouter` itself, whatever the supergraph source (it runs core's `checkGraxiaOptions` first). The operation is checked once, at the router, before any subgraph is called:
 
 ```ts
 import { definePlugin } from '@softistx/graxia';
@@ -12788,7 +12788,8 @@ The SDL of each subgraph is read with `{ _service { sdl } }`, the query every fe
 
 `createRouter` still returns at once; the reads and the composition run in the background.
 `router.ready` resolves when the supergraph is served, and rejects with a `GraxiaConfigError` when it
-cannot be:
+cannot be composed (a subgraph that cannot be read, composition errors). A wrong option forwarded to
+`createGraxia` (`path`, `limits`…) does not wait for it: `createRouter` throws it at once.
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';

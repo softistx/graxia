@@ -41,7 +41,7 @@ const schema = createSchema<{ signal: AbortSignal }>()({
 
 describe('keep-alive', () => {
 	test('SSE and WebSocket keep-alive default to 12 000 ms', () => {
-		const resolved = resolveStreaming({ schema });
+		const resolved = resolveStreaming({});
 		expect(resolved.keepAliveMs).toBe(12_000);
 		expect(resolved.ws && resolved.ws.keepAliveMs).toBe(12_000);
 	});

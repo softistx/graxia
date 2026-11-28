@@ -67,6 +67,6 @@ export function resolve(
 		errorHttp,
 		...security,
 		...resolveUploads(options.uploads, security.csrf),
-		...resolveStreaming(options as GraxiaOptions<any>),
+		...resolveStreaming(options),
 	};
 }
