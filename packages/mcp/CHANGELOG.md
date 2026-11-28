@@ -2,6 +2,13 @@
 
 > Released as `@graxia/mcp` up to the last version below; the package moved to `@softistx/graxia-mcp` in the next minor.
 
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [c9ffcf6]
+  - @softistx/graxia@0.20.0
+
 ## 0.2.4
 
 ### Patch Changes

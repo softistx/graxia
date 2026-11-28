@@ -2,6 +2,13 @@
 
 > Released as `@graxia/redis` up to the last version below; the package moved to `@softistx/graxia-redis` in the next minor.
 
+## 0.4.2
+
+### Patch Changes
+
+- Updated dependencies [c9ffcf6]
+  - @softistx/graxia@0.20.0
+
 ## 0.4.1
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
 	"name": "@softistx/graxia-envelop",
-	"version": "0.2.4",
+	"version": "0.2.5",
 	"description": "Run Envelop plugins inside graxia with one adapter",
 	"license": "MIT",
 	"type": "module",
