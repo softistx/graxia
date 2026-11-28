@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.20.1
+
+### Patch Changes
+
+- c738334: fix(core): refuse `@defer`/`@stream` with `INCREMENTAL_NOT_SUPPORTED` before any resolver runs when the request cannot stream or `incremental` is false; a mutation is no longer executed, and the router no longer calls subgraphs, for a refused operation (graxia#327). The refusal now depends on the selected operation, not on the data: the rare cases where graphql would have answered one payload (a null parent, an empty list) are now refused too.
+
 ## 0.20.0
 
 ### Minor Changes
