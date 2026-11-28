@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import type { SubgraphError } from '../errors';
 import type { SubgraphTarget, Transport } from './call';
-import { openSse } from './sse-client';
+import { openSse, readEvents } from './sse-client';
 import { openWs } from './ws';
 
 const encoder = new TextEncoder();
@@ -121,13 +121,110 @@ describe('an SSE event is bounded by maxResponseBytes', () => {
 	});
 });
 
+describe('an SSE event is read incrementally', () => {
+	test('a line near the cap, in 1 KiB chunks, is read fast and passes', async () => {
+		const max = 8 * 1024 * 1024;
+		// `event: ping` is 11 bytes: the event is exactly at the cap.
+		const line = `data: ${'x'.repeat(max - 11 - 6)}`;
+		const chunks = ['event: ping\n'];
+		for (let at = 0; at < line.length; at += 1024)
+			chunks.push(line.slice(at, at + 1024));
+		chunks.push('\n\n');
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+				controller.close();
+			},
+		});
+		const started = performance.now();
+		const found: string[] = [];
+		for await (const event of readEvents(
+			body,
+			new Promise<never>(() => {}),
+			max,
+		))
+			found.push(event.event);
+		expect(found).toEqual(['ping']);
+		expect(performance.now() - started).toBeLessThan(1_500);
+	});
+
+	test('a multi-byte character split across two chunks is counted once', async () => {
+		const bytes = encoder.encode(
+			`event: next\ndata: ${JSON_BODY.replace('xxxxxxxxxxxx', 'ééééééé')}\n\n`,
+		);
+		const cut = bytes.indexOf(0xc3) + 1;
+		const lines = EVENT_BYTES - 'xxxxxxxxxxxx'.length + 'ééééééé'.length * 2;
+		const send = (async () =>
+			new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(bytes.slice(0, cut));
+						controller.enqueue(bytes.slice(cut));
+						controller.close();
+					},
+				}),
+				{ headers: { 'content-type': 'text/event-stream' } },
+			)) as unknown as Transport;
+		const open = (max: number) =>
+			openSse(targetOf(max, undefined, send), {
+				body: '{}',
+				headers: new Headers(),
+				transport: send,
+				client: undefined,
+			});
+		expect((await (await open(lines)).next()).done).toBe(false);
+		expect((await failure((await open(lines - 1)).next())).code).toBe(
+			'SUBGRAPH_BAD_RESPONSE',
+		);
+	});
+
+	test.each([
+		['CRLF', '\r\n'],
+		['a lone CR', '\r'],
+	])('an event with %s line ends exactly at the cap passes', async (_, eol) => {
+		const body = `event: next${eol}data: ${JSON_BODY}${eol}${eol}`;
+		const upstream = await sse(EVENT_BYTES, [
+			body,
+			`event: complete${eol}${eol}`,
+		]);
+		expect((await upstream.next()).done).toBe(false);
+		expect((await upstream.next()).done).toBe(true);
+	});
+
+	test('the body is cancelled when an event is over the cap', async () => {
+		let cancelled = false;
+		const send = (async () =>
+			new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(
+							encoder.encode(`event: next\ndata: ${'x'.repeat(500)}`),
+						);
+					},
+					cancel() {
+						cancelled = true;
+					},
+				}),
+				{ headers: { 'content-type': 'text/event-stream' } },
+			)) as unknown as Transport;
+		const upstream = await openSse(targetOf(100, undefined, send), {
+			body: '{}',
+			headers: new Headers(),
+			transport: send,
+			client: undefined,
+		});
+		expect((await failure(upstream.next())).code).toBe('SUBGRAPH_BAD_RESPONSE');
+		expect(cancelled).toBe(true);
+	});
+});
+
 const servers: ReturnType<typeof Bun.serve>[] = [];
 afterAll(() => {
 	for (const server of servers) void server.stop(true);
 });
 
 /** A graphql-transport-ws server that acknowledges, then answers the subscription with `frame`. */
-function wsServer(frame: string) {
+function wsServer(frame: string, onClose: () => void = () => {}) {
 	const server = Bun.serve({
 		port: 0,
 		fetch(request, self) {
@@ -146,6 +243,7 @@ function wsServer(frame: string) {
 					socket.send(JSON.stringify({ type: 'connection_ack' }));
 				if (type === 'subscribe') socket.send(frame);
 			},
+			close: onClose,
 		},
 	});
 	servers.push(server);
@@ -159,8 +257,8 @@ const next = (padding: string) =>
 		payload: { data: { n: padding } },
 	});
 
-function ws(max: number, frame: string) {
-	return openWs(targetOf(max, wsServer(frame)), {
+function ws(max: number, frame: string, onClose?: () => void) {
+	return openWs(targetOf(max, wsServer(frame, onClose)), {
 		body: '{"query":"subscription { n }"}',
 		headers: new Headers(),
 		token: undefined,
@@ -189,6 +287,13 @@ describe('a ws message is bounded by maxResponseBytes', () => {
 		await ok.close();
 		const over = await ws(size - 1, frame);
 		expect((await failure(over.next())).code).toBe('SUBGRAPH_BAD_RESPONSE');
+	});
+
+	test('the socket is closed when a message is over the limit', async () => {
+		const closed = Promise.withResolvers<void>();
+		const upstream = await ws(200, next('x'.repeat(1_000)), closed.resolve);
+		expect((await failure(upstream.next())).code).toBe('SUBGRAPH_BAD_RESPONSE');
+		await closed.promise;
 	});
 
 	test('bytes are counted, not UTF-16 units', async () => {

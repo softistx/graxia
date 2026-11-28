@@ -21,8 +21,8 @@ interface SseEvent {
  * connections" mode frames them: `event: next` with a JSON `data` line,
  * `event: complete` to end. Comments (keep-alives) are dropped. An event is
  * ended by a blank line, with `\n`, `\r\n` or `\r` line ends. One event holds
- * at most `max` bytes (its lines, line ends not counted, and the line being
- * read): more throws `tooBig()` and closes the body.
+ * at most `max` bytes (its lines, line ends not counted, and the unfinished
+ * line being read): more throws `tooBig()` and closes the body.
  */
 export async function* readEvents(
 	body: ReadableStream<Uint8Array>,
@@ -32,25 +32,30 @@ export async function* readEvents(
 ): AsyncGenerator<SseEvent, void> {
 	const reader = body.getReader();
 	const decoder = new TextDecoder();
-	let buffer = '';
 	let event = '';
 	let data: string[] = [];
-	// The bytes of the lines of the event being read.
+	// The bytes of the lines of the event being read, and of the unfinished line (kept in pieces: only new text is scanned).
 	let size = 0;
+	let pending: string[] = [];
+	let pendingBytes = 0;
+	// A chunk ended with `\r`: a `\n` that opens the next one is the other half of its CRLF.
+	let skipLf = false;
 	try {
 		for (;;) {
 			const chunk = await Promise.race([reader.read(), stopped]);
-			// At the end of the stream a held `\r` is a line end.
-			if (chunk.done) {
-				if (!buffer.endsWith('\r')) return;
-				buffer += '\n';
-			} else buffer += decoder.decode(chunk.value, { stream: true });
-			// A trailing `\r` may be half a CRLF: it waits for the next chunk.
-			const lone = !chunk.done && buffer.endsWith('\r');
-			const lines = (lone ? buffer.slice(0, -1) : buffer).split(/\r\n|\n|\r/);
-			// The last piece may be half a line.
-			buffer = (lines.pop() ?? '') + (lone ? '\r' : '');
-			for (const line of lines) {
+			if (chunk.done) return;
+			let text = decoder.decode(chunk.value, { stream: true });
+			if (skipLf && text !== '') {
+				skipLf = false;
+				if (text.startsWith('\n')) text = text.slice(1);
+			}
+			let from = 0;
+			for (const end of text.matchAll(/\r\n|\n|\r/g)) {
+				const line = pending.join('') + text.slice(from, end.index);
+				pending = [];
+				pendingBytes = 0;
+				from = end.index + end[0].length;
+				skipLf = end[0] === '\r' && from === text.length;
 				size += Buffer.byteLength(line);
 				if (size > max) throw tooBig();
 				if (line === '') {
@@ -63,9 +68,13 @@ export async function* readEvents(
 				else if (line.startsWith('data:'))
 					data.push(line.slice(5).replace(/^ /, ''));
 			}
-			if (chunk.done) return;
-			// A line still being read counts too: no blank line, or no line end, never grows past the cap.
-			if (size + Buffer.byteLength(buffer) > max) throw tooBig();
+			// The unfinished line counts too: no blank line, or no line end, never grows past the cap.
+			if (from < text.length) {
+				const rest = text.slice(from);
+				pending.push(rest);
+				pendingBytes += Buffer.byteLength(rest);
+				if (size + pendingBytes > max) throw tooBig();
+			}
 		}
 	} finally {
 		await reader.cancel().catch(() => {});
