@@ -8,14 +8,10 @@ import type {
 	PluginList,
 	Router,
 } from './router-types';
-import {
-	notStartedError,
-	report,
-	type Start,
-	startRouter,
-	thenDisposePlugins,
-} from './start';
+import { type Start, startRouter, thenDisposePlugins } from './start';
+import { notStartedError, report } from './start-report';
 import { ACTIVE_GENERATION, type Active } from './supergraph/active';
+import type { Swap } from './supergraph/swap';
 import { whileLoading } from './while-loading';
 
 export type { CheckedRouterOptions, Router } from './router-types';
@@ -137,7 +133,9 @@ function build<HostCtx extends object>(
 			// With `health` on, a server may listen before the supergraph is served.
 			if (!options.health) instanceOf(start, 'serve');
 			// The cast: `routes` is typed by its paths for the caller; the swap checks and forwards it as a plain record.
-			return start.swap.serve(...(args as never));
+			return start.swap.serve(
+				...(args as unknown as Parameters<Swap<HostCtx>['serve']>),
+			);
 		},
 		upgrade: (...args) => {
 			instanceOf(start, 'upgrade');
