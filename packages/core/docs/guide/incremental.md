@@ -56,11 +56,11 @@ const incremental = withIncrementalDirectives(externalSchema); // the schema wit
 
 ## Which `Accept` gets what
 
-| `Accept`                                                             | answer                                                     |
-| -------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `multipart/mixed` (with or without `deferSpec` / `subscriptionSpec`) | `multipart/mixed; boundary="-"`, one JSON part per payload |
-| `text/event-stream`                                                  | one `next` event per payload, then `complete`              |
-| `application/graphql-response+json`, `application/json`, `*/*`       | refused with `INCREMENTAL_NOT_SUPPORTED` (400 / 200)       |
+| `Accept`                                                             | answer                                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `multipart/mixed` (with or without `deferSpec` / `subscriptionSpec`) | `multipart/mixed; boundary="-"`, one JSON part per payload                     |
+| `text/event-stream`                                                  | one `next` event per payload, then `complete`                                  |
+| `application/graphql-response+json`, `application/json`, `*/*`       | refused with `INCREMENTAL_NOT_SUPPORTED` (400 / 200), before any resolver runs |
 
 `multipart/mixed` is chosen only when named (never through a wildcard). For an incremental operation
 (`@defer`, `@stream`) it is used whenever it is named with a q above 0, even when a JSON type is listed
@@ -74,6 +74,21 @@ The multipart framing is the one of the incremental delivery over HTTP specifica
 each part `\r\n---\r\ncontent-type: application/json; charset=utf-8\r\n\r\n<json>`, the response
 ending with `\r\n-----\r\n`. There is no keep-alive part: a query is finite.
 
+## When it is refused
+
+When the request cannot stream (a JSON `Accept`, a batch entry, `graxia.execute`, the test client) or
+`incremental` is `false`, graxia refuses an operation with an active `@defer` or `@stream` before any
+resolver runs: a mutation changes nothing, so it is safe to resend with a streaming `Accept`.
+
+- Only the selected operation counts (`operationName`), and only what the document selects: `if`
+  arguments (literal, variable or variable default), `@skip` and `@include` are honoured, so
+  `@defer(if: false)` answers one complete payload.
+- The check is made on the document graxia's own executor receives, after the `onExecute` hooks and
+  wrappers: a plugin that strips `@defer` (as the router does for a value type) is not refused.
+- It depends on the document, not on the data: a `@defer` that would have produced one payload
+  (a null parent, an empty list) is still refused.
+- A result a plugin sets with `setResult` is checked after the fact, and refused the same way.
+
 ## Formats
 
 ```ts
@@ -86,8 +101,8 @@ createGraxia({ schema, incremental: { format: 'legacy' } });
   (`GraphQL17Alpha9Handler`).
 - `legacy` is the 2022-08 format (`incremental` entries with `path` and `label`, no ids), which older
   Apollo, urql and Relay clients read. graxia runs graphql's `legacyExecuteIncrementally`.
-- `incremental: false` turns delivery off: an incremental result is released and the query is refused
-  with `INCREMENTAL_NOT_SUPPORTED`. The executor is still graphql's `experimentalExecuteIncrementally`
+- `incremental: false` turns delivery off: an operation with an active `@defer` or `@stream` is refused
+  before it runs, with `INCREMENTAL_NOT_SUPPORTED`. The executor is still graphql's `experimentalExecuteIncrementally`
   (graphql's plain `execute` throws for a schema that declares `@defer`); a query without `@defer` or
   `@stream` is answered as usual.
 
@@ -128,7 +143,8 @@ Such a schema cannot serve incremental queries.
 - Unexpected resolver errors are masked on every payload: the top-level `errors`, and the `errors` of
   each `incremental` and `completed` entry. The original reaches `onUnexpected` once, with the same
   correlation id.
-- `onExecute` runs once, around the executor; its `setExecuteFn` may return graphql's incremental
+- `onExecute` runs once, around the executor, also when the operation is then refused for lack of a
+  streaming `Accept`; its `setExecuteFn` may return graphql's incremental
   results (`{ initialResult, subsequentResults }`).
 - `getContext()` works in deferred and streamed resolvers (`asyncContext`).
 
@@ -150,4 +166,4 @@ socket with 1001 and ends every operation on it.
   `INCREMENTAL_NOT_SUPPORTED` error in the result).
 - Not inside subscription events: a subscription event that uses `@defer` / `@stream` is refused with
   `INCREMENTAL_NOT_SUPPORTED`.
-- Not in a batch.
+- Not in a batch: a batched entry with `@defer` / `@stream` is refused without running.

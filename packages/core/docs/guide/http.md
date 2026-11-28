@@ -137,7 +137,7 @@ server) to it. The compiler checks that the context matches your schema's `creat
 - **Event streams**: an `Accept` that prefers `text/event-stream` (named, never through a wildcard,
   with a q at least that of the JSON types) answers an event stream for any operation; see
   [Subscriptions](./subscriptions.md). Without it, a subscription (`SUBSCRIPTION_NOT_SUPPORTED`) and
-  `@defer` / `@stream` (`INCREMENTAL_NOT_SUPPORTED`) are refused with a 400 under
+  `@defer` / `@stream` (`INCREMENTAL_NOT_SUPPORTED`) are refused, before execution, with a 400 under
   `application/graphql-response+json` (200 under `application/json`), the code in `extensions.code`.
   A batch with an event-stream `Accept` answers 400.
 - **Multipart**: an `Accept` that prefers `multipart/mixed` (named, never through a wildcard) answers

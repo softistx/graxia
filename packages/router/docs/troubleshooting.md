@@ -455,7 +455,7 @@ router defers across subgraph fetches, not inside one: fields owned by the subgr
 field come in the same answer, so deferring them gains nothing. Defer a fragment on an entity whose
 fields another subgraph owns (`author { id ... @defer { name } }`), and ask with
 `Accept: multipart/mixed` or `text/event-stream`. An `Accept` with neither format gets
-`INCREMENTAL_NOT_SUPPORTED` from core.
+`INCREMENTAL_NOT_SUPPORTED` from core, before any subgraph is called.
 
 ### `@stream` on a root field answers `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`
 
