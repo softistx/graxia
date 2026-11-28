@@ -147,6 +147,13 @@ instance must therefore use a store (or a prefix) that no `mixed` instance ever 
 a new prefix when you move from `mixed` to `strict`; otherwise documents registered by arbitrary
 clients stay allowed. `graxia.execute` documents are not part of this: they are never stored.
 
+## Checking options early
+
+`checkGraxiaOptions(options)` validates the options of `createGraxia` without a schema and without
+running any plugin `setup`, throwing the same `GraxiaConfigError`. Use it in a wrapper that creates
+the instance later, so a mistake fails at once instead of at first use. The `@cost` directive clash
+is checked only when `schema` is given.
+
 ## Behind a proxy
 
 - **Client address.** Without `key`, `fieldRateLimit` counts the connection address, which behind

@@ -41,8 +41,11 @@ const CSRF_HEADER = Symbol.for('graxia.csrfHeader');
  * holds the composition errors. Until then `fetch` and `execute` wait, and
  * the members that cannot wait (`schema`, `serve`, …) throw.
  *
- * Throws a `GraxiaConfigError` when the supergraph or a subgraph option
- * cannot be used.
+ * Throws a `GraxiaConfigError` when the supergraph, a subgraph option or
+ * one of the `createGraxia` options it forwards (`path`, `limits`,
+ * `plugins`, …) cannot be used, whether the supergraph is given or composed:
+ * the latter are checked at once with `checkGraxiaOptions`, not left to
+ * reject `ready`.
  *
  * @example
  * const router = createRouter({ supergraph: supergraphSdl });

@@ -12,6 +12,11 @@ import { resolveUploads } from '../uploads/options';
 import type { GraxiaOptions, ResolvedOptions } from './options';
 import { resolveStreaming } from './streaming-options';
 
+/** The options of `createGraxia` with the schema left out (it is checked when there is one). */
+export type CheckableOptions = Omit<GraxiaOptions<any>, 'schema'> & {
+	readonly schema?: GraxiaOptions<any>['schema'] | undefined;
+};
+
 const BATCHING_FORMS =
 	'batching must be true, false or { limit: <positive integer> }';
 
@@ -29,12 +34,15 @@ function resolveBatching(option: BatchingOption | undefined): ResolvedBatching {
 }
 
 /** @internal The options with defaults applied; throws a `GraxiaConfigError` on a bad value. */
-export function resolve(options: GraxiaOptions<any>): ResolvedOptions {
+export function resolve(
+	options: GraxiaOptions<any> | CheckableOptions,
+): ResolvedOptions {
 	const bodyBytes = options.limits?.bodyBytes ?? DEFAULT_BODY_BYTES;
 	if (!Number.isInteger(bodyBytes) || bodyBytes < 1)
 		throw new GraxiaConfigError('limits.bodyBytes must be a positive integer');
 	const operationLimits = resolveOperationLimits(options.limits);
-	if (operationLimits.cost) assertCostDirectives(options.schema);
+	if (operationLimits.cost && options.schema)
+		assertCostDirectives(options.schema);
 	const batching = resolveBatching(options.batching);
 	const path = options.path ?? '/graphql';
 	if (path !== false && !path.startsWith('/'))
@@ -59,6 +67,6 @@ export function resolve(options: GraxiaOptions<any>): ResolvedOptions {
 		errorHttp,
 		...security,
 		...resolveUploads(options.uploads, security.csrf),
-		...resolveStreaming(options),
+		...resolveStreaming(options as GraxiaOptions<any>),
 	};
 }

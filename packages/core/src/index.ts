@@ -94,6 +94,7 @@ export type {
 	SameOriginOptions,
 } from './security/options';
 export { DEFAULT_CSRF_HEADERS } from './security/options';
+export { checkGraxiaOptions } from './server/check-options';
 export { getContext, tryGetContext } from './server/context';
 export type {
 	Graxia,
