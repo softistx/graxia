@@ -255,6 +255,8 @@ export default defineRouterConfig({
 });
 ```
 
+To load the file from code, import from the subpath: `import { loadRouterConfig } from '@softistx/graxia-router/config';` (see [In code](./docs/guide/config.md#in-code)).
+
 ```sh
 bunx graxia-router start
 bunx graxia-router compose --out supergraph.next.graphql --check supergraph.graphql   # exits 1 on a breaking change
