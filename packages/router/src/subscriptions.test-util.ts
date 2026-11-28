@@ -8,6 +8,7 @@ import { GraphQLError } from 'graphql';
 import {
 	defaultKnobs,
 	initialState,
+	type Knobs,
 	USERS,
 	usersSchema,
 } from './subgraphs.test-util';
@@ -219,9 +220,9 @@ export function startFeed(
 }
 
 /** The users subgraph (`User.name` is resolved there) on a free port. */
-export function startUsers() {
+export function startUsers(knobs: Knobs = defaultKnobs()) {
 	const graxia = createGraxia({
-		schema: usersSchema(initialState(), defaultKnobs(), []),
+		schema: usersSchema(initialState(), knobs, []),
 		onUnexpected: false,
 	});
 	const server = graxia.serve({ hostname: '127.0.0.1', port: 0 });
@@ -237,7 +238,8 @@ export async function startStack(
 	maxConnectionAgeSeconds?: number,
 ) {
 	const feed = startFeed(signed, true, maxConnectionAgeSeconds);
-	const users = startUsers();
+	const knobs = defaultKnobs();
+	const users = startUsers(knobs);
 	const composed = await composeSupergraph([
 		{ name: 'feed', url: feed.url, typeDefs: FEED },
 		{ name: 'users', url: users.url, typeDefs: USERS },
@@ -250,6 +252,8 @@ export async function startStack(
 	}
 	return {
 		feed,
+		/** What a test turns on the users subgraph. */
+		knobs,
 		sdl: composed.supergraphSdl,
 		stop: async () => {
 			await Promise.all([feed.stop(), users.stop()]);

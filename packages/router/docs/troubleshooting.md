@@ -22,6 +22,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The \<name> subgraph's socket failed while the subscription was open. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraphs-socket-failed-while-the-subscription-was-open-subgraph_unavailable)
 - [The \<name> subgraph closed the subscription before completing it. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-closed-the-subscription-before-completing-it-subgraph_unavailable)
 - [The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subscription-is-more-than-1000-results-ahead-of-its-client-subgraph_unavailable)
+- [The \<name> subscription is more than 8388608 bytes ahead of its client. (`SUBGRAPH_UNAVAILABLE`)](#the-name-subscription-is-more-than-8388608-bytes-ahead-of-its-client-subgraph_unavailable)
 - [The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)](#the-name-subgraph-refused-the-connection-code-4401-subgraph_unavailable)
 - [subgraphs.\<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)](#subgraphsnamesubscriptions-must-be-sse-or-ws-graxiaconfigerror)
 - [subgraphs.\<name>.subscriptions is 'ws', but \<name> is an app of this process (`GraxiaConfigError`)](#subgraphsnamesubscriptions-is-ws-but-name-is-an-app-of-this-process-graxiaconfigerror)
@@ -376,7 +377,11 @@ it with a new token. You see it only when a stream is reopened and ends again wi
 
 ### The \<name> subscription is more than 1000 results ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 
-A `ws` subgraph sent results faster than the client reads them, and 1000 are waiting. The router closes the upstream socket instead of holding more. Read the stream faster, or send fewer events (batch or sample them in the subgraph).
+A `ws` subgraph sent results faster than the client reads them, and 1000 are waiting (the bytes they hold are bounded too, see the next entry). The router closes the upstream socket instead of holding more. Read the stream faster, or send fewer events (batch or sample them in the subgraph).
+
+### The \<name> subscription is more than 8388608 bytes ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
+
+The same bound counted in bytes: a `ws` subgraph sent results faster than the client reads them, and their messages add up to more than 8 MiB (8388608 bytes) while the client has read none of them past the first. The router closes the upstream socket instead of holding more, and the stream ends with this error. A result larger than the bound that arrives when nothing is waiting is kept: only a client that is already behind is cut. Read the stream faster, or send smaller events (fewer fields, a sample instead of every change).
 
 ### The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
 

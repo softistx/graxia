@@ -5,6 +5,7 @@ import { onClose, onMessage } from './protocol';
 import {
 	failure,
 	MAX_BUFFERED,
+	MAX_BUFFERED_BYTES,
 	readNext,
 	refuse,
 	type Socket,
@@ -12,7 +13,7 @@ import {
 } from './state';
 
 export { reconnecting } from './reconnect';
-export { MAX_BUFFERED } from './state';
+export { MAX_BUFFERED, MAX_BUFFERED_BYTES } from './state';
 
 /** The WebSocket subprotocol of graphql-transport-ws. */
 const SUBPROTOCOL = 'graphql-transport-ws';
@@ -29,6 +30,10 @@ export interface WsRequest {
 	readonly client: AbortSignal | undefined;
 	/** The most results held for a client that reads slowly; {@link MAX_BUFFERED} by default. */
 	readonly maxBuffered?: number;
+	/** The most bytes held for a client that reads slowly; {@link MAX_BUFFERED_BYTES} by default. */
+	readonly maxBufferedBytes?: number;
+	/** Told the signal of the opening (cut by the timeout, the client, or the socket closing) as soon as it exists. */
+	readonly opening?: (signal: AbortSignal) => void;
 }
 
 /** The `ws:` or `wss:` url of an http one. */
@@ -52,19 +57,31 @@ const BunWebSocket = WebSocket as unknown as new (
  */
 export function openWs(
 	target: SubgraphTarget,
-	{ body, headers, token, client, maxBuffered = MAX_BUFFERED }: WsRequest,
+	{
+		body,
+		headers,
+		token,
+		client,
+		maxBuffered = MAX_BUFFERED,
+		maxBufferedBytes = MAX_BUFFERED_BYTES,
+		opening,
+	}: WsRequest,
 ): Promise<Upstream> {
 	const socket = new BunWebSocket(socketUrl(target.url), {
 		protocols: [SUBPROTOCOL],
 		headers: Object.fromEntries(headers),
 	});
+	const open = link(target, client);
+	opening?.(open.signal);
 	const ctx: Socket = {
 		target,
-		open: link(target, client),
+		open,
 		socket,
 		body,
 		max: maxBuffered,
+		maxBytes: maxBufferedBytes,
 		queue: [],
+		held: 0,
 		ready: Promise.withResolvers<Upstream>(),
 		upstream: undefined,
 		failed: undefined,

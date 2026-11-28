@@ -33,16 +33,14 @@ export function inProcessUrl(path: string): string {
 }
 
 /**
- * The transport of an in-process subgraph: each call is a `Request` handed to
- * the app's `fetch`, so the app's whole pipeline runs (plugins, limits,
- * masking) and no socket opens. An app that does not watch the request's
- * signal is still cut by it: the call rejects when the signal aborts, while
- * the app answers and while its body is read. A call whose signal is already
- * aborted never reaches the app.
+ * The transport both in-process transports share: each call is a `Request`
+ * handed to the app's `fetch`, cut by the call's signal (the call rejects when
+ * it aborts, while the app answers and while `read` reads the response). A
+ * call whose signal is already aborted never reaches the app.
  */
-export function inProcessTransport(
+function inProcessCall(
 	target: InProcessTarget,
-	limit: { readonly subgraph: string; readonly maxBytes: number },
+	read: (response: Response, aborted: Promise<never>) => Promise<Response>,
 ): Transport {
 	return async (url, { signal, ...init }) => {
 		signal.throwIfAborted();
@@ -59,20 +57,37 @@ export function inProcessTransport(
 				),
 				aborted,
 			]);
-			if (!response.body) return response;
-			const { status, statusText, headers } = response;
-			// Read here, under the signal: a body that never ends is cut too.
-			const text = await readCapped(
-				response,
-				limit.maxBytes,
-				() => bodyTooBig(limit.subgraph, status, limit.maxBytes),
-				aborted,
-			);
-			return new Response(text, { status, statusText, headers });
+			return await read(response, aborted);
 		} finally {
 			signal.removeEventListener('abort', abort);
 		}
 	};
+}
+
+/**
+ * The transport of an in-process subgraph: each call is a `Request` handed to
+ * the app's `fetch`, so the app's whole pipeline runs (plugins, limits,
+ * masking) and no socket opens. An app that does not watch the request's
+ * signal is still cut by it: the call rejects when the signal aborts, while
+ * the app answers and while its body is read. A call whose signal is already
+ * aborted never reaches the app.
+ */
+export function inProcessTransport(
+	target: InProcessTarget,
+	limit: { readonly subgraph: string; readonly maxBytes: number },
+): Transport {
+	return inProcessCall(target, async (response, aborted) => {
+		if (!response.body) return response;
+		const { status, statusText, headers } = response;
+		// Read here, under the signal: a body that never ends is cut too.
+		const text = await readCapped(
+			response,
+			limit.maxBytes,
+			() => bodyTooBig(limit.subgraph, status, limit.maxBytes),
+			aborted,
+		);
+		return new Response(text, { status, statusText, headers });
+	});
 }
 
 /**
@@ -81,25 +96,7 @@ export function inProcessTransport(
  * stream. The caller reads the body under the same signal.
  */
 export function inProcessStreamTransport(target: InProcessTarget): Transport {
-	return async (url, { signal, ...init }) => {
-		signal.throwIfAborted();
-		const { promise: aborted, reject } = Promise.withResolvers<never>();
-		const abort = () => reject(signal.reason);
-		signal.addEventListener('abort', abort, { once: true });
-		try {
-			return await Promise.race([
-				Promise.resolve().then(() =>
-					target.fetch(
-						new Request(url, { ...init, signal }),
-						target.serverContext,
-					),
-				),
-				aborted,
-			]);
-		} finally {
-			signal.removeEventListener('abort', abort);
-		}
-	};
+	return inProcessCall(target, async (response) => response);
 }
 
 /** What {@link createInProcessExecutor} needs to know about a subgraph. */

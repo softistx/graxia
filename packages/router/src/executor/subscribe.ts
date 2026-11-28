@@ -51,6 +51,21 @@ function subscriptionHeaders(via: SubscribeVia): Headers {
 	return headers;
 }
 
+/** What the `signal` of the request hooks stands for, one per run of them. */
+interface HookScope {
+	controller: AbortController;
+}
+
+/** Cuts the hooks' signal when the opening of the upstream is cut: its timeout, or the upstream closing. */
+function onOpening(scope: HookScope): (signal: AbortSignal) => void {
+	// The controller of the run of hooks this opening follows: a later reopening has its own.
+	const { controller } = scope;
+	return (signal) =>
+		signal.addEventListener('abort', () => controller.abort(signal.reason), {
+			once: true,
+		});
+}
+
 /** Runs the `onSubgraphRequest` hooks once; a hook that answered in place of the subgraph gives its result. */
 async function runRequestHooks(
 	options: SubscribeOptions,
@@ -59,9 +74,14 @@ async function runRequestHooks(
 	headers: Headers,
 	afters: After[],
 	fetchOf: { send: SubgraphFetch },
+	scope: HookScope,
 ): Promise<SubgraphResult | undefined> {
 	const { via, phases } = options;
-	const hookSignal = new AbortController().signal;
+	// As the signal of a call over http: aborted when the client leaves or the router's timeout fires.
+	scope.controller = new AbortController();
+	const hookSignal = request.client
+		? AbortSignal.any([request.client, scope.controller.signal])
+		: scope.controller.signal;
 	let responded: SubgraphResult | undefined;
 	for (const hook of phases.hooks.onSubgraphRequest) {
 		const returned = await hook.run({
@@ -73,7 +93,7 @@ async function runRequestHooks(
 			transport: via.kind,
 			headers,
 			body: request.body,
-			signal: request.client ?? hookSignal,
+			signal: hookSignal,
 			attempt: 1,
 			state: call.state,
 			get fetch() {
@@ -93,8 +113,13 @@ async function runRequestHooks(
 }
 
 /** What opens a socket: the call's headers (the router's token signed in them) and the request. */
-function wsRequest(request: SubscribeRequest, headers: Headers): WsRequest {
+function wsRequest(
+	request: SubscribeRequest,
+	headers: Headers,
+	opening: (signal: AbortSignal) => void,
+): WsRequest {
 	return {
+		opening,
 		body: request.body,
 		headers: upgradeHeaders(headers),
 		token: headers.get(SUBGRAPH_TOKEN_HEADER) ?? undefined,
@@ -108,6 +133,7 @@ async function openUpstream(
 	request: SubscribeRequest,
 	headers: Headers,
 	send: SubgraphFetch,
+	scope: HookScope,
 	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 ): Promise<Upstream> {
 	if (options.via.kind === 'sse')
@@ -117,11 +143,12 @@ async function openUpstream(
 				headers,
 				transport: send,
 				client: request.client,
+				opening: onOpening(scope),
 			}),
 			reopen,
 		);
 	return reconnecting(
-		await openWs(options, wsRequest(request, headers)),
+		await openWs(options, wsRequest(request, headers, onOpening(scope))),
 		reopen,
 	);
 }
@@ -182,11 +209,20 @@ export async function subscribeSubgraph(
 		: undefined;
 	const ended = (result?: SubgraphResult, error?: unknown) =>
 		runAfters(afters, { result, error, retried: false });
+	const scope: HookScope = { controller: new AbortController() };
 	const fail = failureOf(options, call);
 	try {
 		const responded =
 			call &&
-			(await runRequestHooks(options, request, call, headers, afters, fetchOf));
+			(await runRequestHooks(
+				options,
+				request,
+				call,
+				headers,
+				afters,
+				fetchOf,
+				scope,
+			));
 		if (responded) {
 			await ended(responded);
 			return single(responded);
@@ -203,7 +239,15 @@ export async function subscribeSubgraph(
 			const fresh = subscriptionHeaders(via);
 			const answered =
 				call &&
-				(await runRequestHooks(options, request, call, fresh, afters, fetchOf));
+				(await runRequestHooks(
+					options,
+					request,
+					call,
+					fresh,
+					afters,
+					fetchOf,
+					scope,
+				));
 			if (answered) return undefined;
 			return via.kind === 'sse'
 				? openSse(options, {
@@ -211,15 +255,17 @@ export async function subscribeSubgraph(
 						headers: fresh,
 						transport: fetchOf.send,
 						client: request.client,
+						opening: onOpening(scope),
 						reopening: true,
 					})
-				: openWs(options, wsRequest(request, fresh));
+				: openWs(options, wsRequest(request, fresh, onOpening(scope)));
 		};
 		const upstream = await openUpstream(
 			options,
 			request,
 			headers,
 			fetchOf.send,
+			scope,
 			reopen,
 		);
 		return iterate(options, upstream, call, afters, fail);

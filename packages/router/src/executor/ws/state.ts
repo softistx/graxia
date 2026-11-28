@@ -9,6 +9,9 @@ export const OPERATION_ID = '1';
 /** The most results a socket may hold for a client that reads slowly; past it the subscription fails. */
 export const MAX_BUFFERED = 1_000;
 
+/** The most bytes (of the messages as received) a socket may hold for a client that reads slowly; past it the subscription fails. */
+export const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+
 export function failure(
 	subgraph: string,
 	message: string,
@@ -41,7 +44,13 @@ export interface Socket {
 	readonly socket: WebSocket;
 	readonly body: string;
 	readonly max: number;
-	readonly queue: IteratorResult<SubgraphResult, void>[];
+	readonly maxBytes: number;
+	readonly queue: {
+		item: IteratorResult<SubgraphResult, void>;
+		size: number;
+	}[];
+	/** The bytes of the results in `queue`. */
+	held: number;
 	readonly ready: PromiseWithResolvers<Upstream>;
 	upstream: Upstream | undefined;
 	failed: unknown;
@@ -83,21 +92,36 @@ export function refuse(ctx: Socket, error: unknown): void {
 	void shut(ctx);
 }
 
-/** Holds one result for the reader, or fails the stream when the reader is too far behind. */
-export function push(ctx: Socket, result: SubgraphResult, last: boolean): void {
+/**
+ * Holds one result of `size` bytes for the reader, or fails the stream when the
+ * reader is too far behind: more than `max` results, or more than `maxBytes`
+ * bytes (a result that arrives when nothing is held is kept, however large:
+ * the reader is not behind).
+ */
+export function push(
+	ctx: Socket,
+	result: SubgraphResult,
+	last: boolean,
+	size = 0,
+): void {
 	const { subgraph } = ctx.target;
-	if (ctx.queue.length >= ctx.max) {
+	const tooMany = ctx.queue.length >= ctx.max;
+	const tooBig = ctx.queue.length > 0 && ctx.held + size > ctx.maxBytes;
+	if (tooMany || tooBig) {
 		end(
 			ctx,
 			failure(
 				subgraph,
-				`The ${subgraph} subscription is more than ${ctx.max} results ahead of its client.`,
+				tooMany
+					? `The ${subgraph} subscription is more than ${ctx.max} results ahead of its client.`
+					: `The ${subgraph} subscription is more than ${ctx.maxBytes} bytes ahead of its client.`,
 			),
 		);
 		void shut(ctx);
 		return;
 	}
-	ctx.queue.push({ done: false, value: result });
+	ctx.queue.push({ item: { done: false, value: result }, size });
+	ctx.held += size;
 	// An `error` message ends the operation: no `complete` follows.
 	if (last) end(ctx);
 	else ctx.waiting?.resolve();
@@ -108,8 +132,11 @@ export async function readNext(
 	ctx: Socket,
 ): Promise<IteratorResult<SubgraphResult, void>> {
 	for (;;) {
-		const item = ctx.queue.shift();
-		if (item) return item;
+		const held = ctx.queue.shift();
+		if (held) {
+			ctx.held -= held.size;
+			return held.item;
+		}
 		if (ctx.ended) {
 			if (ctx.failed) throw ctx.failed;
 			return DONE;

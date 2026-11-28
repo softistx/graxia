@@ -52,15 +52,20 @@ export function onClose(ctx: Socket, code: number): void {
 	ctx.open.abort();
 }
 
+/** The bytes of a message as received (`parse` only takes strings). */
+function byteLength(data: unknown): number {
+	return typeof data === 'string' ? Buffer.byteLength(data) : 0;
+}
+
 /** One `next` or `error` message of the operation. */
-function onResult(ctx: Socket, message: Message): void {
+function onResult(ctx: Socket, message: Message, size: number): void {
 	const result = asResult(
 		message.type === 'next'
 			? message.payload
 			: { data: null, errors: message.payload },
 	);
 	if (result) {
-		push(ctx, result, message.type === 'error');
+		push(ctx, result, message.type === 'error', size);
 		return;
 	}
 	const { subgraph } = ctx.target;
@@ -100,7 +105,7 @@ export function onMessage(ctx: Socket, data: unknown): void {
 		(message.type === 'next' || message.type === 'error') &&
 		message.id === OPERATION_ID
 	)
-		onResult(ctx, message);
+		onResult(ctx, message, byteLength(data));
 	else if (message.type === 'complete' && message.id === OPERATION_ID) {
 		end(ctx);
 		ctx.socket.close(1000);
