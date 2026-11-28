@@ -1,5 +1,18 @@
 # @softistx/graxia-router
 
+## 0.8.0
+
+### Minor Changes
+
+- c9ffcf6: Add `checkGraxiaOptions` to `@softistx/graxia`: it runs the option checks of `createGraxia` without a schema and without calling any plugin `setup`. `createRouter` uses it, so a wrong forwarded option (`path`, `limits`, `plugins`, …) now throws a `GraxiaConfigError` from `createRouter` instead of rejecting `router.ready` when the supergraph is composed at start or read from a file or a url.
+
+### Patch Changes
+
+- Updated dependencies [c9ffcf6]
+  - @softistx/graxia@0.20.0
+  - @softistx/graxia-federation@0.5.2
+  - @softistx/graxia-mcp@0.2.5
+
 ## 0.7.0
 
 ### Minor Changes
