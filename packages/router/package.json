@@ -1,6 +1,6 @@
 {
 	"name": "@softistx/graxia-router",
-	"version": "0.10.0",
+	"version": "0.10.1",
 	"description": "Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload",
 	"license": "MIT",
 	"type": "module",

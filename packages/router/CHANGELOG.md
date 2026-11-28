@@ -1,5 +1,12 @@
 # @softistx/graxia-router
 
+## 0.10.1
+
+### Patch Changes
+
+- 3d9f9db: `graxia-router dev` no longer waits for a subgraph that never answers when it stops: stopping cancels the SDL reads of a recomposition still running, instead of waiting for the subgraph's timeout (30 seconds by default).
+- 1affdad: Docs: the MCP guide says the 503 after `dispose()` has no `data.code`, documents that the MCP `drainMs` and `reload.drainMs` are independent timers, and covers a router not made by `createRouter` (`ready`, `fetch` and `refresh()` reject with a `GraxiaConfigError`, and `metadata()` throws it); troubleshooting gains the matching note.
+
 ## 0.10.0
 
 ### Minor Changes
