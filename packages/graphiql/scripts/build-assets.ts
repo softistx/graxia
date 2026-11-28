@@ -8,6 +8,7 @@
 import { realpathSync } from 'node:fs';
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { stripLocalFontRules } from './font-rules';
 
 const out = 'dist/assets';
 await rm(out, { recursive: true, force: true });
@@ -98,22 +99,19 @@ if (!result.success) {
  * path of the .ttf on the build machine>)`, which leaks the path and 404s at
  * run time (Bun's CSS bundler ignores `loader` for a `url()` it reaches by
  * `@import`; root cause not found). The two rules are the same font, so the
- * rule without a `data:` source is dropped. Any other non-`data:` `url(` fails
- * the build.
+ * rule without a `data:` source is dropped (see `font-rules.ts`); anything else
+ * non-`data:` fails the build. The CSS file's hash is computed before this strip,
+ * which is deterministic, so the name stays stable.
  */
 async function dropLocalFontRules(path: string): Promise<void> {
 	const css = await Bun.file(path).text();
-	const kept = css.replace(
-		/@font-face\{[^}]*?url\((?!["']?data:)[^)]*\)[^}]*\}/g,
-		'',
-	);
-	if (/url\((?!["']?data:|#)/.test(kept)) {
-		console.error(
-			`graphiql assets: ${path} still holds a url() that is not data:`,
-		);
+	try {
+		const kept = stripLocalFontRules(css);
+		if (kept !== css) await Bun.write(path, kept);
+	} catch (error) {
+		console.error(`graphiql assets: ${path}: ${(error as Error).message}`);
 		process.exit(1);
 	}
-	if (kept !== css) await Bun.write(path, kept);
 }
 
 const files: Record<string, { type: 'script' | 'style'; size: number }> = {};

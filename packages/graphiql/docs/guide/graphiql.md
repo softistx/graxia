@@ -77,7 +77,7 @@ subscription clients, Monaco and its three workers into hashed files.
 
 `dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, the three `worker-<editor|json|graphql>-<hash>.js`, their `.gz` variants and `manifest.json`.
 Assets are served with `Cache-Control: public, max-age=31536000, immutable` (the name carries the
-hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip variant with
+hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; connect-src 'self'` (on script and worker responses), and the gzip variant with
 `Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The main script is 6.1 MB raw (1.70 MB gzip), the stylesheet 1.05 MB raw (434 KB gzip, the editor
 font is inlined) and the three workers 0.31, 0.44 and 0.72 MB raw (97, 134 and 215 KB gzip): 2.58 MB gzip
 in all, loaded by a development page only.
