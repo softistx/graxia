@@ -348,6 +348,99 @@ describe('the ws client, ping and the byte bound', () => {
 		await server.stop();
 	});
 
+	/** A result of exactly `size` bytes as the socket receives it. */
+	const sized = (size: number) => {
+		const empty = JSON.stringify({
+			id: '1',
+			type: 'next',
+			payload: { data: { ticks: 1, pad: '' } },
+		});
+		return empty.replace(
+			'"pad":""',
+			`"pad":"${'x'.repeat(size - empty.length)}"`,
+		);
+	};
+
+	/** A ws server that sends `messages` on subscribe, then lets the test read. */
+	function sending(messages: string[]) {
+		let closed = false;
+		const server = serveWs(
+			(socket, message) => {
+				if (message.type === 'connection_init')
+					socket.send(JSON.stringify({ type: 'connection_ack' }));
+				if (message.type === 'subscribe')
+					for (const m of messages) socket.send(m);
+			},
+			() => {
+				closed = true;
+			},
+		);
+		return { server, closed: () => closed };
+	}
+
+	test('results read one by one never add up: the held bytes go down as they are read', async () => {
+		// Pairs of 450-byte results against 1000 bytes, each pair read before the next: they only fit if reading releases the bytes.
+		let sent: Bun.ServerWebSocket<unknown> | undefined;
+		const server = serveWs((socket, message) => {
+			if (message.type === 'connection_init')
+				socket.send(JSON.stringify({ type: 'connection_ack' }));
+			if (message.type === 'subscribe') sent = socket;
+		});
+		const upstream = await openWs(target(server.url), {
+			...request,
+			maxBufferedBytes: 1_000,
+		});
+		await until(() => sent !== undefined);
+		for (let round = 0; round < 3; round++) {
+			sent?.send(sized(450));
+			sent?.send(sized(450));
+			// Both are held before the first is read.
+			await Bun.sleep(60);
+			expect((await upstream.next()).done).toBe(false);
+			expect((await upstream.next()).done).toBe(false);
+		}
+		await upstream.close();
+		await server.stop();
+	});
+
+	test('the byte bound is inclusive: held + size equal to it is accepted', async () => {
+		const { server, closed } = sending([sized(500), sized(500)]);
+		const upstream = await openWs(target(server.url), {
+			...request,
+			maxBufferedBytes: 1_000,
+		});
+		await Bun.sleep(150);
+		expect(closed()).toBe(false);
+		expect((await upstream.next()).done).toBe(false);
+		expect((await upstream.next()).done).toBe(false);
+		await upstream.close();
+		await server.stop();
+	});
+
+	test('one byte past the bound is cut', async () => {
+		const { server, closed } = sending([sized(500), sized(501)]);
+		const upstream = await openWs(target(server.url), {
+			...request,
+			maxBufferedBytes: 1_000,
+		});
+		await until(closed);
+		await upstream.next();
+		await expect(upstream.next()).rejects.toThrow(/1000 bytes ahead/);
+		await server.stop();
+	});
+
+	test('after an oversized result is kept, the next message is cut', async () => {
+		const { server, closed } = sending([sized(2_000), sized(100)]);
+		const upstream = await openWs(target(server.url), {
+			...request,
+			maxBufferedBytes: 1_000,
+		});
+		await until(closed);
+		expect((await upstream.next()).done).toBe(false);
+		await expect(upstream.next()).rejects.toThrow(/1000 bytes ahead/);
+		await server.stop();
+	});
+
 	test('a result larger than the byte bound is kept when the client is caught up', async () => {
 		const big = JSON.stringify({
 			id: '1',

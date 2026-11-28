@@ -107,7 +107,7 @@ subscription {
   arrives when nothing is waiting is kept: only a client that is already behind is cut.
 - The `signal` the `onSubgraphRequest` hooks receive for a subscription is aborted when the client
   leaves, when the opening times out (`timeoutMs`), and when the upstream closes, as the signal of a
-  call over HTTP is.
+  call over HTTP is. A reopening (the age limit above) re-runs the hooks with a fresh signal.
 - No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a subscription that reached its subgraph's age limit (a `ws` socket closed with `4403`, an event stream ended with the `SUBGRAPH_TOKEN_EXPIRED` error), which is reopened (see above).
 
 ## Limits

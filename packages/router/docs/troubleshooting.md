@@ -381,7 +381,7 @@ A `ws` subgraph sent results faster than the client reads them, and 1000 are wai
 
 ### The \<name> subscription is more than 8388608 bytes ahead of its client. (`SUBGRAPH_UNAVAILABLE`)
 
-The same bound counted in bytes: a `ws` subgraph sent results faster than the client reads them, and their messages add up to more than 8 MiB (8388608 bytes) while the client has read none of them past the first. The router closes the upstream socket instead of holding more, and the stream ends with this error. A result larger than the bound that arrives when nothing is waiting is kept: only a client that is already behind is cut. Read the stream faster, or send smaller events (fewer fields, a sample instead of every change).
+The same bound counted in bytes: a `ws` subgraph sent results faster than the client reads them, and the results it has not read yet add up to more than 8 MiB (8388608 bytes). The router closes the upstream socket instead of holding more, and the stream ends with this error. A result larger than the bound that arrives when nothing is waiting is kept: only a client that is already behind is cut. Read the stream faster, or send smaller events (fewer fields, a sample instead of every change).
 
 ### The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
 
