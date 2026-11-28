@@ -165,3 +165,5 @@ fix, exit code `2` (see [troubleshooting](../troubleshooting.md)).
 `SIGINT` (Ctrl-C) and `SIGTERM` stop, in order: the watchers, the event stream, the listener, the router,
 and each subgraph process (`SIGTERM`, then `SIGKILL` after 5 seconds). A second signal kills every subgraph process with `SIGKILL` and exits `1` at once. A
 signal during startup cancels it the same way.
+A stop also cancels the SDL reads of a recomposition still running, so it never waits for a subgraph that does
+not answer to time out.
