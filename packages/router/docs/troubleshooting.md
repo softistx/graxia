@@ -403,7 +403,15 @@ The same bound counted in bytes: a `ws` subgraph sent results faster than the cl
 
 ### The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
 
-A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
+A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Right after enabling `signing.bindSocketOperation`, a subgraph on a `@softistx/graxia-federation` without v3 tokens refuses every socket with 4401: upgrade the subgraphs first ([rollout](./guide/router-security.md#rollout-of-bound-sockets)). Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
+
+### signing.bindSocketOperation must be true or false, not … (`GraxiaConfigError`)
+
+`signing.bindSocketOperation` holds another value (`1`, `'yes'`, …) and is refused when the router is created. Use `true` or `false`.
+
+### signing.bindSocketOperation needs signing.version 2 (`GraxiaConfigError`)
+
+A socket token tied to its operation (v3) also covers the upgrade headers, which a v1 token does not, so `signing: { version: 1, bindSocketOperation: true }` is refused when the router is created. Keep `signing.version` at 2, the default, or turn `bindSocketOperation` off.
 
 ### subgraphs.\<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)
 

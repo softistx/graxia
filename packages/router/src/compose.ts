@@ -13,7 +13,7 @@ import {
 	resolveSubgraphs,
 	type SubgraphOptions,
 } from './resolve';
-import type { Signer } from './security/sign';
+import type { Signer } from './security/signer';
 import { readSubgraphs } from './subgraphs';
 
 const NO_SOURCE =

@@ -4,6 +4,7 @@ import { subgraphAuth } from '@softistx/graxia-federation';
 import { createRouter } from '../create-router';
 import { inProcessFixture } from '../in-process.test-util';
 import { defineRouterPlugin } from '../plugins/define';
+import { signerOf } from './signer';
 
 const TOKEN = 'x-graxia-subgraph-token';
 const old = { kid: '2026-10', secret: 'o'.repeat(32) };
@@ -568,5 +569,65 @@ describe('end to end with subgraphAuth', () => {
 		await expect(stale.ready).rejects.toThrow('SUBGRAPH_TOKEN_INVALID');
 		await stale.dispose();
 		await strict.dispose();
+	});
+});
+
+describe('signing.bindSocketOperation', () => {
+	const SUBSCRIBE = JSON.stringify({
+		query: 'subscription Joined($r: String) { userJoined { id } }',
+		operationName: 'Joined',
+		variables: { b: 1, a: 2 },
+	});
+	const call = {
+		ws: true,
+		headers: new Headers({ accept: 'application/json' }),
+	};
+
+	test('signs a v3 socket token over the subscribe payload', async () => {
+		const sign = signerOf(old, { bindSocketOperation: true });
+		const token = (await sign?.('feed', SUBSCRIBE, call)) ?? '';
+		expect(token).toStartWith('v3.');
+		// SHA-256 of the canonical {operationName, query, variables}, computed
+		// outside the router (node:crypto).
+		expect(token.split('.').at(-2)).toBe(
+			'UcO7dEIJKduJQyWiTh3Q-xxyGqyilLIaqDXisRvdvtQ',
+		);
+		// A call over HTTP is unchanged.
+		expect(await sign?.('feed', '{}', { headers: call.headers })).toStartWith(
+			'v2.',
+		);
+	});
+
+	test('a socket without upgrade headers is still bound, never an unbound v2 token', async () => {
+		const sign = signerOf(old, { bindSocketOperation: true });
+		const token = (await sign?.('feed', SUBSCRIBE, { ws: true })) ?? '';
+		expect(token).toStartWith('v3.');
+	});
+
+	test('is off by default: a socket token stays v2', async () => {
+		const sign = signerOf(old, undefined);
+		expect(await sign?.('feed', SUBSCRIBE, call)).toStartWith('v2.');
+	});
+
+	test('needs a v2 token: version 1 throws a GraxiaConfigError', () => {
+		expect(() =>
+			createRouter({
+				subgraphs: { users: { url: 'http://users.local/graphql' } },
+				keys: old,
+				signing: { version: 1, bindSocketOperation: true },
+				onUnexpected: false,
+			}),
+		).toThrow(GraxiaConfigError);
+	});
+
+	test.each([1, 'yes'])('%p is not a boolean', (value) => {
+		expect(() =>
+			createRouter({
+				subgraphs: { users: { url: 'http://users.local/graphql' } },
+				keys: old,
+				signing: { bindSocketOperation: value as unknown as boolean },
+				onUnexpected: false,
+			}),
+		).toThrow(GraxiaConfigError);
 	});
 });

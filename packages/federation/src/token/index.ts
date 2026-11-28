@@ -8,6 +8,8 @@ export {
 } from './headers';
 export type { SubgraphKey, SubgraphKeySet, SubgraphKeys } from './keys';
 export { assertSigningKey } from './keys';
+export type { OperationParams } from './operation';
+export { operationDigest } from './operation';
 export { MAX_TOKEN_LENGTH } from './parse';
 export type { SubgraphTokenSubject, TokenVersion } from './payload';
 export { SUBGRAPH_TOKEN_HEADER, SUBGRAPH_TOKEN_PARAM } from './payload';

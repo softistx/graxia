@@ -76,6 +76,15 @@ export interface SubgraphAuthOptions {
 	 * v2 (`signing.version`, 2 by default in the router).
 	 */
 	minTokenVersion?: 1 | 2 | undefined;
+	/**
+	 * Takes a socket only when its token is bound to one operation (a v3
+	 * token, signed by a router with `signing.bindSocketOperation`): a socket
+	 * with a v1 or v2 token is closed with 4401 at `connection_init`. Off by
+	 * default, so a router that does not bind yet keeps working; a v3 token is
+	 * enforced either way (its one operation, once). Turn it on once every
+	 * router binds; a later minor makes it the default.
+	 */
+	requireBoundSockets?: boolean | undefined;
 	/** The largest body hashed, in bytes; a larger signed body is refused. 1 MiB by default: keep it at the instance's `limits.bodyBytes`. */
 	maxBodyBytes?: number | undefined;
 	/**
@@ -103,6 +112,7 @@ export interface ResolvedSubgraphAuth {
 	maxBodyBytes: number;
 	signedHeaders: readonly string[];
 	minTokenVersion: 1 | 2;
+	requireBoundSockets: boolean;
 	onRefused: SubgraphAuthOptions['onRefused'];
 	now: () => number;
 }
@@ -126,6 +136,12 @@ export function resolveSubgraphAuth(
 	if (minTokenVersion !== 1 && minTokenVersion !== 2) {
 		throw new GraxiaConfigError(
 			`subgraphAuth: "minTokenVersion" is 1 or 2, not ${JSON.stringify(minTokenVersion)}.`,
+		);
+	}
+	const { requireBoundSockets = false } = options;
+	if (typeof requireBoundSockets !== 'boolean') {
+		throw new GraxiaConfigError(
+			`subgraphAuth: "requireBoundSockets" is true or false, not ${JSON.stringify(requireBoundSockets)}.`,
 		);
 	}
 	if (protect !== 'all' && protect !== 'federation') {
@@ -165,6 +181,7 @@ export function resolveSubgraphAuth(
 		maxBodyBytes,
 		signedHeaders,
 		minTokenVersion,
+		requireBoundSockets,
 		onRefused: options.onRefused,
 		now: options.now ?? Date.now,
 	};

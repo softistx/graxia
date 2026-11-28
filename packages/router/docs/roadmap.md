@@ -4,6 +4,10 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Now
 
+## Next
+
+- `signing.bindSocketOperation` defaults to `true`: a `ws` subscription token covers its operation. Subgraphs need a `@softistx/graxia-federation` with v3 tokens first.
+
 ## Later
 
 - `@defer` and `@stream` inside a subgraph: a subgraph's own fields arrive together today, and `@stream` on a root field is refused by the router with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`.

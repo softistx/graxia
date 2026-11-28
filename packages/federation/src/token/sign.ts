@@ -7,19 +7,33 @@ import {
 	UNREADABLE_HEADERS,
 } from './headers';
 import { hmacKey, type SubgraphKey, type SubgraphKeySet } from './keys';
+import { type OperationParams, operationDigest } from './operation';
 import {
 	assertName,
 	type SubgraphTokenSubject,
 	signedBytes,
 	TOKEN_VERSION,
 	TOKEN_VERSION_2,
+	TOKEN_VERSION_3,
 } from './payload';
 
 /** How long a token lives when `ttlSeconds` is not given. */
 export const DEFAULT_TOKEN_TTL_SECONDS = 30;
 
+/**
+ * What the token is signed for: a body, or a WebSocket. Only a WebSocket
+ * takes an `operation`: with `ws: true` and `coverHeaders`, it binds the token
+ * to this one operation (the `subscribe` message's `query`, `operationName`
+ * and `variables`), which makes it a v3 token
+ * (`v3.<kid>.<exp>[.<nonce>].<hdrs>.<op>.<sig>`). A subgraph then opens the
+ * socket for that operation only, and once.
+ */
+type Subject =
+	| { body: string | Uint8Array; ws?: never; operation?: never }
+	| { ws: true; body?: never; operation?: OperationParams | undefined };
+
 /** The options every token takes. */
-type CommonOptions = SubgraphTokenSubject & {
+type CommonOptions = {
 	/** The subgraph the call goes to, as the subgraph names itself in `subgraphAuth({ name })`. */
 	name: string;
 	/** The key to sign with; of a key set, `current`. */
@@ -54,10 +68,15 @@ type Coverage =
 			coverHeaders: readonly [];
 			headers?: HeaderSource | undefined;
 	  }
-	| { coverHeaders?: undefined; headers?: HeaderSource | undefined };
+	| {
+			coverHeaders?: undefined;
+			headers?: HeaderSource | undefined;
+			/** An `operation` needs `coverHeaders` (an empty list is fine). */
+			operation?: never;
+	  };
 
 /** Options of {@link signSubgraphToken}. */
-export type SignSubgraphTokenOptions = CommonOptions & Coverage;
+export type SignSubgraphTokenOptions = CommonOptions & Subject & Coverage;
 
 function nonceOf(option: boolean | string | undefined): string | undefined {
 	if (option === undefined || option === false) return undefined;
@@ -76,6 +95,11 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
 	return option;
 }
 
+function versionOf(covered: unknown, operation: unknown): string {
+	if (operation !== undefined) return TOKEN_VERSION_3;
+	return covered === undefined ? TOKEN_VERSION : TOKEN_VERSION_2;
+}
+
 /**
  * Signs one call from the router to a subgraph. The token is
  * `v1.<kid>.<exp>.<sig>`, or `v1.<kid>.<exp>.<nonce>.<sig>` with a nonce
@@ -87,7 +111,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
  * `x-graxia-subgraph-token` header, with the body exactly as signed.
  *
  * A WebSocket has no body when it opens: sign `{ ws: true }` and send the
- * token as `graxiaSubgraphToken` in the `connection_init` payload.
+ * token as `graxiaSubgraphToken` in the `connection_init` payload. Add
+ * `operation` (and `coverHeaders`) to bind it to the one subscription it
+ * opens.
  *
  * @example
  * const body = JSON.stringify({ query: '{ _service { sdl } }' });
@@ -99,8 +125,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
  * });
  * @throws {GraxiaConfigError} on a name or a key id that is not one line, a
  * secret under 32 bytes, a `ttlSeconds` that is not a positive number, a
- * nonce outside the base64url alphabet, or a `coverHeaders` that is not up to
- * 32 header names (or has no `headers` to read them from).
+ * nonce outside the base64url alphabet, a `coverHeaders` that is not up to
+ * 32 header names (or has no `headers` to read them from), or an `operation`
+ * without `ws: true` or without `coverHeaders`.
  */
 export async function signSubgraphToken(
 	options: SignSubgraphTokenOptions,
@@ -128,8 +155,17 @@ export async function signSubgraphToken(
 			'"coverHeaders" needs "headers": the values of the covered headers are read from them.',
 		);
 	}
+	if (options.operation !== undefined && (!options.ws || !covered)) {
+		throw new GraxiaConfigError(
+			'An "operation" binds a WebSocket token: sign it with "ws: true" and "coverHeaders" (an empty list is fine).',
+		);
+	}
+	const operation =
+		options.operation === undefined
+			? undefined
+			: await operationDigest(options.operation);
 	const bytes = await signedBytes(
-		{ kid: key.kid, name, exp, nonce, headers: covered },
+		{ kid: key.kid, name, exp, nonce, headers: covered, operation },
 		subject,
 		options.headers,
 	).catch((error: unknown) => {
@@ -142,11 +178,12 @@ export async function signSubgraphToken(
 	});
 	const signature = await crypto.subtle.sign('HMAC', secret, bytes);
 	return [
-		covered === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
+		versionOf(covered, operation),
 		toBase64Url(toBytes(key.kid)),
 		String(exp),
 		...(nonce === undefined ? [] : [nonce]),
 		...(covered === undefined ? [] : [encodeNames(covered)]),
+		...(operation === undefined ? [] : [operation]),
 		toBase64Url(new Uint8Array(signature)),
 	].join('.');
 }

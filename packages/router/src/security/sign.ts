@@ -1,16 +1,10 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import {
-	assertSigningKey,
 	isHeaderName,
 	MAX_COVERED_HEADERS,
 	MAX_HEADER_NAME_LENGTH,
 	SUBGRAPH_TOKEN_HEADER,
-	type SubgraphKey,
-	type SubgraphKeySet,
-	signSubgraphToken,
 } from '@softistx/graxia-federation/token';
-import { upgradeHeaders } from '../executor/upgrade-headers';
-import type { RouterPlugin } from '../plugins/types';
 import { HOP_BY_HOP_HEADERS, type Propagation } from './propagate';
 
 /** The `signing` option: how the router signs its calls when it has `keys`. */
@@ -36,6 +30,16 @@ export interface SigningOptions {
 	 * a skipped header is one a forger can change on a captured call.
 	 */
 	skipHeaders?: readonly string[];
+	/**
+	 * Binds the token of a WebSocket upstream to the one subscription it opens
+	 * (a v3 token: the digest of the query, operation name and variables), so
+	 * a captured token opens nothing else. Needs `version: 2`. Off by default:
+	 * a subgraph on an older `@softistx/graxia-federation` refuses a v3 token,
+	 * so update the subgraphs first, then turn it on (and set
+	 * `subgraphAuth({ requireBoundSockets: true })` on them). HTTP calls are
+	 * unchanged.
+	 */
+	bindSocketOperation?: boolean;
 }
 
 /** What a call adds to the body it signs. */
@@ -99,7 +103,7 @@ function skipOf(value: unknown): Set<string> {
 }
 
 /** The `signing` option, checked. */
-function signingOf(signing: unknown) {
+export function signingOf(signing: unknown) {
 	if (signing !== undefined && (typeof signing !== 'object' || !signing))
 		throw new GraxiaConfigError(
 			'The signing option of createRouter must be an object, such as { ttlSeconds: 30 }.',
@@ -108,7 +112,16 @@ function signingOf(signing: unknown) {
 		ttlSeconds,
 		version = 2,
 		skipHeaders,
+		bindSocketOperation = false,
 	} = (signing ?? {}) as SigningOptions;
+	if (typeof bindSocketOperation !== 'boolean')
+		throw new GraxiaConfigError(
+			`signing.bindSocketOperation must be true or false, not ${JSON.stringify(bindSocketOperation)}.`,
+		);
+	if (bindSocketOperation && version === 1)
+		throw new GraxiaConfigError(
+			'signing.bindSocketOperation needs signing.version 2: a socket token that is bound to its operation also covers the upgrade headers.',
+		);
 	if (version !== 1 && version !== 2)
 		throw new GraxiaConfigError(
 			`signing.version must be 1 or 2, not ${JSON.stringify(version)}.`,
@@ -123,7 +136,7 @@ function signingOf(signing: unknown) {
 			'signing.ttlSeconds must be a positive number of seconds, such as 30.',
 		);
 	const skip = skipOf(skipHeaders);
-	return { ttlSeconds, version, skip } as const;
+	return { ttlSeconds, version, skip, bindSocketOperation } as const;
 }
 
 /**
@@ -160,75 +173,4 @@ export function assertCoverage(
 				`The calls to ${subgraph ? `the ${subgraph} subgraph` : 'a subgraph'} would be signed over ${names.size} headers; a v2 token covers at most ${MAX_COVERED_HEADERS}. Add some to signing.skipHeaders, propagate fewer headers, or set signing.version to 1.`,
 			);
 	}
-}
-
-/**
- * Signs the body of a call to the named subgraph: the token of
- * `x-graxia-subgraph-token`. Each token has its own nonce. For a socket
- * (`ws`) the token covers the connection, not a body: it goes in the
- * `connection_init` payload. A v2 token also covers `call.headers`.
- */
-export type Signer = (
-	subgraph: string,
-	body: string,
-	call?: SignCall,
-) => Promise<string>;
-
-/**
- * The signer of the `keys` and `signing` options: a token signed with the
- * current key, with a nonce of its own, so a subgraph that keeps a nonce
- * cache accepts it once. A key that cannot sign and a wrong `signing` are
- * refused here, when the router is created.
- */
-export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
-	const { ttlSeconds, version, skip } = signingOf(signing);
-	if (keys === undefined) {
-		if (signing === undefined) return undefined;
-		throw new GraxiaConfigError(
-			'The signing option of createRouter needs the keys option: without a key no call is signed.',
-		);
-	}
-	if (typeof keys !== 'object' || keys === null)
-		throw new GraxiaConfigError(
-			'The keys option of createRouter must be a subgraph key, { kid, secret }, or a key set, { current, previous? }.',
-		);
-	const key = keys as SubgraphKey | SubgraphKeySet;
-	assertSigningKey(key);
-	return (name, body, call) => {
-		const subject = call?.ws ? { ws: true as const } : { body };
-		const common = { name, key, ttlSeconds, nonce: true } as const;
-		if (version === 1) return signSubgraphToken({ ...common, ...subject });
-		// A v2 token covers the call's headers (a socket's: its upgrade's).
-		return signSubgraphToken(
-			call?.headers
-				? {
-						...common,
-						...subject,
-						coverHeaders: signedNames(call.headers, skip),
-						headers: call.headers,
-					}
-				: { ...common, ...subject, coverHeaders: [] },
-		);
-	};
-}
-
-/**
- * The router's last built-in around a subgraph call: it runs after the
- * `onSubgraphRequest` hook of every plugin and sets the token over the body
- * the call sends, so no hook forges or replaces it. Each attempt of a call is
- * signed again: a retry carries a new nonce.
- */
-export function signing(sign: Signer): RouterPlugin {
-	return {
-		name: 'router:sign',
-		async onSubgraphRequest({ subgraph, body, headers, transport }) {
-			headers.set(
-				SUBGRAPH_TOKEN_HEADER,
-				await sign(subgraph, body, {
-					ws: transport === 'ws',
-					headers: transport === 'ws' ? upgradeHeaders(headers) : headers,
-				}),
-			);
-		},
-	};
 }

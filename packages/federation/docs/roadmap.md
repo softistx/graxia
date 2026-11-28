@@ -6,12 +6,17 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
 
 Nothing is in progress.
 
+## Next
+
+- `subgraphAuth({ requireBoundSockets })` defaults to `true`: a WebSocket token that is not tied to its operation is refused.
+
 ## Not planned
 
 - Federation v1 schemas (no `@link`).
 
 ## Shipped
 
+- **A WebSocket token bound to its operation (token v3)** — `signSubgraphToken` takes `operation` with `ws: true` and `coverHeaders`, `operationDigest` computes the digest, and `subgraphAuth` opens that one operation, once per socket; `requireBoundSockets` refuses sockets that are not bound. See [the guide](./guide/securing-a-subgraph.md#a-socket-token-bound-to-its-operation-v3).
 - **Signed headers (token v2)** — `signSubgraphToken` takes `headers` and `coverHeaders`, `verifySubgraphToken` reads v1 and v2, and `subgraphAuth` takes `signedHeaders` and `minTokenVersion`, for HTTP and for a WebSocket's upgrade headers. See [the guide](./guide/securing-a-subgraph.md#signed-headers-v2).
 - **0.1.0, the first release**
   - **Subgraph schema** — `createSubgraphSchema` builds a federation v2 subgraph from SDL with its `@link`

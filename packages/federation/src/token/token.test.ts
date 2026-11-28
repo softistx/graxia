@@ -6,6 +6,7 @@ import {
 	DEFAULT_SKEW_SECONDS,
 	DEFAULT_TOKEN_TTL_SECONDS,
 	FEDERATION_ERROR_CODES,
+	operationDigest,
 	type SubgraphKey,
 	type SubgraphTokenVerdict,
 	signSubgraphToken,
@@ -352,4 +353,191 @@ test('the three codes are listed', () => {
 		'SUBGRAPH_TOKEN_INVALID',
 		'SUBGRAPH_TOKEN_EXPIRED',
 	]);
+});
+
+describe('a WebSocket token bound to its operation (v3)', () => {
+	const headers = new Headers({ 'x-tenant': 'a' });
+	const operation = { query: '{ hello }', variables: { b: 1, a: 2 } };
+	const sign = (over: { nonce?: string } = {}) =>
+		signSubgraphToken({
+			name: 'products',
+			key,
+			ws: true,
+			operation,
+			coverHeaders: ['x-tenant'],
+			headers,
+			now,
+			...over,
+		});
+	const verify = (
+		token: unknown,
+		over: Partial<Parameters<typeof verifySubgraphToken>[1]> = {},
+	) =>
+		verifySubgraphToken(token, {
+			name: 'products',
+			keys: { current: key },
+			ws: true,
+			headers,
+			now,
+			...over,
+		} as Parameters<typeof verifySubgraphToken>[1]);
+
+	test('signs v3 and the verdict carries the operation digest', async () => {
+		const token = await sign();
+		expect(token).toStartWith('v3.');
+		const verdict = await verify(token);
+		expect(verdict).toMatchObject({
+			ok: true,
+			version: 3,
+			operation: await operationDigest(operation),
+		});
+	});
+
+	test('a swapped operation segment breaks the signature', async () => {
+		const parts = (await sign()).split('.');
+		const other = await operationDigest({ query: '{ other }' });
+		parts[parts.length - 2] = other;
+		expect(refusalOf(await verify(parts.join('.'))).code).toBe(
+			'SUBGRAPH_TOKEN_INVALID',
+		);
+	});
+
+	test('a v3 token is invalid for a body', async () => {
+		const verdict = refusalOf(
+			await verifySubgraphToken(await sign(), {
+				name: 'products',
+				keys: { current: key },
+				body,
+				headers,
+				now,
+			}),
+		);
+		expect(verdict.code).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('signing an operation with a body is a configuration error', async () => {
+		await expect(
+			// @ts-expect-error an operation binds a WebSocket, not a body
+			signSubgraphToken({
+				name: 'products',
+				key,
+				body,
+				operation,
+				coverHeaders: [],
+			}),
+		).rejects.toBeInstanceOf(GraxiaConfigError);
+	});
+
+	test('signing an operation without coverHeaders is a configuration error', async () => {
+		await expect(
+			// @ts-expect-error an operation needs coverHeaders (an empty list is fine)
+			signSubgraphToken({ name: 'products', key, ws: true, operation }),
+		).rejects.toBeInstanceOf(GraxiaConfigError);
+	});
+
+	test('a nonce is carried and verified', async () => {
+		const verdict = await verify(await sign({ nonce: 'abc' }));
+		expect(verdict).toMatchObject({ ok: true, nonce: 'abc', version: 3 });
+	});
+});
+
+describe('bound tokens: vectors', () => {
+	// Computed outside this package with node:crypto (see the comments); a
+	// change here is a change of the wire format.
+	const fixed = {
+		name: 'products',
+		key,
+		nonce: 'bm9uY2UtMQ',
+		now,
+		coverHeaders: ['x-tenant'],
+		headers: new Headers({ 'x-tenant': 'a' }),
+	};
+	const operation = {
+		operationName: 'Q',
+		query: 'query Q($a: Int) { a(x: $a) }',
+		variables: { z: '\u00e9', a: [1, { c: null, b: 2 }] },
+	};
+
+	test('a v2 token with a nonce and a covered header', async () => {
+		expect(await signSubgraphToken({ ...fixed, body })).toBe(
+			'v2.MjAyNi0xMQ.1800000030.bm9uY2UtMQ.eC10ZW5hbnQ.YZmo9G-pjW57QnYpgq1Oc-HZ1Uamy99ptc-Z4QFLdpI',
+		);
+	});
+
+	test('a v3 token over an operation', async () => {
+		expect(await signSubgraphToken({ ...fixed, ws: true, operation })).toBe(
+			'v3.MjAyNi0xMQ.1800000030.bm9uY2UtMQ.eC10ZW5hbnQ.-fBrLvHQ0HKImpGiLjiM-rRenoBIYASCRXCAP89sZFc.QD-oFlMOEVAab952muhExhOGxCvcIR_kKTNOBBKhUhc',
+		);
+	});
+
+	test('an operation digest with nested variables and an operation name', async () => {
+		// SHA-256 of {"operationName":"Q","query":"query Q($a: Int) { a(x: $a) }","variables":{"a":[1,{"b":2,"c":null}],"z":"é"}}
+		expect(await operationDigest(operation)).toBe(
+			'-fBrLvHQ0HKImpGiLjiM-rRenoBIYASCRXCAP89sZFc',
+		);
+		// SHA-256 of {"operationName":null,"query":"subscription { tick }","variables":{}}
+		expect(await operationDigest({ query: 'subscription { tick }' })).toBe(
+			'ruCVqLwVrr_Q0DDxV3FYAFARVhCH65yk978Y42949N0',
+		);
+	});
+
+	test('an operation segment of 42 characters is invalid', async () => {
+		const parts = (
+			await signSubgraphToken({ ...fixed, ws: true, operation })
+		).split('.');
+		parts[parts.length - 2] = (parts[parts.length - 2] ?? '').slice(0, 42);
+		const verdict = await verifySubgraphToken(parts.join('.'), {
+			name: 'products',
+			keys: { current: key },
+			ws: true,
+			headers: fixed.headers,
+			now,
+		});
+		expect(refusalOf(verdict).code).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(refusalOf(verdict).reason).toContain('43 characters');
+	});
+});
+
+describe('operationDigest', () => {
+	test('is 43 base64url characters and stable', async () => {
+		const digest = await operationDigest({ query: '{ a }' });
+		expect(digest).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(await operationDigest({ query: '{ a }' })).toBe(digest);
+	});
+
+	test('ignores key order and treats absent, null and empty variables alike', async () => {
+		const first = await operationDigest({
+			query: '{ a }',
+			variables: { x: { b: 1, a: [1, 2] }, y: 'z' },
+		});
+		const second = await operationDigest({
+			variables: { y: 'z', x: { a: [1, 2], b: 1 } },
+			query: '{ a }',
+		});
+		expect(second).toBe(first);
+		const bare = await operationDigest({ query: '{ a }' });
+		expect(await operationDigest({ query: '{ a }', variables: {} })).toBe(bare);
+		expect(
+			await operationDigest({
+				query: '{ a }',
+				variables: null as unknown as undefined,
+			}),
+		).toBe(bare);
+	});
+
+	test('differs on the operation name, the query and the variables', async () => {
+		const base = await operationDigest({ query: '{ a }' });
+		expect(
+			await operationDigest({ query: '{ a }', operationName: 'A' }),
+		).not.toBe(base);
+		expect(await operationDigest({ query: '{ b }' })).not.toBe(base);
+		expect(
+			await operationDigest({ query: '{ a }', variables: { x: 1 } }),
+		).not.toBe(base);
+		expect(
+			await operationDigest({ query: '{ a }', variables: { x: [1, 2] } }),
+		).not.toBe(
+			await operationDigest({ query: '{ a }', variables: { x: [2, 1] } }),
+		);
+	});
 });

@@ -16,6 +16,8 @@ export type Standing =
 			signed: true;
 			/** The token's expiry, in seconds since the epoch; it gates acceptance only, a socket's deadline does not follow it. */
 			exp: number;
+			/** The digest of the one operation a v3 socket token opens; `undefined` for an unbound token. */
+			operation?: string;
 	  }
 	| { signed: false; refusal: Refusal };
 
@@ -38,7 +40,13 @@ async function spendNonce(
 	verdict: Extract<SubgraphTokenVerdict, { ok: true }>,
 ): Promise<Standing> {
 	const { nonces } = config;
-	const signed: Standing = { signed: true, exp: verdict.exp };
+	const signed: Standing = {
+		signed: true,
+		exp: verdict.exp,
+		...(verdict.operation === undefined
+			? {}
+			: { operation: verdict.operation }),
+	};
 	if (!nonces) return signed;
 	if (verdict.nonce === undefined) {
 		return refused({
@@ -84,6 +92,26 @@ function tooOld(config: ResolvedSubgraphAuth, { parsed }: OpenedToken) {
 	});
 }
 
+/** A refusal when the token is bound to an operation: only a socket opens one. */
+function socketOnly({ parsed }: OpenedToken) {
+	if (parsed.version < 3) return undefined;
+	return refused({
+		code: 'SUBGRAPH_TOKEN_INVALID',
+		reason: 'a v3 token binds a WebSocket to one operation, not a body',
+		fix: 'A v3 token opens one subscription over a WebSocket: send an HTTP call with a v1 or v2 token.',
+	});
+}
+
+/** A refusal when `requireBoundSockets` is on and the socket's token is not bound to an operation. */
+function unbound(config: ResolvedSubgraphAuth, { parsed }: OpenedToken) {
+	if (!config.requireBoundSockets || parsed.version === 3) return undefined;
+	return refused({
+		code: 'SUBGRAPH_TOKEN_INVALID',
+		reason: `the token is v${parsed.version} and this subgraph takes sockets bound to an operation only (requireBoundSockets)`,
+		fix: 'This subgraph takes a socket token bound to its operation: sign the router with signing.bindSocketOperation, or sign with signSubgraphToken({ ws: true, operation, coverHeaders, headers }).',
+	});
+}
+
 /** A refusal when a `signedHeaders` entry is on the request and the token does not cover it. */
 function uncovered(
 	config: ResolvedSubgraphAuth,
@@ -121,7 +149,9 @@ export async function checkHttp(
 	}
 	// What the token says is enough to refuse: no body is read and no hash taken.
 	const stale =
-		tooOld(config, opened) ?? uncovered(config, opened, request.headers);
+		socketOnly(opened) ??
+		tooOld(config, opened) ??
+		uncovered(config, opened, request.headers);
 	if (stale) return stale;
 	const body = await readBody(request, config.maxBodyBytes);
 	if (!body) {
@@ -185,7 +215,10 @@ async function checkSocket(
 		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
 	// The token covers the upgrade request's headers, as an HTTP call's covers its own.
-	const stale = tooOld(config, opened) ?? uncovered(config, opened, upgrade);
+	const stale =
+		tooOld(config, opened) ??
+		unbound(config, opened) ??
+		uncovered(config, opened, upgrade);
 	if (stale) return stale;
 	return standingOf(
 		config,
