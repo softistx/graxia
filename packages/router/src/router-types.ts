@@ -19,16 +19,17 @@ import type { CheckSubgraphs } from './subgraphs';
 import type { ReloadResult } from './supergraph/swap';
 
 /** The options of `router.serve`: core's, and `routes` for the paths the router does not own. */
-export type RouterServeOptions = GraxiaServeOptions & {
-	/**
-	 * Extra routes mounted on the router's own port, such as `/mcp`: Bun's
-	 * `routes` (a handler, a method map, a `Response`). The socket upgrade of
-	 * `/graphql` stays, and so do the health probes. A route on a path of the
-	 * router (its `path`, its probes) or a wildcard that covers one is refused
-	 * with a `GraxiaConfigError`.
-	 */
-	routes?: ServeRoutes;
-};
+export type RouterServeOptions<R extends string = string> =
+	GraxiaServeOptions & {
+		/**
+		 * Extra routes mounted on the router's own port, such as `/mcp`: Bun's
+		 * `routes` (a handler, a method map, a `Response`). The socket upgrade of
+		 * `/graphql` stays, and so do the health probes. A route on a path of the
+		 * router (its `path`, its probes) or a wildcard that covers one is refused
+		 * with a `GraxiaConfigError`.
+		 */
+		routes?: ServeRoutes<R>;
+	};
 
 export type PluginList = NonNullable<GraxiaOptions['plugins']>;
 
@@ -65,8 +66,8 @@ export interface Router<HostCtx extends object = Record<never, never>>
 	 * `graphql-transport-ws`), the `health` probes, and the `routes` the host
 	 * adds, such as `/mcp` from `routerMcp`, on one port.
 	 */
-	serve(
-		...options: OptionsArg<HostCtx, RouterServeOptions>
+	serve<R extends string = string>(
+		...options: OptionsArg<HostCtx, RouterServeOptions<R>>
 	): Bun.Server<GraxiaSocketData>;
 	/**
 	 * The plan of a query or a mutation, without fetching anything: the steps

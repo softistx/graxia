@@ -1,9 +1,12 @@
 import { GraxiaConfigError, type GraxiaSocketData } from '@softistx/graxia';
 
 /** The `routes` option of `router.serve`: Bun's `routes`, a record of path to handler, method map, `Response` or static file. */
-export type ServeRoutes = Bun.Serve.Routes<GraxiaSocketData, string>;
+export type ServeRoutes<R extends string = string> = Bun.Serve.Routes<
+	GraxiaSocketData,
+	R
+>;
 
-/** The path the router serves GraphQL on when `path` is not set. */
+/** The path the router serves GraphQL on when `path` is not set: a copy of core's default (AGENTS.md, "Deliberate duplication"). */
 const DEFAULT_PATH = '/graphql';
 
 /** The paths the router answers itself: GraphQL (HTTP, SSE and the socket upgrade) and the health probes. */
@@ -17,18 +20,18 @@ export function reservedPaths(
 	];
 }
 
-/** The pattern of a Bun route as a regular expression: `:name` is one segment, a trailing `*` is the rest. */
+/** The pattern of a Bun route as a regular expression: `:name` is one segment, a final `/*` segment is the rest; any other `*` is a literal. */
 function matcherOf(pattern: string): RegExp {
-	const source = pattern
-		.split('/')
+	const parts = pattern.split('/');
+	const last = parts.length > 1 && parts[parts.length - 1] === '*';
+	const source = (last ? parts.slice(0, -1) : parts)
 		.map((part) =>
 			part.startsWith(':')
 				? '[^/]+'
-				: part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'),
+				: part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
 		)
-		.join('/')
-		.replace(/\*$/, '.*');
-	return new RegExp(`^${source}$`);
+		.join('/');
+	return new RegExp(`^${source}${last ? '/.*' : ''}$`);
 }
 
 /**

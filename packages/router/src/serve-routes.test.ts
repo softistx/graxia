@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '@softistx/graxia';
 import { createRouter } from './create-router';
+import { serveRaw } from './fixtures.test-util';
 import { bodyOf, rpc } from './mcp/fixtures.test-util';
 import { routerMcp } from './mcp/router-mcp';
+import { USERS } from './subgraphs.test-util';
 import { startStack } from './subscriptions.test-util';
 import { subscribeWs } from './subscriptions-client.test-util';
 import { until } from './supergraph/versions.test-util';
@@ -129,5 +131,97 @@ describe('serve({ routes })', () => {
 		expect(
 			await (await fetch(`http://127.0.0.1:${server.port}/graphql`)).text(),
 		).toBe('mine');
+	});
+	test('refuses a route that does not start with a slash', async () => {
+		await using router = createRouter({
+			supergraph: stack.sdl,
+			onUnexpected: false,
+		});
+		expect(() =>
+			router.serve({ port: 0, routes: { mcp: () => new Response('x') } }),
+		).toThrow(/serve\.routes: "mcp" must be a path that starts with "\/"/);
+	});
+
+	test('accepts routes that do not cover a path of the router', async () => {
+		await using router = createRouter({
+			supergraph: stack.sdl,
+			onUnexpected: false,
+			health: true,
+		});
+		const handler = () => new Response('x');
+		for (const path of [
+			'/:a/*',
+			'/graphql/*',
+			'/graphql/',
+			'/mcp/:id',
+			'/graphql*',
+			'/gr*',
+			'/mcp',
+		]) {
+			const server = router.serve({
+				hostname: '127.0.0.1',
+				port: 0,
+				routes: { [path]: handler },
+			});
+			await server.stop(true);
+		}
+	});
+
+	test('a probe path is free when health is off, and path: false reserves nothing', async () => {
+		const handler = () => new Response('x');
+		await using plain = createRouter({
+			supergraph: stack.sdl,
+			onUnexpected: false,
+		});
+		const server = plain.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			routes: { '/healthz': () => new Response('mine') },
+		});
+		expect(
+			await (await fetch(`http://127.0.0.1:${server.port}/healthz`)).text(),
+		).toBe('mine');
+		await using open = createRouter({
+			supergraph: stack.sdl,
+			onUnexpected: false,
+			path: false,
+		});
+		await open.ready;
+		const free = open.serve({ port: 0, routes: { '/graphql': handler } });
+		await free.stop(true);
+	});
+
+	test('a route keeps answering across the first supergraph on a server started before it', async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const subgraph = serveRaw(async () => {
+			await gate;
+			return Response.json({ data: { _service: { sdl: USERS } } });
+		});
+		await using router = createRouter({
+			subgraphs: { users: { url: subgraph.url } },
+			health: true,
+			onUnexpected: false,
+		});
+		const server = router.serve({
+			hostname: '127.0.0.1',
+			port: 0,
+			routes: { '/mine': () => new Response('mine') },
+		});
+		const base = `http://127.0.0.1:${server.port}`;
+		try {
+			expect(await (await fetch(`${base}/mine`)).text()).toBe('mine');
+			release();
+			await router.ready;
+			// The sockets are attached by a reload of the running server: the routes stay.
+			expect(await (await fetch(`${base}/mine`)).text()).toBe('mine');
+			expect((await fetch(`${base}/readyz`)).status).toBe(200);
+		} finally {
+			release();
+			await server.stop(true);
+			await subgraph.stop();
+		}
 	});
 });

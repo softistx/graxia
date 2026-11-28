@@ -1,5 +1,6 @@
 import type { GraxiaSocketData } from '@softistx/graxia';
 import type { Router } from '../router-types';
+import type { ServeRoutes } from '../serve-routes';
 import type { DevEvents } from './events';
 
 /**
@@ -27,18 +28,17 @@ export function serveDev(
 		serverContext: {
 			[DEV_HINT]: { explain, events: events?.path ?? false },
 		},
-		...(events
-			? {
-					routes: {
-						[events.path]: (request, server) => {
-							// An event stream is idle between events: without this Bun closes it after its 10 s idleTimeout (core's stream-response.ts does the same).
-							server.timeout(request, 0);
-							return (
-								events.handle(request) ?? new Response(null, { status: 404 })
-							);
-						},
-					},
-				}
-			: {}),
+		...(events ? { routes: eventRoutes(events) } : {}),
 	});
+}
+
+/** The event stream as a route. */
+function eventRoutes(events: DevEvents): ServeRoutes {
+	return {
+		[events.path]: (request, server) => {
+			// An event stream is idle between events: without this Bun closes it after its 10 s idleTimeout (core's stream-response.ts does the same).
+			server.timeout(request, 0);
+			return events.handle(request) ?? new Response(null, { status: 404 });
+		},
+	};
 }

@@ -108,10 +108,10 @@ Bun.serve({
 });
 
 // Or let the router own the server and add your routes to its port:
-// `/graphql` (HTTP, SSE, subscriptions over WebSocket) and `/mcp` share it.
+// `/graphql` (HTTP, SSE, subscriptions over WebSocket) and `/version` share it.
 router.serve({
 	port: 4000,
-	routes: { '/health': () => new Response('ok') },
+	routes: { '/version': () => new Response('1.0.0') },
 });
 
 // On shutdown: waits for the operations in flight.

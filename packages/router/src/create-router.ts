@@ -136,7 +136,8 @@ function build<HostCtx extends object>(
 		serve: (...args) => {
 			// With `health` on, a server may listen before the supergraph is served.
 			if (!options.health) instanceOf(start, 'serve');
-			return start.swap.serve(...args);
+			// The cast: `routes` is typed by its paths for the caller; the swap checks and forwards it as a plain record.
+			return start.swap.serve(...(args as never));
 		},
 		upgrade: (...args) => {
 			instanceOf(start, 'upgrade');
