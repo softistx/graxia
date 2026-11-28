@@ -1342,7 +1342,7 @@ The first build failed (`MCP_START_FAILED`): `mcp.ready` rejects and the endpoin
 
 ### routerMcp needs a router made by createRouter: this object does not expose the generation it serves.
 
-A `GraxiaConfigError` from `routerMcp`, thrown by `mcp.ready`, `mcp.metadata()`, `mcp.fetch()` and `mcp.refresh()` (they reject; the endpoint does not answer `503`, and `routerMcp(...)` itself returns without throwing): the value passed as `router` is not what `createRouter` returned (a wrapper that copies a few methods, a spread of the router, a mock, or a plain `createGraxia` instance). `routerMcp` reads the supergraph generation the router serves through an internal handle, which only the router itself carries, and follows it on every supergraph swap. Pass the router as `createRouter` returned it:
+A `GraxiaConfigError` from `routerMcp`, raised by `mcp.ready`, `mcp.fetch()` and `mcp.refresh()` (they reject) and by `mcp.metadata()` (it throws synchronously; the endpoint does not answer `503`, and `routerMcp(...)` itself returns without throwing): the value passed as `router` is not what `createRouter` returned (a wrapper that copies a few methods, a spread of the router, a mock, or a plain `createGraxia` instance). `routerMcp` reads the supergraph generation the router serves through an internal handle, which only the router itself carries, and follows it on every supergraph swap. Pass the router as `createRouter` returned it:
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';
