@@ -111,7 +111,7 @@ async function start(
 	return { router, failure, planned };
 }
 
-describe('onPlan refusing an entity step whose fields need a @requires chain', () => {
+describe('onPlan refusing an entity step whose fields need a @requires chain (ordinary step)', () => {
 	test('a refused @requires step never reaches its subgraph', async () => {
 		const fx = fixture();
 		const { router, failure, planned } = await start(
@@ -131,7 +131,7 @@ describe('onPlan refusing an entity step whose fields need a @requires chain', (
 		expect(fx.labels.calls).toEqual([]);
 	});
 
-	test('a refused step fetches no left-over field of the chain either', async () => {
+	test('a refused step fetches no field of the chain, the unselected link included', async () => {
 		const fx = fixture();
 		const { router, failure } = await start(
 			fx,
