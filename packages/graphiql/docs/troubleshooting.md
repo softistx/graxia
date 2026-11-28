@@ -7,6 +7,15 @@ a `Refused to load…` message names the directive. Usual causes: a proxy that r
 `Content-Security-Policy`, or one that strips query strings (the assets are `?graphiql-asset=…`).
 Check that `GET /graphql?graphiql-asset=<file>` answers 200 with `Content-Type` `text/javascript`.
 
+## The editors have no completion or highlighting
+
+The page loads and runs queries, but the query editor shows no completion, no diagnostics and the console
+says `error loading worker`. Monaco's language features run in three same-origin workers
+(`worker-<editor|json|graphql>-<hash>.js`, served as `?graphiql-asset=<file>`): a proxy or an app that
+overrides the page's `Content-Security-Policy` with `worker-src 'none'` (or no `worker-src` and a
+restrictive `default-src`) blocks them. Allow `worker-src 'self'` and check that
+`GET /graphql?graphiql-asset=<worker file>` answers 200 with `Content-Type` `text/javascript`.
+
 ## 404 on `?graphiql-asset=…`
 
 Only the names in `dist/assets/manifest.json` are served. A page cached from an older build links

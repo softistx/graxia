@@ -1,6 +1,6 @@
 # GraphiQL
 
-`graphiql()` is a graxia plugin that serves the GraphiQL 4 page from the GraphQL endpoint itself.
+`graphiql()` is a graxia plugin that serves the GraphiQL 6 page from the GraphQL endpoint itself.
 
 ```ts
 import { createGraxia } from '@softistx/graxia';
@@ -62,22 +62,37 @@ navigation passes. An exempt request no plugin answers is refused as before.
 | `style-src`               | `'self' 'unsafe-inline'`                    |
 | `img-src`, `font-src`     | `'self' data:`                              |
 | `connect-src`             | `'self'`, plus `ws(s)://<host>` with `'ws'` |
-| `worker-src`              | `'none'`                                    |
+| `worker-src`              | `'self'`                                    |
 | `frame-ancestors`         | `'none'`                                    |
 | `base-uri`, `form-action` | `'none'`                                    |
 
-GraphiQL 4 writes inline styles at run time, so styles need `'unsafe-inline'`; scripts do not. The
+GraphiQL writes inline styles at run time (Monaco injects its own), so styles need `'unsafe-inline'`; scripts do not.
+The editors are Monaco: it runs the editor, JSON and GraphQL language features in three module workers
+served from the page's own origin, hence `worker-src 'self'` (no `blob:`, no `'unsafe-eval'`). The
 page also sends `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 Nothing is loaded from another origin: the build bundles GraphiQL, React, the GraphQL parser and the
-subscription clients into two hashed files.
+subscription clients, Monaco and its three workers into hashed files.
 
 ## Assets and caching
 
-`dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, their `.gz` variants and `manifest.json`.
+`dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, the three `worker-<editor|json|graphql>-<hash>.js`, their `.gz` variants and `manifest.json`.
 Assets are served with `Cache-Control: public, max-age=31536000, immutable` (the name carries the
 hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip variant with
-`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (442 KB gzip) and the stylesheet 413 KB raw
-(273 KB gzip).
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The main script is 6.1 MB raw (1.70 MB gzip), the stylesheet 1.05 MB raw (434 KB gzip, the editor
+font is inlined) and the three workers 0.31, 0.44 and 0.72 MB raw (97, 134 and 215 KB gzip): 2.58 MB gzip
+in all, loaded by a development page only.
+
+## Upgrading from 0.4
+
+`@softistx/graxia-graphiql` 0.5 ships GraphiQL 6 (Monaco editors in place of CodeMirror). The options
+are unchanged. What changes for you:
+
+- **The page's CSP allows same-origin workers** (`worker-src 'self'`, it was `'none'`). If a proxy or
+  an app overrides the page's `Content-Security-Policy`, it must allow `worker-src 'self'`, or the editors
+  lose completion and validation.
+- **GraphiQL 4 tabs and history in local storage may not carry over.**
+- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about six times heavier.
+- The History, Query Builder and Collections tabs are kept next to the Explain tab.
 
 ## Explain tab and error overlay
 
