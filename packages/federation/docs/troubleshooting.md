@@ -369,18 +369,13 @@ A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersio
 Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
 keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
 
-## This socket token is bound to one operation: the operation differs from the one the token was signed for, or the socket's token was already used for an operation
+## the operation differs from the one the token was signed for
 
-An operation over a WebSocket is refused with the code `SUBGRAPH_TOKEN_INVALID`. The socket opened with a v3
-token (the router's `signing.bindSocketOperation`), which opens one subscription, once. `onRefused` gets the
-reason:
-
-- "the operation differs from the one the token was signed for": the `query`, `operationName` or `variables`
-  the socket sent are not the ones the token was signed over. A plugin that rewrites the params before
-  `subgraphAuth` sees them, or a custom caller that signs one operation and sends another, does it. Sign the
-  operation sent: `signSubgraphToken({ ws: true, operation: { query, operationName, variables }, ... })`.
-- "the socket's token was already used for an operation": a second `subscribe` on the same socket. Open one
-  socket, with its own token, per subscription (the router does).
+An operation over a WebSocket is refused with the code `SUBGRAPH_TOKEN_INVALID`; `onRefused` gets this
+reason. The socket opened with a v3 token (the router's `signing.bindSocketOperation`), which opens one
+subscription: the `query`, `operationName` or `variables` the socket sent are not the ones the token was
+signed over. A plugin that rewrites the params before `subgraphAuth` sees them, or a custom caller that
+signs one operation and sends another, does it. Sign the operation sent:
 
 ```ts
 const token = await signSubgraphToken({
@@ -388,15 +383,35 @@ const token = await signSubgraphToken({
 	key,
 	ws: true,
 	nonce: true,
-	operation: { query, variables },
+	operation: { query, operationName, variables },
 	coverHeaders: [],
 });
 ```
 
-A socket closed with `4401` before the acknowledgement while `requireBoundSockets: true` is set carries a v1
-or v2 token: enable `signing.bindSocketOperation` on the router, or sign with `operation`. A router that
-enables it before its subgraphs run `@softistx/graxia-federation` with v3 gets `4401` from them too (an older
-subgraph reads "the token version is not v1 or v2"): update the subgraphs first.
+## the socket's token was already used for an operation
+
+A second `subscribe` on a socket that opened with a v3 token: a bound socket opens one operation, once.
+Open one socket, with its own token, per subscription (the router does).
+
+## a v3 token binds a WebSocket to one operation, not a body
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID`: a v3 token was sent in the `x-graxia-subgraph-token` header
+of an HTTP request. A v3 token is for the `connection_init` payload of a WebSocket only; sign a request with
+its `body` (v1 or v2).
+
+## the token is v1 and this subgraph takes sockets bound to an operation only (requireBoundSockets)
+
+The socket closes with `4401` before the acknowledgement: the subgraph has `requireBoundSockets: true` and
+the socket's token is v1 or v2 (the text names the version). Enable `signing.bindSocketOperation` on the
+router, or sign with `operation`, or set `requireBoundSockets: false` while a router is not upgraded. A
+router that enables it before its subgraphs run a federation package with v3 gets `4401` from them too (an
+older subgraph reads "the token version is not v1 or v2"): update the subgraphs first.
+
+## the operation digest is not 43 characters of base64url
+
+The token is v3 and its operation segment is not the 43-character digest `operationDigest` returns, so it
+is refused as invalid. A caller that builds the token by hand wrote the segment wrong: sign through
+`signSubgraphToken({ ws: true, operation, coverHeaders })`.
 
 ## The headers cannot be read: a value or a name is not valid in an HTTP header
 

@@ -31,4 +31,30 @@ const _missing: SignSubgraphTokenOptions = {
 	coverHeaders: ['authorization'],
 };
 
-export { _missing, _none, _v1, _v2 };
+// A WebSocket token binds to an operation, with coverHeaders.
+const _bound: SignSubgraphTokenOptions = {
+	name: 'a',
+	key,
+	ws: true,
+	coverHeaders: [],
+	operation: { query: '{ a }' },
+};
+
+// @ts-expect-error an operation binds a WebSocket, not a body
+const _opBody: SignSubgraphTokenOptions = {
+	name: 'a',
+	key,
+	body: '{}',
+	coverHeaders: [],
+	operation: { query: '{ a }' },
+};
+
+// @ts-expect-error an operation needs coverHeaders (an empty list is fine)
+const _opNoCover: SignSubgraphTokenOptions = {
+	name: 'a',
+	key,
+	ws: true,
+	operation: { query: '{ a }' },
+};
+
+export { _bound, _missing, _none, _opBody, _opNoCover, _v1, _v2 };

@@ -2,7 +2,7 @@ import { GraxiaConfigError } from '@softistx/graxia';
 import { checkSupergraph } from '@softistx/graxia-federation/compose';
 import { composeAtStart } from '../compose';
 import type { RouterConfig } from '../config/define';
-import { signerOf } from '../security/sign';
+import { signerOf } from '../security/signer';
 import { CliFailure, EXIT } from './io';
 
 const NEEDS_SUBGRAPHS =

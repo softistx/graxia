@@ -68,7 +68,11 @@ export async function subscribeSse(
 }
 
 /** Subscribes over graphql-transport-ws to a router served on `url`. */
-export async function subscribeWs(url: string, query: string): Promise<Seen> {
+export async function subscribeWs(
+	url: string,
+	query: string,
+	extra: { operationName?: string; variables?: Record<string, unknown> } = {},
+): Promise<Seen> {
 	const socket = new WebSocket(url, 'graphql-transport-ws');
 	const results: Seen['results'] = [];
 	const finished = Promise.withResolvers<void>();
@@ -92,7 +96,11 @@ export async function subscribeWs(url: string, query: string): Promise<Seen> {
 	socket.send(JSON.stringify({ type: 'connection_init' }));
 	await acked.promise;
 	socket.send(
-		JSON.stringify({ id: '1', type: 'subscribe', payload: { query } }),
+		JSON.stringify({
+			id: '1',
+			type: 'subscribe',
+			payload: { query, ...extra },
+		}),
 	);
 	return {
 		results,

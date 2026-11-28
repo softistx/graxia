@@ -3,7 +3,7 @@ import { GraxiaConfigError } from '@softistx/graxia';
 import type { CompositionError } from '@softistx/graxia-federation/compose';
 import { composeAtStart } from '../compose';
 import type { RouterConfig } from '../config/define';
-import { signerOf } from '../security/sign';
+import { signerOf } from '../security/signer';
 import type { DevError } from './events';
 
 /** What one recomposition gave. */

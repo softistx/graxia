@@ -404,6 +404,12 @@ subgraphAuth({
   refuses a v1 socket token with `4401`. A forged `x-user-id` on the upgrade does not match the headers the
   token covers and closes the socket. See [WebSocket](#websocket).
 
+**What is compared.** The binding covers the params as `subgraphAuth`'s `onParams` (`enforce: 'pre'`) sees
+them. A later `onParams` plugin of the host that rewrites the query (from client `extensions`, for example)
+runs after the check and defeats it: keep such rewriting out of a bound subgraph. A custom verifier that
+calls `verifySubgraphToken({ ws: true })` itself gets the digest in `verdict.operation` and must compare it
+with `operationDigest(params)` and enforce one operation per socket; `subgraphAuth` does both.
+
 **Rollout, in this order**: 1. upgrade the subgraphs (they accept v1 and v2); 2. upgrade the routers
 (they sign v2); 3. set `signedHeaders` and `minTokenVersion: 2` on the subgraphs. A router can stay on v1
 meanwhile with `signing: { version: 1 }`.

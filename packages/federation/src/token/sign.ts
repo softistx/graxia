@@ -20,8 +20,20 @@ import {
 /** How long a token lives when `ttlSeconds` is not given. */
 export const DEFAULT_TOKEN_TTL_SECONDS = 30;
 
+/**
+ * What the token is signed for: a body, or a WebSocket. Only a WebSocket
+ * takes an `operation`: with `ws: true` and `coverHeaders`, it binds the token
+ * to this one operation (the `subscribe` message's `query`, `operationName`
+ * and `variables`), which makes it a v3 token
+ * (`v3.<kid>.<exp>[.<nonce>].<hdrs>.<op>.<sig>`). A subgraph then opens the
+ * socket for that operation only, and once.
+ */
+type Subject =
+	| { body: string | Uint8Array; ws?: never; operation?: never }
+	| { ws: true; body?: never; operation?: OperationParams | undefined };
+
 /** The options every token takes. */
-type CommonOptions = SubgraphTokenSubject & {
+type CommonOptions = {
 	/** The subgraph the call goes to, as the subgraph names itself in `subgraphAuth({ name })`. */
 	name: string;
 	/** The key to sign with; of a key set, `current`. */
@@ -36,13 +48,6 @@ type CommonOptions = SubgraphTokenSubject & {
 	nonce?: boolean | string | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
-	/**
-	 * With `ws: true` and `coverHeaders`: binds the token to this one operation
-	 * (the `subscribe` message's `query`, `operationName` and `variables`), which
-	 * makes it a v3 token (`v3.<kid>.<exp>[.<nonce>].<hdrs>.<op>.<sig>`). A
-	 * subgraph then opens the socket for that operation only, and once.
-	 */
-	operation?: OperationParams | undefined;
 };
 
 /**
@@ -63,10 +68,15 @@ type Coverage =
 			coverHeaders: readonly [];
 			headers?: HeaderSource | undefined;
 	  }
-	| { coverHeaders?: undefined; headers?: HeaderSource | undefined };
+	| {
+			coverHeaders?: undefined;
+			headers?: HeaderSource | undefined;
+			/** An `operation` needs `coverHeaders` (an empty list is fine). */
+			operation?: never;
+	  };
 
 /** Options of {@link signSubgraphToken}. */
-export type SignSubgraphTokenOptions = CommonOptions & Coverage;
+export type SignSubgraphTokenOptions = CommonOptions & Subject & Coverage;
 
 function nonceOf(option: boolean | string | undefined): string | undefined {
 	if (option === undefined || option === false) return undefined;

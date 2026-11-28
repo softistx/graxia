@@ -254,13 +254,17 @@ describe('the router token', () => {
 			onUnexpected: false,
 		});
 		const server = router.serve({ hostname: '127.0.0.1', port: 0 });
+		// A named operation with a variable: the subgraph's digest of the
+		// payload it receives must equal the router's.
 		const seen = await subscribeWs(
 			`ws://127.0.0.1:${server.port}/graphql`,
-			JOINED,
+			'subscription Joined($withName: Boolean!) { userJoined { id name @include(if: $withName) } }',
+			{ operationName: 'Joined', variables: { withName: true } },
 		);
 		await until(() => signed.feed.open() === 1);
 		signed.feed.push('u1');
 		await seen.events(1);
+		expect(seen.results[0]?.errors).toBeUndefined();
 		expect(seen.results[0]?.data?.userJoined?.id).toBe('u1');
 		expect(
 			(signed.feed.params[0] as { graxiaSubgraphToken: string })

@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { createMemoryCache, GraxiaConfigError } from '@softistx/graxia';
 import { subgraphAuth } from '@softistx/graxia-federation';
-import { operationDigest } from '@softistx/graxia-federation/token';
 import { createRouter } from '../create-router';
 import { inProcessFixture } from '../in-process.test-util';
 import { defineRouterPlugin } from '../plugins/define';
-import { signerOf } from './sign';
+import { signerOf } from './signer';
 
 const TOKEN = 'x-graxia-subgraph-token';
 const old = { kid: '2026-10', secret: 'o'.repeat(32) };
@@ -575,7 +574,8 @@ describe('end to end with subgraphAuth', () => {
 
 describe('signing.bindSocketOperation', () => {
 	const SUBSCRIBE = JSON.stringify({
-		query: 'subscription { userJoined { id } }',
+		query: 'subscription Joined($r: String) { userJoined { id } }',
+		operationName: 'Joined',
 		variables: { b: 1, a: 2 },
 	});
 	const call = {
@@ -587,13 +587,21 @@ describe('signing.bindSocketOperation', () => {
 		const sign = signerOf(old, { bindSocketOperation: true });
 		const token = (await sign?.('feed', SUBSCRIBE, call)) ?? '';
 		expect(token).toStartWith('v3.');
+		// SHA-256 of the canonical {operationName, query, variables}, computed
+		// outside the router (node:crypto).
 		expect(token.split('.').at(-2)).toBe(
-			await operationDigest(JSON.parse(SUBSCRIBE)),
+			'UcO7dEIJKduJQyWiTh3Q-xxyGqyilLIaqDXisRvdvtQ',
 		);
 		// A call over HTTP is unchanged.
 		expect(await sign?.('feed', '{}', { headers: call.headers })).toStartWith(
 			'v2.',
 		);
+	});
+
+	test('a socket without upgrade headers is still bound, never an unbound v2 token', async () => {
+		const sign = signerOf(old, { bindSocketOperation: true });
+		const token = (await sign?.('feed', SUBSCRIBE, { ws: true })) ?? '';
+		expect(token).toStartWith('v3.');
 	});
 
 	test('is off by default: a socket token stays v2', async () => {

@@ -8,6 +8,7 @@ import {
 } from '@softistx/graxia';
 import { createSubgraphSchema } from '../create-subgraph-schema';
 import {
+	type OperationParams,
 	SUBGRAPH_TOKEN_HEADER,
 	type SubgraphKey,
 	signSubgraphToken,
@@ -114,7 +115,7 @@ const socketRunClosed = (
 	servers: { stop(force?: boolean): unknown }[],
 	graxia: ReturnType<typeof subgraph>,
 	payload: Record<string, unknown> | undefined,
-	queries: string[],
+	queries: (string | Record<string, unknown>)[],
 ) => {
 	const server = graxia.serve({ port: 0 });
 	servers.push(server);
@@ -143,7 +144,7 @@ const socketRunClosed = (
 						JSON.stringify({
 							id: String(index),
 							type: 'subscribe',
-							payload: { query },
+							payload: typeof query === 'string' ? { query } : query,
 						}),
 					);
 				});
@@ -863,19 +864,22 @@ describe('subgraphAuth: a socket token bound to its operation', () => {
 
 	const A = '{ hello }';
 	const B = '{ _service { sdl } }';
-	const bound = (query: string, over: Record<string, unknown> = {}) =>
+	const bound = (
+		query: string,
+		over: { nonce?: boolean; operation?: OperationParams } = {},
+	) =>
 		signSubgraphToken({
 			name: NAME,
 			key,
 			ws: true,
-			operation: { query },
+			operation: over.operation ?? { query },
 			coverHeaders: [],
-			...over,
-		} as Parameters<typeof signSubgraphToken>[0]);
+			...(over.nonce ? { nonce: true } : {}),
+		});
 	const run = (
 		graxia: ReturnType<typeof subgraph>,
 		token: string,
-		queries: string[],
+		queries: (string | Record<string, unknown>)[],
 	) =>
 		socketRunClosed(servers, graxia, { graxiaSubgraphToken: token }, queries);
 	const kinds = (messages: Record<string, unknown>[], id: string) =>
@@ -928,6 +932,35 @@ describe('subgraphAuth: a socket token bound to its operation', () => {
 		expect(second.messages).toEqual([]);
 	});
 
+	test('matches the operation the router signed, with a name and variables in another key order', async () => {
+		const query = 'query Q($x: Boolean!) { hello @include(if: $x) }';
+		const token = await bound(query, {
+			operation: {
+				operationName: 'Q',
+				query,
+				variables: { a: { y: 1, x: [1, 2] }, x: true },
+			},
+		});
+		const { messages } = await run(subgraph(), token, [
+			{
+				variables: { x: true, a: { x: [1, 2], y: 1 } },
+				operationName: 'Q',
+				query,
+			},
+		]);
+		expect(kinds(messages, '0')?.['type']).toBe('next');
+		const other = await run(subgraph(), token, [
+			{
+				operationName: 'Q',
+				query,
+				variables: { x: false, a: { x: [1, 2], y: 1 } },
+			},
+		]);
+		expect(socketErrorCode(kinds(other.messages, '0'))).toBe(
+			'SUBGRAPH_TOKEN_INVALID',
+		);
+	});
+
 	test('a v3 token is not valid over HTTP', async () => {
 		const token = await bound(A);
 		const answer = await post(subgraph(), bodyOf(A), {
@@ -944,6 +977,17 @@ describe('subgraphAuth: a socket token bound to its operation', () => {
 			ws: true,
 			coverHeaders: [],
 		});
+		const { messages, code } = await run(
+			subgraph({ requireBoundSockets: true }),
+			token,
+			[A],
+		);
+		expect(code).toBe(4401);
+		expect(messages).toEqual([]);
+	});
+
+	test('requireBoundSockets refuses a v1 socket token at connection_init', async () => {
+		const token = await signSubgraphToken({ name: NAME, key, ws: true });
 		const { messages, code } = await run(
 			subgraph({ requireBoundSockets: true }),
 			token,
@@ -1165,6 +1209,14 @@ describe('subgraphAuth: options', () => {
 		],
 		['a key set without current', { name: NAME, keys: { previous: key } }],
 		['a maxBodyBytes of zero', { name: NAME, keys: [key], maxBodyBytes: 0 }],
+		[
+			'a requireBoundSockets of 1',
+			{ name: NAME, keys: [key], requireBoundSockets: 1 },
+		],
+		[
+			'a requireBoundSockets of "yes"',
+			{ name: NAME, keys: [key], requireBoundSockets: 'yes' },
+		],
 	])('%s throws a GraxiaConfigError', (_label, options) => {
 		expect(bad(options)).toThrow(GraxiaConfigError);
 	});
