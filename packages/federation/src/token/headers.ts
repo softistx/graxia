@@ -96,16 +96,6 @@ export function decodeNames(segment: string): string[] | string {
 	return sorted;
 }
 
-/** The value of one header in a source, `undefined` when absent. */
-function headerValue(source: HeaderSource | undefined, name: string) {
-	if (!source) return undefined;
-	if (source instanceof Headers) return source.get(name) ?? undefined;
-	for (const [key, value] of Object.entries(source)) {
-		if (key.toLowerCase() === name) return value;
-	}
-	return undefined;
-}
-
 /**
  * The SHA-256 (base64url) of the covered headers: for each name, in order,
  * `name:value` and a newline, the value being `\u0000absent` when the
@@ -115,9 +105,12 @@ export function headerDigest(
 	names: readonly string[],
 	source: HeaderSource | undefined,
 ): Promise<string> {
+	// A record is read as fetch reads it: names in any case, values trimmed.
+	const headers =
+		source === undefined || source instanceof Headers
+			? source
+			: new Headers(source);
 	return bodyHash(
-		names
-			.map((name) => `${name}:${headerValue(source, name) ?? ABSENT}\n`)
-			.join(''),
+		names.map((name) => `${name}:${headers?.get(name) ?? ABSENT}\n`).join(''),
 	);
 }

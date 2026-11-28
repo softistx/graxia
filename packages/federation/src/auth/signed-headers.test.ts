@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { createGraxia, GraxiaConfigError } from '@softistx/graxia';
 import { createSubgraphSchema } from '../create-subgraph-schema';
 import {
@@ -151,5 +151,102 @@ describe('subgraphAuth: option errors', () => {
 		expect(() =>
 			subgraphAuth({ name: NAME, keys: [key], ...options } as never),
 		).toThrow(GraxiaConfigError);
+	});
+});
+
+const servers: { stop(force?: boolean): unknown }[] = [];
+afterEach(() => {
+	for (const server of servers.splice(0)) server.stop(true);
+});
+
+type BunSocket = new (
+	url: string,
+	options: { protocols: string[]; headers: Record<string, string> },
+) => WebSocket;
+
+/** Opens a socket whose upgrade carries `upgrade`, sends the token; resolves 'ack' or the close code. */
+async function connect(
+	options: Partial<SubgraphAuthOptions>,
+	upgrade: Record<string, string>,
+	token: string,
+): Promise<'ack' | number> {
+	const server = subgraph(options).serve({ port: 0 });
+	servers.push(server);
+	const socket = new (WebSocket as unknown as BunSocket)(
+		`ws://localhost:${server.port}/graphql`,
+		{ protocols: ['graphql-transport-ws'], headers: upgrade },
+	);
+	return new Promise((resolve) => {
+		socket.onclose = (event) => resolve(event.code);
+		socket.onopen = () =>
+			socket.send(
+				JSON.stringify({
+					type: 'connection_init',
+					payload: { graxiaSubgraphToken: token },
+				}),
+			);
+		socket.onmessage = (event) => {
+			if (JSON.parse(String(event.data)).type === 'connection_ack') {
+				resolve('ack');
+				socket.close();
+			}
+		};
+	});
+}
+
+const wsToken = (upgrade: Record<string, string>, cover?: readonly string[]) =>
+	cover
+		? signSubgraphToken({
+				name: NAME,
+				key,
+				ws: true,
+				headers: upgrade,
+				coverHeaders: cover,
+			})
+		: signSubgraphToken({ name: NAME, key, ws: true });
+
+describe('subgraphAuth: a socket and its upgrade headers', () => {
+	const UPGRADE = { 'x-user-id': '1' };
+
+	test('a v2 socket token that covers the upgrade headers is accepted', async () => {
+		expect(
+			await connect(
+				{ signedHeaders: ['x-user-id'], minTokenVersion: 2 },
+				UPGRADE,
+				await wsToken(UPGRADE, ['x-user-id']),
+			),
+		).toBe('ack');
+	});
+
+	test('a forged x-user-id on the upgrade closes with 4401', async () => {
+		expect(
+			await connect(
+				{ signedHeaders: ['x-user-id'] },
+				{ 'x-user-id': '999' },
+				await wsToken(UPGRADE, ['x-user-id']),
+			),
+		).toBe(4401);
+	});
+
+	test('a stripped covered header on the upgrade closes with 4401', async () => {
+		expect(await connect({}, {}, await wsToken(UPGRADE, ['x-user-id']))).toBe(
+			4401,
+		);
+	});
+
+	test('a listed header the socket token does not cover closes with 4401', async () => {
+		expect(
+			await connect(
+				{ signedHeaders: ['x-user-id'] },
+				UPGRADE,
+				await wsToken(UPGRADE, []),
+			),
+		).toBe(4401);
+	});
+
+	test('a v1 socket token under minTokenVersion 2 closes with 4401', async () => {
+		expect(await connect({ minTokenVersion: 2 }, {}, await wsToken({}))).toBe(
+			4401,
+		);
 	});
 });

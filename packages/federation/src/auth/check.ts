@@ -145,16 +145,24 @@ export async function checkHttp(
 }
 
 /**
- * Checks the token a socket sent in its `connection_init` payload. The
+ * Checks the token a socket sent in its `connection_init` payload, against
+ * the headers of its upgrade request. The
  * standing is worked out once per connection (per payload object) and kept
  * for its operations, so a socket outlives its token.
  */
 export function socketChecker(config: ResolvedSubgraphAuth) {
 	const known = new WeakMap<object, Promise<Standing>>();
-	return (connectionParams: Readonly<Record<string, unknown>>) => {
+	return (
+		connectionParams: Readonly<Record<string, unknown>>,
+		upgrade: Headers,
+	) => {
 		let standing = known.get(connectionParams);
 		if (!standing) {
-			standing = checkSocket(config, connectionParams[SUBGRAPH_TOKEN_PARAM]);
+			standing = checkSocket(
+				config,
+				connectionParams[SUBGRAPH_TOKEN_PARAM],
+				upgrade,
+			);
 			known.set(connectionParams, standing);
 		}
 		return standing;
@@ -164,6 +172,7 @@ export function socketChecker(config: ResolvedSubgraphAuth) {
 async function checkSocket(
 	config: ResolvedSubgraphAuth,
 	token: unknown,
+	upgrade: Headers,
 ): Promise<Standing> {
 	if (token === undefined || token === null) {
 		return refused({
@@ -175,8 +184,8 @@ async function checkSocket(
 	if (typeof opened === 'string') {
 		return refused({ code: 'SUBGRAPH_TOKEN_INVALID', reason: opened });
 	}
-	// signedHeaders does not apply: a socket's token covers the connection, not the upgrade request.
-	const stale = tooOld(config, opened);
+	// The token covers the upgrade request's headers, as an HTTP call's covers its own.
+	const stale = tooOld(config, opened) ?? uncovered(config, opened, upgrade);
 	if (stale) return stale;
 	return standingOf(
 		config,
@@ -186,6 +195,7 @@ async function checkSocket(
 			{ ws: true },
 			config,
 			config.now,
+			upgrade,
 		),
 	);
 }

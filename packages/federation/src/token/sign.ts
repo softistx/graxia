@@ -13,8 +13,8 @@ import {
 /** How long a token lives when `ttlSeconds` is not given. */
 export const DEFAULT_TOKEN_TTL_SECONDS = 30;
 
-/** Options of {@link signSubgraphToken}. */
-export type SignSubgraphTokenOptions = SubgraphTokenSubject & {
+/** The options every token takes. */
+type CommonOptions = SubgraphTokenSubject & {
 	/** The subgraph the call goes to, as the subgraph names itself in `subgraphAuth({ name })`. */
 	name: string;
 	/** The key to sign with; of a key set, `current`. */
@@ -29,18 +29,30 @@ export type SignSubgraphTokenOptions = SubgraphTokenSubject & {
 	nonce?: boolean | string | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
-	/**
-	 * The names of the headers the token covers, which makes it a v2 token
-	 * (`v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`): the subgraph then refuses a call
-	 * whose value of one of them differs, or that lacks one the token saw.
-	 * Up to 32 names of at most 128 characters; any case, sorted and
-	 * deduplicated in the token. An empty list is a v2 token that covers none.
-	 * Without it the token is a v1 token, which covers the body only.
-	 */
-	coverHeaders?: readonly string[] | undefined;
-	/** The headers of the call, as sent: the values of `coverHeaders` are read here. Needed with a non-empty `coverHeaders`. */
-	headers?: HeaderSource | undefined;
 };
+
+/**
+ * What makes a token v1 or v2: without `coverHeaders` it is a v1 token (the
+ * body only); with them it is a v2 token
+ * (`v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`) and the subgraph refuses a call
+ * whose value of one of them differs, or that lacks one the token saw.
+ */
+type Coverage =
+	| {
+			/** Up to 32 names of at most 128 characters; any case, sorted and deduplicated in the token. */
+			coverHeaders: readonly string[];
+			/** The headers of the call, as sent: the values of `coverHeaders` are read here. */
+			headers: HeaderSource;
+	  }
+	| {
+			/** An empty list: a v2 token that covers no header. */
+			coverHeaders: readonly [];
+			headers?: HeaderSource | undefined;
+	  }
+	| { coverHeaders?: undefined; headers?: HeaderSource | undefined };
+
+/** Options of {@link signSubgraphToken}. */
+export type SignSubgraphTokenOptions = CommonOptions & Coverage;
 
 function nonceOf(option: boolean | string | undefined): string | undefined {
 	if (option === undefined || option === false) return undefined;

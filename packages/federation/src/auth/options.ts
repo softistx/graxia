@@ -66,9 +66,8 @@ export interface SubgraphAuthOptions {
 	 * token (it covers none) or a v2 token that does not name it is refused
 	 * with `SUBGRAPH_TOKEN_INVALID`, so a captured call cannot be replayed with
 	 * a forged `authorization` or `x-user-id`. Names in any case, at most 32.
-	 * None by default. Does not apply to a WebSocket: its upgrade request is
-	 * not what the token signs (`connection_init` carries the token), and the
-	 * HTTP layer checks the upgrade headers.
+	 * None by default. A WebSocket is checked the same way against the headers
+	 * of its upgrade request (the token travels in `connection_init`).
 	 */
 	signedHeaders?: readonly string[] | undefined;
 	/**

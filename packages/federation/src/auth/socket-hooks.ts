@@ -38,7 +38,7 @@ export function socketHooksOf(
 		}) {
 			// No payload, no token: the same refusal as a payload without one.
 			const standing: Standing = connectionParams
-				? await checkSocket(connectionParams)
+				? await checkSocket(connectionParams, request.headers)
 				: { signed: false, refusal: SOCKET_REQUIRED };
 			if (standing.signed) {
 				// The age clock starts here, so an idle socket cannot outlive its token.
@@ -51,15 +51,17 @@ export function socketHooksOf(
 			}
 		},
 		async onParams({
+			request,
 			state,
 			connectionParams,
 		}: {
+			request: Request;
 			state: RequestState;
 			connectionParams?: Readonly<Record<string, unknown>> | undefined;
 		}) {
 			// Set for a socket operation only, and never forgeable over HTTP.
 			if (connectionParams) {
-				const standing = await checkSocket(connectionParams);
+				const standing = await checkSocket(connectionParams, request.headers);
 				state.set(standingKey, watchAge(connectionParams, standing, state));
 			}
 		},

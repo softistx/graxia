@@ -47,6 +47,15 @@ const verify = (
 const SENT = { authorization: 'Bearer a', 'x-user-id': '1' };
 
 describe('v2 token', () => {
+	test('a record is read as fetch reads it: names in any case, values trimmed', async () => {
+		const token = await sign({ 'X-User-Id': '  1 ' }, ['x-user-id']);
+		const sent = new Headers({ 'x-user-id': '1' });
+		expect(await verify(token, sent)).toMatchObject({ ok: true });
+		expect(await verify(token, { 'X-USER-ID': ' 1' })).toMatchObject({
+			ok: true,
+		});
+	});
+
 	test('v1 stays v1 without coverHeaders, and says so in its verdict', async () => {
 		const token = await signSubgraphToken({ name: NAME, key, body, now });
 		expect(token).toStartWith('v1.');
@@ -211,7 +220,7 @@ describe('v2 configuration errors', () => {
 				body,
 				now,
 				coverHeaders: ['authorization'],
-			}),
+			} as never),
 		).rejects.toBeInstanceOf(GraxiaConfigError);
 	});
 });
