@@ -1,5 +1,10 @@
 import { definePlugin, type GraxiaPlugin } from '@softistx/graxia';
-import { type AssetSource, assetResponse, bundledAssets } from './assets';
+import {
+	type AssetSource,
+	assetResponse,
+	bundledAssets,
+	type Workers,
+} from './assets';
 import {
 	assertSingleExplorer,
 	explorerName,
@@ -35,11 +40,11 @@ function classify(request: Request): Kind {
 function renderResponse(
 	request: Request,
 	options: GraphiQLOptions,
-	assets: { script: string; style: string },
+	assets: { script: string; style: string; workers: Workers },
 	detected: Subscriptions,
 	hint: DevHint | undefined,
 ): Response {
-	const config = clientConfig(options, detected, hint);
+	const config = clientConfig(options, detected, assets.workers, hint);
 	const url = new URL(request.url);
 	const wsOrigin =
 		config.subscriptions === 'ws'

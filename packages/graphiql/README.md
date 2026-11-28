@@ -2,7 +2,7 @@
 
 > Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
+The [GraphiQL](https://github.com/graphql/graphiql) 6 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
 
 The Apollo Sandbox option is the one exception: it loads Apollo's script and iframe (see below). Install one
@@ -67,11 +67,12 @@ graphiql({ enabled: () => myDevFlag });
 ## Content security policy
 
 The page is served with `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
-img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors
+img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-ancestors
 'none'; base-uri 'none'; form-action 'none'` (plus the same-host `ws(s)://` origin with
 `subscriptions: 'ws'`), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
-`Cache-Control: no-store`. Scripts never need `'unsafe-inline'`; GraphiQL 4 sets inline styles at run
-time, hence `'unsafe-inline'` for styles only. See [the guide](./docs/guide/graphiql.md).
+`Cache-Control: no-store`. Scripts never need `'unsafe-inline'`; GraphiQL sets inline styles at run
+time, hence `'unsafe-inline'` for styles only. Its Monaco editors run three same-origin module workers, hence
+`worker-src 'self'` (never `blob:`); a proxy that overrides the page's CSP must allow them. See [the guide](./docs/guide/graphiql.md).
 
 ## Apollo Sandbox
 

@@ -23,15 +23,36 @@ describe('contentProblems', () => {
 		).toEqual([]);
 	});
 
-	test('refuses a workspace range in any file', () => {
+	test.each(['^', '*', '~', '1.2.3', '>=0.1.0', '', 'packages/core'])(
+		'refuses a workspace spec %p in any file',
+		(spec) => {
+			expect(
+				contentProblems('x', [
+					{
+						path: 'dist/cli/bin.js',
+						text: `{"dependencies":{"a":"workspace:${spec}"}}`,
+					},
+				]),
+			).toEqual(['x: dist/cli/bin.js holds "workspace:"']);
+		},
+	);
+
+	test.each([
+		'/Users/me/repo/x.ttf',
+		'/home/runner/work/x',
+		'C:\\Users\\me\\x',
+	])('refuses the local path %p in a built file', (text) => {
+		expect(
+			contentProblems('x', [{ path: 'dist/assets/main.css', text }]),
+		).toEqual(['x: dist/assets/main.css holds a local absolute path']);
+	});
+
+	test('accepts a workspace object key in a bundle', () => {
 		expect(
 			contentProblems('x', [
-				{
-					path: 'dist/cli/bin.js',
-					text: '{"dependencies":{"a":"workspace:^"}}',
-				},
+				{ path: 'dist/assets/main.js', text: 'a={workspace:{contents:1}}' },
 			]),
-		).toEqual(['x: dist/cli/bin.js holds "workspace:"']);
+		).toEqual([]);
 	});
 
 	test('refuses the repository url outside the exempt places', () => {

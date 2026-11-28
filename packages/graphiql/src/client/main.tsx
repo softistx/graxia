@@ -1,13 +1,15 @@
 import { createGraphiQLFetcher, type Fetcher } from '@graphiql/toolkit';
-import { GraphiQL } from 'graphiql';
+import { DEFAULT_PLUGINS, GraphiQL } from 'graphiql';
 import { getOperationAST, parse } from 'graphql';
 import { createClient } from 'graphql-ws';
 import 'graphiql/style.css';
 import { createRoot } from 'react-dom/client';
+import type { Workers } from '../assets';
 import { explainPlugin } from './explain';
 import { DevOverlay } from './overlay';
 import { createPlanStore, explainFetcher } from './plan';
 import { sseOperation } from './sse';
+import { installWorkers } from './workers';
 
 interface Config {
 	title: string;
@@ -17,12 +19,15 @@ interface Config {
 	subscriptions: 'ws' | 'sse' | false;
 	explain?: true;
 	devEvents?: string;
+	workers: Workers;
 }
 
 const root = document.getElementById('graphiql');
 if (!root) throw new Error('graphiql: #graphiql is missing');
 const config = JSON.parse(root.dataset['config'] ?? '{}') as Config;
 document.title = config.title;
+
+installWorkers(config.workers);
 
 const url = location.origin + location.pathname;
 
@@ -66,7 +71,9 @@ createRoot(root).render(
 			{...(config.headers
 				? { defaultHeaders: JSON.stringify(config.headers, null, 2) }
 				: {})}
-			{...(config.explain ? { plugins: explainPlugin(store) } : {})}
+			{...(config.explain
+				? { plugins: [...DEFAULT_PLUGINS, ...explainPlugin(store)] }
+				: {})}
 			shouldPersistHeaders={config.shouldPersistHeaders}
 			isHeadersEditorEnabled
 		/>

@@ -14,7 +14,7 @@ Bun-only GraphQL server engine. Repo `softistx/graxia` (public, MIT), npm scope 
 - Core built-ins: trusted documents (APQ + manifest, strict in prod), OpenTelemetry, typed context via AsyncLocalStorage + AbortSignal, protections on by default.
 - Errors: unexpected masked in prod (generic + correlation id); exposed error with typed `extensions.code` passes through.
 - Adapters: PubSub/cache interfaces + in-memory; `@softistx/graxia-redis` on `@softistx/redis` (peer).
-- Explorer: `@softistx/graxia-graphiql` (GraphiQL 4 bundled, no CDN) + Apollo Sandbox option; dev on, prod off.
+- Explorer: `@softistx/graxia-graphiql` (GraphiQL 6 bundled, no CDN) + Apollo Sandbox option; dev on, prod off.
 - AI ready: `@softistx/graxia-mcp`, agent-readable schema, Claude Code plugin + llms.txt. (LLM token streaming: not in scope.)
 - Docs: README per package + docs/ (guides, troubleshooting, roadmap), no private app names.
 
@@ -33,7 +33,7 @@ Bun-only GraphQL server engine. Repo `softistx/graxia` (public, MIT), npm scope 
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | `@softistx/graxia`          | `createGraxia`, plugin engine, GraphQL over HTTP, SSE, multipart incremental, graphql-transport-ws on Bun WebSocket, parse/validation caches, limits, CSRF/sameOrigin, introspection policy, trusted documents, fieldRateLimit, error masking, ALS context, AbortSignal, telemetry, `PubSub`/`KeyValueCache` + memory impls, `createSchema`. Subpaths `./testing`, `./agent`. | peer `graphql ^17`; optional peer `@softistx/telemetry ^0.5.0` |
 | `@softistx/graxia-redis`    | `redisPubSub()`, `redisCache()` on `@softistx/redis`                                                                                                                                                                                                                                                                                                                          | peer core                                                      |
-| `@softistx/graxia-graphiql` | GraphiQL 4 bundled (hashed assets, strict CSP); `apolloSandbox()` (CDN, dev-only CSP exception)                                                                                                                                                                                                                                                                               | peer core                                                      |
+| `@softistx/graxia-graphiql` | GraphiQL 6 bundled (hashed assets, strict CSP); `apolloSandbox()` (CDN, dev-only CSP exception)                                                                                                                                                                                                                                                                               | peer core                                                      |
 | `@softistx/graxia-mcp`      | MCP over Streamable HTTP; tools `graphql_schema`/`graphql_query`/`graphql_mutate` and/or persisted operations as typed tools; OAuth resource server + scopes; runs through `graxia.execute`                                                                                                                                                                                   | peer core; `@modelcontextprotocol/sdk`                         |
 | `@softistx/graxia-envelop`  | `fromEnvelop(plugins)` → one graxia plugin                                                                                                                                                                                                                                                                                                                                    | peer core, `@envelop/core`                                     |
 
@@ -444,7 +444,7 @@ R7 to R15 and the open unknowns for S30 are in [6. Risks](#6-risks).
 
 - R1 graphql 17 ecosystem (envelop, graphql-tools, graphql-ws, graphql-sse peer 16): protocols written in-house, clients dev-only; adapter docs list tested plugins.
 - R2 incremental response format (17's pending/incremental/completed; client support varies; may still change): pin ^17, incremental specs on every bump.
-- R3 GraphiQL 4 under strict CSP (inline styles → `style-src 'unsafe-inline'`), GraphiQL 4 in maintenance, 3–5 MB bundle.
+- R3 GraphiQL under strict CSP: shipped on GraphiQL 6 (inline styles → `style-src 'unsafe-inline'`, Monaco workers → `worker-src 'self'`, no `blob:`), 2.58 MB gzip bundle.
 - R4 Redis pub/sub reconnect: solved by `@softistx/redis`'s shared, reconnecting raw subscriber.
 - R5 ALS overhead on Bun: measure in S5; explicit context stays primary.
 - R6 MCP spec/SDK churn: pin SDK, track spec revision.

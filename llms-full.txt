@@ -9654,7 +9654,7 @@ Source: node_modules/@softistx/graxia-graphiql/README.md
 
 > Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
+The [GraphiQL](https://github.com/graphql/graphiql) 6 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
 
 The Apollo Sandbox option is the one exception: it loads Apollo's script and iframe (see below). Install one
@@ -9719,11 +9719,12 @@ graphiql({ enabled: () => myDevFlag });
 ## Content security policy
 
 The page is served with `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
-img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-ancestors
+img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-ancestors
 'none'; base-uri 'none'; form-action 'none'` (plus the same-host `ws(s)://` origin with
 `subscriptions: 'ws'`), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
-`Cache-Control: no-store`. Scripts never need `'unsafe-inline'`; GraphiQL 4 sets inline styles at run
-time, hence `'unsafe-inline'` for styles only. See [the guide](./docs/guide/graphiql.md).
+`Cache-Control: no-store`. Scripts never need `'unsafe-inline'`; GraphiQL sets inline styles at run
+time, hence `'unsafe-inline'` for styles only. Its Monaco editors run three same-origin module workers, hence
+`worker-src 'self'` (never `blob:`); a proxy that overrides the page's CSP must allow them. See [the guide](./docs/guide/graphiql.md).
 
 ## Apollo Sandbox
 
@@ -9917,7 +9918,7 @@ Source: node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md
 
 # GraphiQL
 
-`graphiql()` is a graxia plugin that serves the GraphiQL 4 page from the GraphQL endpoint itself.
+`graphiql()` is a graxia plugin that serves the GraphiQL 6 page from the GraphQL endpoint itself.
 
 ```ts
 import { createGraxia } from '@softistx/graxia';
@@ -9979,22 +9980,39 @@ navigation passes. An exempt request no plugin answers is refused as before.
 | `style-src`               | `'self' 'unsafe-inline'`                    |
 | `img-src`, `font-src`     | `'self' data:`                              |
 | `connect-src`             | `'self'`, plus `ws(s)://<host>` with `'ws'` |
-| `worker-src`              | `'none'`                                    |
+| `worker-src`              | `'self'`                                    |
 | `frame-ancestors`         | `'none'`                                    |
 | `base-uri`, `form-action` | `'none'`                                    |
 
-GraphiQL 4 writes inline styles at run time, so styles need `'unsafe-inline'`; scripts do not. The
+GraphiQL writes inline styles at run time (Monaco injects its own), so styles need `'unsafe-inline'`; scripts do not.
+The editors are Monaco: it runs the editor, JSON and GraphQL language features in three module workers
+served from the page's own origin, hence `worker-src 'self'` (no `blob:`, no `'unsafe-eval'`). The
 page also sends `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 Nothing is loaded from another origin: the build bundles GraphiQL, React, the GraphQL parser and the
-subscription clients into two hashed files.
+subscription clients, Monaco and its three workers into hashed files.
 
 ## Assets and caching
 
-`dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, their `.gz` variants and `manifest.json`.
+`dist/assets/` holds `main-<hash>.js`, `main-<hash>.css`, the three `worker-<editor|json|graphql>-<hash>.js`, their `.gz` variants and `manifest.json`.
 Assets are served with `Cache-Control: public, max-age=31536000, immutable` (the name carries the
-hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, and the gzip variant with
-`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The bundle is two files: the script is 1.37 MB raw (442 KB gzip) and the stylesheet 413 KB raw
-(273 KB gzip).
+hash), the right `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; connect-src 'self'` (on script and worker responses), and the gzip variant with
+`Content-Encoding: gzip` and `Vary: Accept-Encoding` when the client accepts it. The main script is 6.1 MB raw (1.70 MB gzip), the stylesheet 1.05 MB raw (434 KB gzip, the editor
+font is inlined) and the three workers 0.31, 0.44 and 0.72 MB raw (97, 134 and 215 KB gzip): 2.58 MB gzip
+in all, loaded by a development page only.
+
+## Upgrading from 0.4
+
+`@softistx/graxia-graphiql` 0.5 ships GraphiQL 6 (Monaco editors in place of CodeMirror). The options
+are unchanged. What changes for you:
+
+- **The page's CSP allows same-origin workers** (`worker-src 'self'`, it was `'none'`). If a proxy or
+  an app overrides the page's `Content-Security-Policy`, it must allow `worker-src 'self'`, or the editors
+  lose completion and validation.
+- **GraphiQL 4 tabs and history in local storage may not carry over.**
+- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about 3.5 times heavier.
+- **History, Query Builder and Collections are GraphiQL 6's default tabs.** The Explain tab appears only with `explain: true`.
+- **"Network stats need the Transport API"**: the response pane shows this notice, because the page still sends
+  requests through the deprecated `fetcher`. Moving to GraphiQL's `transport` API is tracked in graxia#347.
 
 ## Explain tab and error overlay
 
@@ -10078,6 +10096,15 @@ The browser blocked the script or the style under the CSP, or never received the
 a `Refused to load…` message names the directive. Usual causes: a proxy that rewrites or adds its own
 `Content-Security-Policy`, or one that strips query strings (the assets are `?graphiql-asset=…`).
 Check that `GET /graphql?graphiql-asset=<file>` answers 200 with `Content-Type` `text/javascript`.
+
+## The editors have no completion or highlighting
+
+The page loads and runs queries, but the query editor shows no completion, no diagnostics and the console
+says `error loading worker`. Monaco's language features run in three same-origin workers
+(`worker-<editor|json|graphql>-<hash>.js`, served as `?graphiql-asset=<file>`): a proxy or an app that
+overrides the page's `Content-Security-Policy` with `worker-src 'none'` (or no `worker-src` and a
+restrictive `default-src`) blocks them. Allow `worker-src 'self'` and check that
+`GET /graphql?graphiql-asset=<worker file>` answers 200 with `Content-Type` `text/javascript`.
 
 ## 404 on `?graphiql-asset=…`
 

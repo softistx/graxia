@@ -10,13 +10,17 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ## Later
 
-- GraphiQL 5 and later (Monaco editors with web workers): needs a CSP with workers and a heavier bundle.
+- The GraphiQL `transport` API in place of the deprecated `fetcher` (network stats in the response pane; graxia#347).
 
 ## Not planned
 
 - A CDN build of GraphiQL (the Apollo Sandbox option is the only explorer that loads from a CDN).
 
 ## Shipped
+
+### 0.5.0
+
+- **GraphiQL 6** — Monaco editors (completion and diagnostics from the schema), History, Query Builder and Collections tabs next to Explain. The page's CSP now allows same-origin workers (`worker-src 'self'`). See [the guide](./guide/graphiql.md#upgrading-from-04).
 
 ### 0.1.0
 

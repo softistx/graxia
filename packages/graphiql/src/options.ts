@@ -1,4 +1,5 @@
 import { GraxiaConfigError } from '@softistx/graxia';
+import type { Workers } from './assets';
 
 /** How the page runs subscriptions. */
 export type Subscriptions = 'ws' | 'sse' | false;
@@ -55,6 +56,8 @@ export interface ClientConfig {
 	explain?: true;
 	/** Present only when the overlay is on: the stream's path. */
 	devEvents?: string;
+	/** The asset names of the Monaco workers, from the manifest. */
+	workers: Workers;
 }
 
 /**
@@ -107,6 +110,7 @@ export function detectSubscriptions(transports: {
 export function clientConfig(
 	options: GraphiQLOptions,
 	detected: Subscriptions,
+	workers: Workers,
 	hint?: DevHint,
 ): ClientConfig {
 	const explain = options.explain ?? hint?.explain ?? false;
@@ -121,5 +125,6 @@ export function clientConfig(
 		subscriptions: options.subscriptions ?? detected,
 		...(explain ? { explain: true as const } : {}),
 		...(events === false ? {} : { devEvents: events }),
+		workers,
 	};
 }

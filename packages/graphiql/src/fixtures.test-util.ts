@@ -9,7 +9,15 @@ export const manifest: Manifest = {
 	script: 'main-abc.js',
 	style: 'main-abc.css',
 	sandbox: 'sandbox-abc.js',
+	workers: {
+		editor: 'worker-editor-abc.js',
+		json: 'worker-json-abc.js',
+		graphql: 'worker-graphql-abc.js',
+	},
 	files: {
+		'worker-editor-abc.js': { type: 'script', size: 5 },
+		'worker-json-abc.js': { type: 'script', size: 5 },
+		'worker-graphql-abc.js': { type: 'script', size: 5 },
 		'main-abc.js': { type: 'script', size: 12 },
 		'main-abc.css': { type: 'style', size: 8 },
 		'sandbox-abc.js': { type: 'script', size: 9 },
@@ -20,6 +28,9 @@ const texts: Record<string, string> = {
 	'main-abc.js': 'console.log(1)',
 	'main-abc.css': 'body{}',
 	'sandbox-abc.js': 'sandbox()',
+	'worker-editor-abc.js': 'ed()',
+	'worker-json-abc.js': 'js()',
+	'worker-graphql-abc.js': 'gq()',
 };
 
 /** In-memory assets: `x` and `x.gz` hold different bytes so tests tell them apart. */

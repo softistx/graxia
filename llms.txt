@@ -54,9 +54,9 @@
 
 ## @softistx/graxia-graphiql
 
-- [README](node_modules/@softistx/graxia-graphiql/README.md): The GraphiQL 4 page for graxia, bundled at build time: it runs under a strict content security policy, with no CDN, no external font and no analytics.
+- [README](node_modules/@softistx/graxia-graphiql/README.md): The GraphiQL 6 page for graxia, bundled at build time: it runs under a strict content security policy, with no CDN, no external font and no analytics.
 - [Apollo Sandbox](node_modules/@softistx/graxia-graphiql/docs/guide/apollo-sandbox.md): `apolloSandbox()` is a graxia plugin that serves Apollo Sandbox from the GraphQL endpoint, pointed at that same endpoint.
-- [GraphiQL](node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md): `graphiql()` is a graxia plugin that serves the GraphiQL 4 page from the GraphQL endpoint itself.
+- [GraphiQL](node_modules/@softistx/graxia-graphiql/docs/guide/graphiql.md): `graphiql()` is a graxia plugin that serves the GraphiQL 6 page from the GraphQL endpoint itself.
 - [Troubleshooting](node_modules/@softistx/graxia-graphiql/docs/troubleshooting.md): The browser blocked the script or the style under the CSP, or never received them. Open the console: a `Refused to load…` message names the directive.
 
 ## @softistx/graxia-mcp

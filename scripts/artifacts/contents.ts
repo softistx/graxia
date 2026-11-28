@@ -22,6 +22,17 @@ function strippedManifest(text: string): string {
 }
 
 /**
+ * A `workspace:` spec: a string value that starts with it (`"workspace:^"`,
+ * `"workspace:"`, `"workspace:>=0.1.0"`, `"workspace:packages/core"`). A bundled
+ * editor holds a `workspace:{…}` object key, which is not one.
+ */
+const WORKSPACE_SPEC = /["'`]workspace:/;
+
+/** A path of the build machine in a built file: `/Users/…`, `/home/…`, `C:\Users\…`. */
+const LOCAL_PATH =
+	/\/Users\/|\/home\/[a-z_][\w-]*\/|\b[A-Za-z]:\\(?:Users|Documents and Settings)\\/;
+
+/**
  * What no file of a tarball may hold, whatever its kind: a `workspace:`
  * range (a bundled manifest left one in a built file once) and a link to the
  * private repository. `CHANGELOG.md` may name the repository, and
@@ -34,8 +45,15 @@ export function contentProblems(
 	const problems: string[] = [];
 	for (const { path, text } of files) {
 		const scanned = path === 'package.json' ? strippedManifest(text) : text;
-		if (scanned.includes('workspace:')) {
+		if (WORKSPACE_SPEC.test(scanned)) {
 			problems.push(`${name}: ${path} holds "workspace:"`);
+		}
+		// A compressed or binary file holds no readable path, only chance matches.
+		if (
+			!/\.(?:gz|wasm|ttf|woff2?|png|ico)$/.test(path) &&
+			LOCAL_PATH.test(scanned)
+		) {
+			problems.push(`${name}: ${path} holds a local absolute path`);
 		}
 		if (path !== 'CHANGELOG.md' && scanned.includes(REPO_URL)) {
 			problems.push(`${name}: ${path} holds "${REPO_URL}"`);

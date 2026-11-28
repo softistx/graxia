@@ -1,10 +1,19 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 
+/** The file names of the Monaco workers: editor, JSON and GraphQL. */
+export interface Workers {
+	editor: string;
+	json: string;
+	graphql: string;
+}
+
 export interface Manifest {
 	script: string;
 	style: string;
 	/** The Apollo Sandbox bootstrap script. */
 	sandbox: string;
+	/** The three Monaco workers the editors start (see `client/workers.ts`). */
+	workers: Workers;
 	files: Record<string, { type: 'script' | 'style'; size: number }>;
 }
 
@@ -73,6 +82,8 @@ export async function assetResponse(
 			'content-type': TYPES[entry.type],
 			'cache-control': 'public, max-age=31536000, immutable',
 			'x-content-type-options': 'nosniff',
+			// A script or worker response carries its own policy; it fetches nothing but same-origin.
+			'content-security-policy': "default-src 'none'; connect-src 'self'",
 			vary: 'accept-encoding',
 			...(zipped !== undefined ? { 'content-encoding': 'gzip' } : {}),
 		},

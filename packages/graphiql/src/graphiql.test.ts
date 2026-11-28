@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { definePlugin } from '@softistx/graxia';
-import { browser, fakeAssets, host } from './fixtures.test-util';
+import { browser, fakeAssets, host, manifest } from './fixtures.test-util';
 import { createGraphiQL } from './graphiql';
 
 const on = (options = {}) =>
@@ -35,8 +35,19 @@ describe('page', () => {
 		expect(csp).toContain("style-src 'self' 'unsafe-inline'");
 		expect(csp).toContain("connect-src 'self'");
 		expect(csp).toContain("frame-ancestors 'none'");
+		expect(csp).toContain("worker-src 'self'");
+		expect(csp).not.toContain('blob:');
+		expect(csp).not.toContain('unsafe-eval');
 		expect(csp).not.toMatch(/https?:\/\//);
 		expect(csp).not.toContain('ws');
+	});
+
+	test('the config carries the worker names of the manifest', async () => {
+		const html = await (await on().fetch(browser())).text();
+		const config = /data-config="([^"]*)"/.exec(html)?.[1] ?? '';
+		expect(JSON.parse(config.replace(/&quot;/g, '"')).workers).toEqual(
+			manifest.workers,
+		);
 	});
 
 	test('ws subscriptions add the same-host ws origin to connect-src', async () => {

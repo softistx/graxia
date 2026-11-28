@@ -37,9 +37,11 @@ export function renderPage(
 }
 
 /**
- * The CSP of the page. GraphiQL 4 sets inline styles at run time, hence
- * `'unsafe-inline'` for styles only; scripts stay `'self'`. `wsOrigin` is the
- * same-host `ws(s)://` origin when subscriptions run over WebSocket.
+ * The CSP of the page. GraphiQL sets inline styles at run time (Monaco injects
+ * its own), hence `'unsafe-inline'` for styles only; scripts stay `'self'`.
+ * Monaco runs its language features in three same-origin module workers, hence
+ * `worker-src 'self'` (never `blob:`). `wsOrigin` is the same-host `ws(s)://`
+ * origin when subscriptions run over WebSocket.
  */
 export function contentSecurityPolicy(wsOrigin: string | undefined): string {
 	return [
@@ -49,7 +51,7 @@ export function contentSecurityPolicy(wsOrigin: string | undefined): string {
 		"img-src 'self' data:",
 		"font-src 'self' data:",
 		`connect-src 'self'${wsOrigin ? ` ${wsOrigin}` : ''}`,
-		"worker-src 'none'",
+		"worker-src 'self'",
 		"frame-ancestors 'none'",
 		"base-uri 'none'",
 		"form-action 'none'",
