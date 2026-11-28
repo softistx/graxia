@@ -77,7 +77,7 @@ the supergraph it has and reports the failure once to `onUnexpected`. The superg
    whichever comes first. A request in flight finishes on the schema it started on.
 
 A plugin's `setup` and `onDispose` run once in the life of the router; only `onSupergraph` runs for each
-generation. A request that is still running at `drainMs` is aborted after a 1 second grace, so a request lives `drainMs` plus one second at the most. `router.dispose()` does not wait for the drain: it stops every generation at once.
+generation. A request that is still running at `drainMs` is aborted after a 1 second grace, and core waits for it a second time once it has aborted, so a request lives `drainMs` plus two seconds at the most. A socket whose upgrade succeeded but which never opens holds its old generation until `drainMs` too; that is the bound. `router.dispose()` does not wait for the drain: it stops every generation at once.
 
 ## A supergraph that does not build
 
@@ -123,13 +123,13 @@ before `router.ready`.
 
 ## Options
 
-| Option                                   | Default | Meaning                                                     |
-| ---------------------------------------- | ------- | ----------------------------------------------------------- |
-| `supergraph: { file, watch? }`           | watched | `watch: false`, or `{ debounceMs }` (whole ms, default 100) |
-| `supergraph: { url, pollMs?, headers? }` | 10 000  | `pollMs: 0` stops polling                                   |
-| `supergraph: { url, allowInsecure? }`    | `false` | plain http outside localhost is refused unless `true`       |
-| `supergraph: { url, maxBytes? }`         | 10 MiB  | whole bytes from 1; a longer body is refused                |
-| `reload: { drainMs }`                    | 30 000  | longest wait before an old generation is disposed of        |
+| Option                                   | Default | Minimum | Meaning                                                     |
+| ---------------------------------------- | ------- | ------- | ----------------------------------------------------------- |
+| `supergraph: { file, watch? }`           | watched | 0       | `watch: false`, or `{ debounceMs }` (whole ms, default 100) |
+| `supergraph: { url, pollMs?, headers? }` | 10 000  | 0       | `pollMs: 0` stops polling                                   |
+| `supergraph: { url, allowInsecure? }`    | `false` |         | plain http outside localhost is refused unless `true`       |
+| `supergraph: { url, maxBytes? }`         | 10 MiB  | 1       | whole bytes; a longer body is refused                       |
+| `reload: { drainMs }`                    | 30 000  | 0       | longest wait before an old generation is disposed of        |
 
 A value that is not a whole number of milliseconds from its minimum to 2147483647 is a
 `GraxiaConfigError` at `createRouter` (`supergraph.pollMs must be a whole number of milliseconds from 0 to 2147483647; got 1.5.`), and so are headers that are not valid. See [Troubleshooting](../troubleshooting.md#supergraph-from-a-file-or-a-url).

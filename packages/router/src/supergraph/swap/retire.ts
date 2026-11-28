@@ -9,8 +9,9 @@ export const GRACE_MS = 1_000;
  * A replaced generation serves what started on it, then is disposed of: once
  * its requests, streams and sockets are over, or after `drainMs`, or when the
  * router is disposed. What is still running then is aborted after a
- * {@link GRACE_MS} grace (or the `timeout` `dispose` was given), so a request
- * lives `drainMs` plus the grace at the most.
+ * {@link GRACE_MS} grace (or the `timeout` `dispose` was given). Core's
+ * `drain(timeout)` waits that long, aborts, then waits again, so a request
+ * lives `drainMs` plus two graces at the most.
  */
 export function retire<HostCtx extends object>(
 	state: SwapState<HostCtx>,

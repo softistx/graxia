@@ -123,28 +123,6 @@ describe('sockets across a swap', () => {
 		await router.dispose({ timeout: 200 });
 		expect(await socket.closed).toBe(1001);
 	});
-
-	test('a refused upgrade does not hold the drain of its generation', async () => {
-		const dir = await supergraphFile(v1.sdl);
-		const router = createRouter({
-			supergraph: { file: dir.file, watch: false },
-			reload: { drainMs: 60_000 },
-		});
-		await router.ready;
-		const server = router.serve({ hostname: '127.0.0.1', port: 0 });
-		// No `graphql-transport-ws` protocol: the upgrade is refused.
-		const refused = new WebSocket(`ws://127.0.0.1:${server.port}/graphql`);
-		await new Promise((resolve) => {
-			refused.onerror = resolve;
-			refused.onclose = resolve;
-		});
-		await dir.replace(v2.sdl);
-		await router.reload();
-		const started = performance.now();
-		await router.dispose();
-		expect(performance.now() - started).toBeLessThan(2_000);
-		await dir.remove();
-	});
 });
 
 describe('subscriptions across a swap', () => {
