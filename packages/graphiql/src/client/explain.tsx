@@ -1,9 +1,10 @@
-import type { GraphiQL } from 'graphiql';
-import type { ComponentProps, CSSProperties } from 'react';
+import type { GraphiQLProps } from 'graphiql';
+import type { CSSProperties } from 'react';
 import { useSyncExternalStore } from 'react';
 import type { PlanCall, PlanStore, QueryPlan } from './plan';
 
-type Plugins = NonNullable<ComponentProps<typeof GraphiQL>['plugins']>;
+/** One plugin of GraphiQL's `plugins` (`@graphiql/react` is not a direct dependency). */
+type GraphiQLPlugin = NonNullable<GraphiQLProps['plugins']>[number];
 
 const PANEL: CSSProperties = { padding: 12, fontSize: 13, overflow: 'auto' };
 const TABLE: CSSProperties = { borderCollapse: 'collapse', width: '100%' };
@@ -101,7 +102,7 @@ function Icon() {
 }
 
 /** The GraphiQL plugin of the Explain tab. */
-export function explainPlugin(store: PlanStore): Plugins {
+export function explainPlugin(store: PlanStore): GraphiQLPlugin[] {
 	return [
 		{
 			title: 'Explain',

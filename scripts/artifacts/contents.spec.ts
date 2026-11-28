@@ -34,6 +34,14 @@ describe('contentProblems', () => {
 		).toEqual(['x: dist/cli/bin.js holds "workspace:"']);
 	});
 
+	test('accepts a workspace object key in a bundle', () => {
+		expect(
+			contentProblems('x', [
+				{ path: 'dist/assets/main.js', text: 'a={workspace:{contents:1}}' },
+			]),
+		).toEqual([]);
+	});
+
 	test('refuses the repository url outside the exempt places', () => {
 		expect(
 			contentProblems('x', [

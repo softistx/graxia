@@ -1,10 +1,19 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 
+/** The file names of the Monaco workers: editor, JSON and GraphQL. */
+export interface Workers {
+	editor: string;
+	json: string;
+	graphql: string;
+}
+
 export interface Manifest {
 	script: string;
 	style: string;
 	/** The Apollo Sandbox bootstrap script. */
 	sandbox: string;
+	/** The three Monaco workers the editors start (see `client/workers.ts`). */
+	workers: Workers;
 	files: Record<string, { type: 'script' | 'style'; size: number }>;
 }
 

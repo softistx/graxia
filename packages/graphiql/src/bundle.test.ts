@@ -42,6 +42,41 @@ describe.skipIf(!built)('built bundle', () => {
 		expect(asset.headers.get('content-type')).toContain('text/javascript');
 	});
 
+	test('the three Monaco workers are served as JavaScript', async () => {
+		const html = await (await app.fetch(browser())).text();
+		const config = /data-config="([^"]*)"/.exec(html)?.[1] ?? '';
+		const { workers } = JSON.parse(config.replace(/&quot;/g, '"')) as {
+			workers: Record<'editor' | 'json' | 'graphql', string>;
+		};
+		for (const name of [workers.editor, workers.json, workers.graphql]) {
+			const asset = await app.fetch(
+				new Request(`http://localhost/graphql?graphiql-asset=${name}`),
+			);
+			expect(asset.status).toBe(200);
+			expect(asset.headers.get('content-type')).toContain('text/javascript');
+			expect((await asset.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+		}
+	});
+
+	test('dist/assets holds only scripts, styles, their gzip and the manifest', () => {
+		for (const name of readdirSync(dir))
+			expect(name).toMatch(/\.(js|css)(\.gz)?$|^manifest\.json$/);
+	});
+
+	test('the main script has no unbundled Monaco worker URL', async () => {
+		const manifest = await bundledAssets(dir).manifest();
+		const text = await Bun.file(new URL(manifest.script, dir)).text();
+		expect(text).not.toMatch(/new URL\(["'`]monaco-/);
+	});
+
+	// The measured build (2.58 MB gzip in total) plus about 10 %.
+	test('the gzipped bundle stays under its budget', () => {
+		const total = readdirSync(dir)
+			.filter((name) => name.endsWith('.gz'))
+			.reduce((sum, name) => sum + Bun.file(new URL(name, dir)).size, 0);
+		expect(total).toBeLessThan(2_850_000);
+	});
+
 	test('no loaded external URL in the bundle', async () => {
 		const loads = [
 			/\bsrc=["']?https?:/,

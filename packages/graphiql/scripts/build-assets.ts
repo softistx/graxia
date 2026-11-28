@@ -4,15 +4,80 @@
  * fetched at run time: the page loads only these files, so a strict CSP holds.
  * Runs after `build.ts`, which prunes what it did not write from `dist/`.
  */
+
+import { realpathSync } from 'node:fs';
 import { mkdir, readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 const out = 'dist/assets';
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
+/**
+ * Monaco's three workers (editor, JSON, GraphQL). GraphiQL 6 starts them from
+ * its `setup-workers/*` helpers through bundler-specific syntax that Bun cannot
+ * turn into worker bundles, so each one is a bundle of its own, resolved from
+ * the Monaco copy `@graphiql/react` depends on: one copy of Monaco, never two.
+ * `package.json` is not in a dependency's `exports` list for every package, so
+ * the lookups go through the real path of `graphiql` and `@graphiql/react`.
+ */
+function resolveWorkers(): Record<'editor' | 'json' | 'graphql', string> {
+	try {
+		const graphiqlDir = dirname(
+			realpathSync(Bun.resolveSync('graphiql/package.json', process.cwd())),
+		);
+		const reactDir = dirname(
+			realpathSync(
+				Bun.resolveSync('@graphiql/react/package.json', graphiqlDir),
+			),
+		);
+		const at = (specifier: string) => Bun.resolveSync(specifier, reactDir);
+		return {
+			editor: at('monaco-editor/editor/editor.worker.js'),
+			json: at('monaco-editor/languages/features/json/json.worker.js'),
+			graphql: at('monaco-graphql/esm/graphql.worker.js'),
+		};
+	} catch (error) {
+		console.error(
+			`graphiql assets: cannot resolve the Monaco workers through @graphiql/react: ${error instanceof Error ? error.message : String(error)}`,
+		);
+		process.exit(1);
+	}
+}
+const workerEntries = resolveWorkers();
+
+const workers = {} as Record<'editor' | 'json' | 'graphql', string>;
+for (const [label, entry] of Object.entries(workerEntries) as [
+	keyof typeof workers,
+	string,
+][]) {
+	const built = await Bun.build({
+		entrypoints: [entry],
+		outdir: out,
+		target: 'browser',
+		format: 'esm',
+		minify: true,
+		splitting: false,
+		sourcemap: 'none',
+		naming: `worker-${label}-[hash].[ext]`,
+		define: { 'process.env.NODE_ENV': '"production"' },
+	});
+	const output = built.outputs[0];
+	if (!built.success || built.outputs.length !== 1 || !output) {
+		for (const log of built.logs) console.error(log);
+		console.error(`graphiql assets: the ${label} worker did not build`);
+		process.exit(1);
+	}
+	workers[label] = basename(output.path);
+}
+
+// Monaco's codicon font is referenced by a relative `url()` in the CSS, which the
+// page's `?graphiql-asset=` scheme cannot resolve: it is inlined as a data URL
+// (`font-src data:`). Bun's `dataurl` loader works at run time but is missing
+// from its `Loader` type.
 const result = await Bun.build({
 	entrypoints: ['src/client/main.tsx', 'src/client/sandbox.ts'],
+	loader: { '.ttf': 'dataurl' as Bun.Loader },
 	outdir: out,
 	target: 'browser',
 	format: 'esm',
@@ -44,6 +109,7 @@ for (const name of await readdir(out)) {
 	const bytes = new Uint8Array(await Bun.file(join(out, name)).arrayBuffer());
 	await Bun.write(join(out, `${name}.gz`), Bun.gzipSync(bytes));
 	files[name] = { type, size: bytes.byteLength };
+	if (type === 'script' && name.startsWith('worker-')) continue;
 	if (type === 'script' && name.startsWith('sandbox-')) sandbox = name;
 	else if (type === 'script') script = name;
 	else style = name;
@@ -56,9 +122,13 @@ if (script === '' || style === '' || sandbox === '') {
 }
 await Bun.write(
 	join(out, 'manifest.json'),
-	`${JSON.stringify({ script, style, sandbox, files }, null, '\t')}\n`,
+	`${JSON.stringify({ script, style, sandbox, workers, files }, null, '\t')}\n`,
+);
+const gzipTotal = Object.keys(files).reduce(
+	(sum, name) => sum + Bun.file(join(out, `${name}.gz`)).size,
+	0,
 );
 const total = Object.values(files).reduce((sum, f) => sum + f.size, 0);
 console.log(
-	`@softistx/graxia-graphiql: ${script} + ${style} + ${sandbox}, ${(total / 1e6).toFixed(2)} MB raw`,
+	`@softistx/graxia-graphiql: ${script} + ${style} + ${sandbox} + 3 workers, ${(total / 1e6).toFixed(2)} MB raw, ${(gzipTotal / 1e6).toFixed(2)} MB gzip`,
 );

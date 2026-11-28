@@ -35,11 +35,24 @@ for (const [pattern, type] of [
 	}
 	console.log('  ok      ' + url.search + ' ' + got);
 }
+
+const config = JSON.parse(
+	html.match(/data-config="([^"]*)"/)[1].replaceAll('&quot;', '"'),
+);
+for (const [label, name] of Object.entries(config.workers ?? {})) {
+	const res = await get('http://localhost/graphql?graphiql-asset=' + encodeURIComponent(name));
+	const got = res.headers.get('content-type') ?? '';
+	if (res.status !== 200 || !got.startsWith('text/javascript') || (await res.arrayBuffer()).byteLength < 1000) {
+		fail(label + ' worker ' + name + ': ' + res.status + ' ' + got);
+	}
+	console.log('  ok      ' + label + ' worker ' + name);
+}
+if (Object.keys(config.workers ?? {}).length !== 3) fail('the page names no three workers');
 `;
 
 /**
  * A package that ships bundled assets (`@softistx/graxia-graphiql`) is imported from the
- * install and asked, through a real instance, for its page, script and style:
+ * install and asked, through a real instance, for its page, script, style and workers:
  * a tarball that lost `dist/assets` loads fine and 404s here.
  */
 export async function assetsServe(

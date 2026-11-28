@@ -22,6 +22,12 @@ function strippedManifest(text: string): string {
 }
 
 /**
+ * A `workspace:` range (`workspace:^`, `workspace:*`, `workspace:~`, `workspace:1.2.3`).
+ * A bare `workspace:` is not one: a bundled editor holds a `workspace:{…}` object key.
+ */
+const WORKSPACE_RANGE = /workspace:[\^~*\d]/;
+
+/**
  * What no file of a tarball may hold, whatever its kind: a `workspace:`
  * range (a bundled manifest left one in a built file once) and a link to the
  * private repository. `CHANGELOG.md` may name the repository, and
@@ -34,7 +40,7 @@ export function contentProblems(
 	const problems: string[] = [];
 	for (const { path, text } of files) {
 		const scanned = path === 'package.json' ? strippedManifest(text) : text;
-		if (scanned.includes('workspace:')) {
+		if (WORKSPACE_RANGE.test(scanned)) {
 			problems.push(`${name}: ${path} holds "workspace:"`);
 		}
 		if (path !== 'CHANGELOG.md' && scanned.includes(REPO_URL)) {
