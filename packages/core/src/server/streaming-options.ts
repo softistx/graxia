@@ -4,7 +4,7 @@ import type { GraxiaOptions, ResolvedOptions } from './options';
 
 /** @internal Resolves the options of the streamed transports (SSE, incremental delivery). */
 export function resolveStreaming(
-	options: GraxiaOptions<any>,
+	options: Pick<GraxiaOptions<any>, 'subscriptions' | 'incremental'>,
 ): Pick<
 	ResolvedOptions,
 	'sse' | 'keepAliveMs' | 'incremental' | 'ws' | 'refusalFix'

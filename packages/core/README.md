@@ -340,6 +340,19 @@ limits, no batching and a server-made request id are on in every environment. Gi
 `csrf.sameOrigin.allowedOrigins` and call `graxia.dispose()` on `SIGTERM`. The
 [production guide](./docs/guide/production.md) has the full configuration and a checklist, and a section for a federation router (proxy, signing keys, plan cache, probes, drain).
 
+## Check options without a schema
+
+`checkGraxiaOptions(options)` runs the option checks of `createGraxia` (`path`, `limits`, `batching`,
+`trustedDocuments`, `telemetry`, duplicate plugin names, …) without a schema, without calling any
+plugin `setup` and without starting anything. It throws the same `GraxiaConfigError`. A wrapper that
+builds the schema later (such as the router) uses it to refuse a bad option at once.
+
+```ts
+import { checkGraxiaOptions } from '@softistx/graxia';
+
+checkGraxiaOptions({ path: 'graphql' }); // GraxiaConfigError: path must start with "/" (or be false)
+```
+
 ## `execute`
 
 Run an operation in process (`graxia` is the instance from the quick start), through the same pipeline as HTTP (plugins, context, masking), for
@@ -526,7 +539,7 @@ worked example (`node_modules/@softistx/graxia-router/docs/guide/federation-exam
 
 | import                     | what it is                                                                                                                                                                                                                                            |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@softistx/graxia`         | Server: `createGraxia`. Schema: `createSchema`. Plugins: `definePlugin`, `createStateKey`, `getRequestId`, `sortByEnforce`                                                                                                                            |
+| `@softistx/graxia`         | Server: `createGraxia`, `checkGraxiaOptions`. Schema: `createSchema`. Plugins: `definePlugin`, `createStateKey`, `getRequestId`, `sortByEnforce`                                                                                                      |
 |                            | PubSub: `createPubSub`, `pipe`, `filter`, `map`; types `PubSub`, `PubSubTopics`, `PubSubPayload`, `PubSubSubscribeArgs`, `Operator`, `MemoryPubSub`, `MemoryPubSubOptions`                                                                            |
 |                            | Cache: `createMemoryCache`; types `KeyValueCache`, `CacheSetOptions`                                                                                                                                                                                  |
 |                            | Context: `getContext`, `tryGetContext`                                                                                                                                                                                                                |

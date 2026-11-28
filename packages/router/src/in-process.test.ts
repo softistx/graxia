@@ -62,6 +62,37 @@ describe('composition at start', () => {
 	});
 });
 
+describe('forwarded createGraxia options', () => {
+	test.each([
+		['path', { path: 'graphql' }, /path must start with "\/"/],
+		['limits', { limits: { bodyBytes: 0 } }, /limits\.bodyBytes/],
+	])(
+		'a bad %s throws from createRouter, not from ready',
+		(_n, bad, message) => {
+			const apps = inProcessFixture();
+			expect(() =>
+				createRouter({
+					subgraphs: { users: apps.users, reviews: apps.reviews },
+					onUnexpected: false,
+					...bad,
+				}),
+			).toThrow(message);
+		},
+	);
+});
+
+describe('forwarded options over a supergraph file', () => {
+	test('a bad option throws from createRouter', () => {
+		expect(() =>
+			createRouter({
+				supergraph: { file: '/nonexistent/supergraph.graphql' },
+				onUnexpected: false,
+				path: 'graphql',
+			}),
+		).toThrow(/path must start with "\/"/);
+	});
+});
+
 describe('queries', () => {
 	test('a query that crosses the three apps is answered as one', async () => {
 		const result = await router.execute({

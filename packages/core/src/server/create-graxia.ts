@@ -1,12 +1,11 @@
 import type { GraphQLSchema } from 'graphql';
-import { resolveLimits } from '../document/parse';
 import { createPluginEngine } from '../plugins/engine';
 import type { RequirePluginContext } from '../plugins/requirement';
 import { StateBag } from '../plugins/state';
 import type { GraxiaPlugin } from '../plugins/types';
 import { exposeCsrfHeader } from '../security/header-key';
 import { createTelemetry } from '../telemetry';
-import { resolveTrusted } from '../trusted/options';
+import { validateOptions } from './check-options';
 import { createDispose } from './dispose';
 import { createEntry } from './entry';
 import { createExecute } from './execute';
@@ -18,7 +17,6 @@ import type {
 import type { Graxia } from './instance';
 import { createLifecycle } from './lifecycle';
 import type { GraxiaOptions, NoPlugins } from './options';
-import { resolve } from './resolve-options';
 import { buildRuntime } from './runtime';
 import type { GraxiaServeOptions, GraxiaSocketData } from './serve-options';
 import { createUnexpectedHandler } from './unexpected';
@@ -93,9 +91,7 @@ export function createGraxia(
 function build<HostCtx extends object>(
 	options: GraxiaOptions<HostCtx, GraphQLSchema, any, any>,
 ): Graxia<HostCtx> {
-	const resolved = resolve(options);
-	const documentLimits = resolveLimits(options.limits);
-	const trusted = resolveTrusted(options.trustedDocuments);
+	const { resolved, documentLimits, trusted } = validateOptions(options);
 	// Before `engine.init()`: a bad option throws before any plugin's setup runs.
 	const telemetry = createTelemetry(options.telemetry, options.schema);
 	const lifecycle = createLifecycle();

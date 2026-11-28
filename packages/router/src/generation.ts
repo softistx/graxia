@@ -59,6 +59,28 @@ export function supergraphId(sdl: string): string {
 	return new Bun.CryptoHasher('sha256').update(sdl).digest('hex');
 }
 
+/** The options `createRouter` hands to `createGraxia` unchanged: everything but the router's own. */
+export function edgeOptions<HostCtx extends object>(
+	options: AnyRouterOptions<HostCtx>,
+) {
+	const {
+		supergraph: _supergraph,
+		subgraphs: _subgraphs,
+		subgraphTimeoutMs: _timeout,
+		subgraphMaxResponseBytes: _maxBytes,
+		forwardSubgraphErrors: _forward,
+		keys: _keys,
+		signing: _signing,
+		propagate: _propagate,
+		planCache: _planCache,
+		explain: _explain,
+		health: _health,
+		reload: _reload,
+		...edge
+	} = options;
+	return edge;
+}
+
 /**
  * Builds the generation of a supergraph (the one given, or the one composed
  * at start); the edge options go to `createGraxia` unchanged, the router's
@@ -71,21 +93,8 @@ export function createGeneration<HostCtx extends object>(
 	exposeErrors: boolean,
 	parts: GenerationParts = {},
 ): Generation<HostCtx> {
-	const {
-		supergraph,
-		subgraphs: _subgraphs,
-		subgraphTimeoutMs: _timeout,
-		subgraphMaxResponseBytes: _maxBytes,
-		forwardSubgraphErrors: _forward,
-		keys: _keys,
-		signing: _signing,
-		propagate: _propagate,
-		planCache: _planCache,
-		explain,
-		health: _health,
-		reload: _reload,
-		...edge
-	} = options;
+	const { supergraph, explain, forwardSubgraphErrors: _forward } = options;
+	const edge = edgeOptions(options);
 	const phases = parts.phases ?? NO_PHASES;
 	const stitched = stitchSupergraph(
 		{

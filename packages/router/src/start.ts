@@ -1,6 +1,14 @@
-import { GraxiaConfigError, type GraxiaPlugin } from '@softistx/graxia';
+import {
+	checkGraxiaOptions,
+	GraxiaConfigError,
+	type GraxiaPlugin,
+} from '@softistx/graxia';
 import { composeAtStart } from './compose';
-import { type AnyRouterOptions, createGeneration } from './generation';
+import {
+	type AnyRouterOptions,
+	createGeneration,
+	edgeOptions,
+} from './generation';
 import { resolveHealth } from './health';
 import { calls } from './plan/calls';
 import { createPlanRuntime, type PlanRuntime } from './plan/planner';
@@ -190,6 +198,8 @@ export function startRouter<HostCtx extends object>(
 		);
 	// Checked here, not when the composed supergraph is stitched: a wrong value is thrown, not left to `ready`.
 	forwardOf(options.forwardSubgraphErrors, exposeErrors);
+	// The options `createGraxia` will get once the schema exists: refused now, not through `ready`.
+	checkGraxiaOptions(edgeOptions(options));
 	const reads = new AbortController();
 	const first = firstRead(options, source, sign, reads);
 	const start: Start<HostCtx> = {
