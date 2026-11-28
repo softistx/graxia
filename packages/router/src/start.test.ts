@@ -177,17 +177,16 @@ describe('an option createGraxia refuses', () => {
 		).toThrow(PATH);
 	});
 
-	test('composing at start, ready rejects with it: core checks it when it is given the schema', async () => {
+	test('composing at start, createRouter throws it before any composition', () => {
 		const reported: unknown[] = [];
-		const router = createRouter({
-			subgraphs: { users: { url: 'http://users.local/graphql', sdl: USERS } },
-			path: 'graphql',
-			onUnexpected: (error, info) => reported.push([error, info.phase]),
-		});
-		const error = await router.ready.catch((reason: unknown) => reason);
-		expect(error).toBeInstanceOf(GraxiaConfigError);
-		expect((error as Error).message).toBe(PATH);
-		expect(reported).toEqual([[error, 'setup']]);
+		expect(() =>
+			createRouter({
+				subgraphs: { users: { url: 'http://users.local/graphql', sdl: USERS } },
+				path: 'graphql',
+				onUnexpected: (error, info) => reported.push([error, info.phase]),
+			}),
+		).toThrow(PATH);
+		expect(reported).toEqual([]);
 	});
 });
 
