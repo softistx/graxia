@@ -243,7 +243,7 @@ The [guide](./docs/guide/plan-cache.md) has the record, the key, the warm-up and
 
 ## The graxia-router CLI and its config
 
-`graxia-router` starts, composes and checks a router from `graxia-router.config.ts`, with `/healthz` and `/readyz` and a clean stop on `SIGINT` and `SIGTERM`. `defineRouterConfig` types the file, and its schema names the key path and a fix in every error.
+`graxia-router` starts, composes and checks a router from `graxia-router.config.ts`, with `/healthz` and `/readyz` and a clean stop on `SIGINT` and `SIGTERM`. `defineRouterConfig` types the file, and its schema names the key path and a fix in every error. `parseRouterConfig` and `loadRouterConfig` (and `defineRouterConfig` again) are on the `@softistx/graxia-router/config` subpath, so the main entry loads no `zod`.
 
 ```ts
 // graxia-router.config.ts
@@ -254,6 +254,8 @@ export default defineRouterConfig({
 	server: { port: 4000 },
 });
 ```
+
+To load the file from code, import from the subpath: `import { loadRouterConfig } from '@softistx/graxia-router/config';` (see [In code](./docs/guide/config.md#in-code)).
 
 ```sh
 bunx graxia-router start

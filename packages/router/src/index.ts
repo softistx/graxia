@@ -1,7 +1,5 @@
 export type { RouterConfig, ServerConfig } from './config/define';
 export { defineRouterConfig } from './config/define';
-export { loadRouterConfig } from './config/load';
-export { parseRouterConfig } from './config/schema';
 export { createRouter } from './create-router';
 export type { PlanCall, PlanField, QueryPlan } from './dev/explain';
 export { EXPLAIN_HEADER } from './dev/explain';

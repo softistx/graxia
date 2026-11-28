@@ -77,11 +77,12 @@ A config error exits 2 (see [exit codes](./cli.md#exit-codes)). Each message is 
 
 ## In code
 
-`loadRouterConfig(path?)` finds, imports and validates the file as the CLI does. `parseRouterConfig(value)`
+`loadRouterConfig` and `parseRouterConfig` live on the `@softistx/graxia-router/config` subpath, so the main entry loads no `zod`. `loadRouterConfig(path?)` finds, imports and validates the file as the CLI does. `parseRouterConfig(value)`
 validates an object you built. Both throw a `GraxiaConfigError` that holds every line.
 
 ```ts
-import { createRouter, loadRouterConfig } from '@softistx/graxia-router';
+import { createRouter } from '@softistx/graxia-router';
+import { loadRouterConfig } from '@softistx/graxia-router/config';
 
 const { server, ...options } = await loadRouterConfig();
 const router = createRouter(options);
