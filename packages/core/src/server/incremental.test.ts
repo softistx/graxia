@@ -321,7 +321,64 @@ describe('refused before execution', () => {
 				],
 			},
 		);
-		expect(await refused(response)).toBe(false);
+		expect(await response.json()).toEqual({
+			data: { user: { name: 'Ada', slow: 'late' } },
+		});
+	});
+
+	test('a wrapper that retries with a stripped document runs the mutation once and answers its data', async () => {
+		const response = await run(
+			MUTATION,
+			JSON_ACCEPT,
+			{},
+			{
+				plugins: [
+					definePlugin({
+						name: 'retry-stripped',
+						onExecute: ({ setExecuteFn, executeFn }) =>
+							setExecuteFn(async (a) => {
+								const first = await executeFn(a);
+								if (!('errors' in first)) return first;
+								return executeFn({
+									...a,
+									document: parse('mutation { bump { n slow } }'),
+								});
+							}),
+					}),
+				],
+			},
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			data: { bump: { n: 1, slow: 'late' } },
+		});
+		expect(calls.bump).toBe(1);
+	});
+
+	test("an after-hook's setResult replaces the refusal", async () => {
+		const response = await run(
+			MUTATION,
+			JSON_ACCEPT,
+			{},
+			{
+				plugins: [
+					definePlugin({
+						name: 'replace',
+						onExecute: () => (after) =>
+							after.setResult({ data: { replaced: true } } as never),
+					}),
+				],
+			},
+		);
+		expect(await response.json()).toEqual({ data: { replaced: true } });
+		expect(calls.bump).toBe(0);
+	});
+
+	test('@include(if: false) on the deferred fragment answers', async () => {
+		const response = await run(
+			'{ user { name ... @defer @include(if: false) { slow } } }',
+		);
+		expect(await response.json()).toEqual({ data: { user: { name: 'Ada' } } });
 	});
 
 	test('a batch entry is refused without running', async () => {

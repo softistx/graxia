@@ -516,7 +516,7 @@ See [Subscriptions over WebSocket](./docs/guide/websocket.md): auth, close codes
 
 Queries and mutations with `@defer` or `@stream` are delivered incrementally to a client that sends
 `Accept: multipart/mixed` (or `text/event-stream`), on by default; any other `Accept` gets
-`INCREMENTAL_NOT_SUPPORTED` (HTTP 400 under `application/graphql-response+json`, 200 under `application/json`). `incremental: { format: 'legacy' }` speaks the 2022-08 format older
+`INCREMENTAL_NOT_SUPPORTED`, refused before any resolver runs (see [When it is refused](./docs/guide/incremental.md#when-it-is-refused)) (HTTP 400 under `application/graphql-response+json`, 200 under `application/json`). `incremental: { format: 'legacy' }` speaks the 2022-08 format older
 clients read, `incremental: false` turns it off.
 
 A client example with `meros` is in the [guide](./docs/guide/incremental.md#a-client).
@@ -1810,7 +1810,11 @@ resolver runs: a mutation changes nothing, so it is safe to resend with a stream
   wrappers: a plugin that strips `@defer` (as the router does for a value type) is not refused.
 - It depends on the document, not on the data: a `@defer` that would have produced one payload
   (a null parent, an empty list) is still refused.
-- A result a plugin sets with `setResult` is checked after the fact, and refused the same way.
+- When the document and variables cannot settle whether `@defer` / `@stream` is active (a variable that
+  is not a boolean, `null`, or a `null` default), the operation runs, and an incremental result is
+  refused afterwards.
+- A result a plugin sets with `setResult` is checked after the fact, and refused the same way. An
+  after-hook's `setResult` replaces the refusal.
 
 ## Formats
 
@@ -4483,7 +4487,7 @@ if (result.errors?.[0]?.extensions?.code === 'OPERATION_ABORTED') {
 ### What it does not do
 
 - Subscriptions (served over SSE by `fetch`, not by `execute`) and `@defer` / `@stream` return their usual refusal error in the result
-  (`SUBSCRIPTION_NOT_SUPPORTED`, `INCREMENTAL_NOT_SUPPORTED`); `execute` does not throw for them. Incremental
+  (`SUBSCRIPTION_NOT_SUPPORTED`, `INCREMENTAL_NOT_SUPPORTED`); `execute` does not throw for them, and no resolver runs. Incremental
   delivery is served over `fetch` only (see [`@defer` and `@stream`](./incremental.md)).
 - When the request ends without a result, `execute` rejects with a `GraxiaExecuteError` carrying
   `response`, the HTTP response the pipeline produced (sealed, with `x-request-id`): a plugin

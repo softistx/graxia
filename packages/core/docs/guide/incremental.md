@@ -87,7 +87,11 @@ resolver runs: a mutation changes nothing, so it is safe to resend with a stream
   wrappers: a plugin that strips `@defer` (as the router does for a value type) is not refused.
 - It depends on the document, not on the data: a `@defer` that would have produced one payload
   (a null parent, an empty list) is still refused.
-- A result a plugin sets with `setResult` is checked after the fact, and refused the same way.
+- When the document and variables cannot settle whether `@defer` / `@stream` is active (a variable that
+  is not a boolean, `null`, or a `null` default), the operation runs, and an incremental result is
+  refused afterwards.
+- A result a plugin sets with `setResult` is checked after the fact, and refused the same way. An
+  after-hook's `setResult` replaces the refusal.
 
 ## Formats
 

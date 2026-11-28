@@ -8,7 +8,7 @@ import type { ExecuteFn, ExecutionOutput } from '../plugins/types';
 import { failure, type Outcome } from './outcome';
 import type { Runtime } from './runtime';
 import { isSingleResult, release, runExecutionStage } from './stage';
-import { wouldBeIncremental } from './would-stream';
+import { wouldBeIncremental } from './would-be-incremental';
 
 /** What a query's incremental result hands the transport. */
 interface IncrementalResults {
@@ -79,7 +79,6 @@ export async function execution(
 ): Promise<Outcome> {
 	const streams = rt.options.incremental !== false && stream.allowed;
 	const executor = executorOf(rt);
-	let refused = false;
 	// The guard sits in graxia's own executor, the innermost one: it runs after
 	// every hook and wrapper (a plugin may strip `@defer`) and before graphql
 	// calls a resolver, so a mutation never runs for an answer that is refused.
@@ -87,16 +86,10 @@ export async function execution(
 		? executor
 		: (a) => {
 				if (!wouldBeIncremental(a)) return executor(a);
-				refused = true;
 				return incrementalRefusal(rt).result;
 			};
 	const run = await runExecutionStage(rt, call, args, 'onExecute', guarded);
 	if ('outcome' in run) return run.outcome;
-	// A refusal stands even if an after-hook replaced the result.
-	if (refused) {
-		await release(run.result);
-		return incrementalRefusal(rt);
-	}
 	const { result } = run;
 	if (isSingleResult(result))
 		return { kind: 'result', result, scope: stream.scope };
@@ -125,5 +118,5 @@ function incrementalRefusal(rt: Runtime): Extract<Outcome, { kind: 'result' }> {
 					? 'Remove @defer and @stream from the operation.'
 					: 'Send "Accept: multipart/mixed", or "text/event-stream" ranked above JSON.',
 		},
-	) as Extract<Outcome, { kind: 'result' }>;
+	);
 }

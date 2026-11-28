@@ -51,7 +51,8 @@ function ifOf(
 	const fallback = operation.variableDefinitions?.find(
 		(d) => d.variable.name.value === name,
 	)?.defaultValue;
-	return fallback?.kind === Kind.BOOLEAN ? fallback.value : whenAbsent;
+	if (!fallback) return whenAbsent;
+	return fallback.kind === Kind.BOOLEAN ? fallback.value : undefined;
 }
 
 /**
