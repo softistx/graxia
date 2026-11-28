@@ -5,8 +5,9 @@ import {
 	type TransportRequest,
 	type TransportResponse,
 } from '@graphiql/toolkit';
-import { getOperationAST, parse } from 'graphql';
+import type { ExecutionResult } from 'graphql';
 import { createClient } from 'graphql-ws';
+import { operationOf } from './operation';
 import { type SseResponseInfo, sseOperation } from './sse';
 
 /** What the transport needs from the page's config. */
@@ -23,15 +24,7 @@ export interface TransportDeps {
 export const NO_SUBSCRIPTIONS =
 	'graxia: this endpoint has no subscription transport (subscriptions are off)';
 
-function isSubscription(request: TransportRequest): boolean {
-	try {
-		const ast = getOperationAST(parse(request.query), request.operationName);
-		return ast?.operation === 'subscription';
-	} catch {
-		return false;
-	}
-}
-
+// Copies the toolkit's private `toSubscriptionResponse`/`byteLength` (AGENTS.md, Deliberate duplication).
 const byteLength = (value: string): number =>
 	new TextEncoder().encode(value).length;
 
@@ -40,10 +33,11 @@ function toResponse(
 	event: unknown,
 	info: SseResponseInfo | undefined,
 	startMs: number,
+	requestBytes: number,
 ): TransportResponse {
 	const errors = (event as { errors?: unknown } | null)?.errors;
 	return {
-		ok: !Array.isArray(errors) || errors.length === 0,
+		ok: (info?.ok ?? true) && (!Array.isArray(errors) || errors.length === 0),
 		method: 'POST',
 		...(info
 			? {
@@ -54,7 +48,10 @@ function toResponse(
 			: {}),
 		body: event as TransportResponse['body'],
 		timing: { totalMs: performance.now() - startMs },
-		size: { response: byteLength(JSON.stringify(event)) },
+		size: {
+			request: requestBytes,
+			response: byteLength(JSON.stringify(event)),
+		},
 	};
 }
 
@@ -65,9 +62,9 @@ function sseSubscription(
 	fetchImpl: typeof fetch | undefined,
 ): AsyncIterableIterator<TransportResponse> {
 	const controller = new AbortController();
-	request.signal?.addEventListener('abort', () => controller.abort(), {
-		once: true,
-	});
+	const abort = () => controller.abort();
+	const release = () => request.signal?.removeEventListener('abort', abort);
+	request.signal?.addEventListener('abort', abort, { once: true });
 	if (request.signal?.aborted) controller.abort();
 	let info: SseResponseInfo | undefined;
 	const body = {
@@ -76,6 +73,7 @@ function sseSubscription(
 		variables: request.variables,
 		extensions: request.extensions,
 	};
+	const requestBytes = byteLength(JSON.stringify(body));
 	const startMs = performance.now();
 	const source = sseOperation(
 		url,
@@ -89,12 +87,24 @@ function sseSubscription(
 	);
 	return {
 		async next() {
-			const result = await source.next();
-			return result.done
-				? { done: true, value: undefined }
-				: { done: false, value: toResponse(result.value, info, startMs) };
+			let result: IteratorResult<ExecutionResult>;
+			try {
+				result = await source.next();
+			} catch (error) {
+				release();
+				throw error;
+			}
+			if (result.done) {
+				release();
+				return { done: true, value: undefined };
+			}
+			return {
+				done: false,
+				value: toResponse(result.value, info, startMs, requestBytes),
+			};
 		},
 		async return() {
+			release();
 			controller.abort();
 			await source.return(undefined);
 			return { done: true, value: undefined };
@@ -153,7 +163,7 @@ export function buildTransport(
 			return base.supportedMethods;
 		},
 		send: (request) =>
-			isSubscription(request)
+			operationOf(request) === 'subscription'
 				? sseSubscription(url, request, deps.fetch)
 				: base.send(request),
 	};

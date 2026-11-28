@@ -23,6 +23,7 @@ function parseEvent(block: string): SseEvent | undefined {
 
 /** What the server answered before its first event. */
 export interface SseResponseInfo {
+	ok: boolean;
 	status: number;
 	statusText: string;
 	headers: Record<string, string>;
@@ -57,6 +58,7 @@ export async function* sseOperation(
 			seen[name] = value;
 		});
 		onResponse({
+			ok: response.ok,
 			status: response.status,
 			statusText: response.statusText,
 			headers: seen,

@@ -16,7 +16,7 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ### Next patch
 
-- **GraphiQL `transport` API** — the page no longer uses the deprecated `fetcher`: the response pane shows status, time and size, no `OPTIONS` request is sent (`POST` only), and the Explain tab now shows the plan of the operation you run. The CSP is unchanged (graxia#347).
+- **GraphiQL `transport` API** — the page no longer uses the deprecated `fetcher`: the response pane shows status, time and size, no `OPTIONS` request is sent (`POST` only), SSE subscriptions keep the editor's headers and stop cleanly, and with subscriptions off a subscription says so (`graxia: this endpoint has no subscription transport`). The Explain tab now shows the plan of the operation you run, taken from its single response; a subscription, a stream, a batch or a failed run shows none. The CSP is unchanged (graxia#347).
 
 ### 0.5.0
 

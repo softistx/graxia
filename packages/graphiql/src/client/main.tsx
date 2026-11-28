@@ -3,8 +3,9 @@ import 'graphiql/style.css';
 import { createRoot } from 'react-dom/client';
 import type { Workers } from '../assets';
 import { explainPlugin } from './explain';
+import { explainTransport } from './explain-transport';
 import { DevOverlay } from './overlay';
-import { createPlanStore, explainTransport } from './plan';
+import { createPlanStore } from './plan';
 import { buildTransport } from './transport';
 import { installWorkers } from './workers';
 

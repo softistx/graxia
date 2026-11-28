@@ -1,10 +1,3 @@
-import type {
-	Transport,
-	TransportRequest,
-	TransportResponse,
-} from '@graphiql/toolkit';
-import { getOperationAST, type OperationTypeNode, parse } from 'graphql';
-
 /** The request header that asks the router for `extensions.queryPlan`. */
 export const EXPLAIN_HEADER = 'x-graxia-explain';
 
@@ -115,7 +108,7 @@ export type PlanState =
 	| { readonly kind: 'none' }
 	| { readonly kind: 'plan'; readonly plan: QueryPlan };
 
-/** The last response's plan, shared between the fetcher and the tab. */
+/** The last response's plan, shared between the transport and the tab. */
 export interface PlanStore {
 	get(): PlanState;
 	set(result: unknown): void;
@@ -135,88 +128,6 @@ export function createPlanStore(): PlanStore {
 		subscribe(listener) {
 			listeners.add(listener);
 			return () => void listeners.delete(listener);
-		},
-	};
-}
-
-const isPromise = (value: unknown): value is Promise<unknown> =>
-	typeof (value as { then?: unknown })?.then === 'function';
-
-/** The operation a request runs; `undefined` when it does not parse. */
-function operationOf(request: TransportRequest): OperationTypeNode | undefined {
-	try {
-		return getOperationAST(parse(request.query), request.operationName)
-			?.operation;
-	} catch {
-		return undefined;
-	}
-}
-
-/** The introspection the page sends to build its schema: it has no plan to show. */
-const isIntrospection = (request: TransportRequest): boolean =>
-	request.operationName === 'IntrospectionQuery';
-
-/** A single body: not a batch, not a `@defer`/`@stream` chunk. */
-function singleBody(response: TransportResponse): unknown {
-	const { body } = response;
-	if (Array.isArray(body)) return undefined;
-	return (body as { hasNext?: unknown }).hasNext ? undefined : body;
-}
-
-/**
- * Wraps a transport: each request sends `x-graxia-explain: 1`, and the single
- * response a query or mutation gets back (one chunk, once the stream ends) goes to `store`. A streamed answer
- * (a subscription, `@defer`), a batch and the schema introspection leave it alone.
- */
-export function explainTransport(
-	transport: Transport,
-	store: PlanStore,
-): Transport {
-	const keep = (request: TransportRequest, response: TransportResponse) => {
-		if (isIntrospection(request) || operationOf(request) === 'subscription')
-			return;
-		const body = singleBody(response);
-		if (body !== undefined) store.set(body);
-	};
-	return {
-		get url() {
-			return transport.url;
-		},
-		get method() {
-			return transport.method;
-		},
-		get supportedMethods() {
-			return transport.supportedMethods;
-		},
-		send(request) {
-			const returned = transport.send({
-				...request,
-				headers: { ...request.headers, [EXPLAIN_HEADER]: '1' },
-			});
-			if (!isPromise(returned)) {
-				return {
-					[Symbol.asyncIterator]() {
-						const inner = returned[Symbol.asyncIterator]();
-						const seen: TransportResponse[] = [];
-						return {
-							next: async () => {
-								const result = await inner.next();
-								if (result.done) {
-									if (seen.length === 1 && seen[0]) keep(request, seen[0]);
-								} else seen.push(result.value);
-								return result;
-							},
-							return: (value?: unknown) =>
-								inner.return?.(value) ??
-								Promise.resolve({ done: true as const, value: undefined }),
-						};
-					},
-				};
-			}
-			return returned.then((response) => {
-				keep(request, response as TransportResponse);
-				return response as TransportResponse;
-			});
 		},
 	};
 }

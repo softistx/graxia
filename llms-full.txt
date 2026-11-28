@@ -10021,12 +10021,12 @@ Two development aids, both off by default. Under `graxia-router dev` (`node_modu
 the router switches both on for you.
 
 - `explain: true` adds an **Explain** tab. The page then sends `x-graxia-explain: 1` with every request, and the tab
-  shows the `extensions.queryPlan` of the last response: the subgraph per field, the fetch order and the
+  shows the `extensions.queryPlan` of the operation you run: the subgraph per field, the fetch order and the
   durations as a small waterfall. It needs a router with its `explain` option on (see
   explain over HTTP (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#explain-over-http`)); against any other endpoint
   the tab says there is no plan. The header goes on every request, the schema introspection included; the plan is
-  taken from the single response of the operation you run. A streamed answer (`@defer`, `@stream`, a subscription)
-  or a batch carries none, and the introspection leaves the tab as it was.
+  taken from the single response of the operation you run. A streamed answer (`@defer`, `@stream`), a subscription,
+  a batch or a failed or stopped run shows none (each run resets the tab), and the introspection leaves the tab as it was.
 - `devEvents: '<path>'` opens an `EventSource` on that same-origin path and shows each composition `error` event as
   a dismissable overlay (code, message, file and line, fix). It clears on `recovered` or `reloaded`. The
   value must be a path starting with one `/` (never `//` or a URL, so the stream stays on the page's origin);
@@ -10052,9 +10052,11 @@ The plugin reads the instance's `subscriptions.ws` and `subscriptions.sse` in `s
 `'sse'` if SSE is on, else `false`. Set `subscriptions` only to force one:
 
 - `'sse'`: subscriptions are sent as a `POST` and read as `text/event-stream`, the
-  graphql-sse distinct connections mode core speaks.
+  graphql-sse distinct connections mode core speaks. The editor's headers go with the subscription, and stopping
+  it (or closing the tab) aborts the request.
 - `'ws'`: graphql-transport-ws on the same path; the CSP gains the same-host `ws(s)://` origin.
-- `false`: queries and mutations only.
+- `false`: queries and mutations only. Running a subscription fails with `graxia: this endpoint has no
+  subscription transport (subscriptions are off)` (see [troubleshooting](../troubleshooting.md#graxia-this-endpoint-has-no-subscription-transport-subscriptions-are-off)).
 
 ## Behind a proxy or on a sub-path
 
@@ -10186,11 +10188,11 @@ Sandbox's connection settings.
 Both explorers answer the same `GET`. Install one, or disable the other (`enabled: false`). See
 [the guide](./guide/apollo-sandbox.md#with-graphiql).
 
-## this endpoint has no subscription transport
+## graxia: this endpoint has no subscription transport (subscriptions are off)
 
 Running a `subscription` in the page throws `graxia: this endpoint has no subscription transport (subscriptions
 are off)`. The page's `subscriptions` resolved to `false`: the instance has neither `subscriptions.ws` nor
-`subscriptions.sse`. Turn one on in core, or force the page's transport:
+`subscriptions.sse`. Turn one on in core, or force the page's transport (`'sse'` only works when the instance serves SSE, `'ws'` only when it serves the WebSocket):
 
 ```ts
 graphiql({ subscriptions: 'sse' });
