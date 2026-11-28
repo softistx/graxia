@@ -202,6 +202,29 @@ test('@stream on a root field is refused by the router before any subgraph call'
 	expect(fx.calls).toHaveLength(0);
 });
 
+test('@stream on a root field answers 400 under application/graphql-response+json', async () => {
+	const response = await router.fetch(
+		new Request('http://router.test/graphql', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/graphql-response+json',
+			},
+			body: JSON.stringify({
+				query: '{ products @stream(initialCount: 1) { id } }',
+			}),
+		}),
+	);
+	expect(response.status).toBe(400);
+	const body = (await response.json()) as {
+		errors: { extensions: { code: string } }[];
+	};
+	expect(body.errors[0]?.extensions.code).toBe(
+		'STREAM_ON_ROOT_FIELD_NOT_SUPPORTED',
+	);
+	expect(fx.calls).toHaveLength(0);
+});
+
 test('plain JSON still answers an operation with no @defer', async () => {
 	const response = await router.fetch(
 		new Request('http://router.test/graphql', {
@@ -222,3 +245,55 @@ async function waitFor(done: () => boolean, ms = 2_000): Promise<void> {
 		await Bun.sleep(10);
 	}
 }
+
+// Without an incremental `Accept`, an entity `@defer` is refused by core: 200
+// under `application/json`, 400 under `application/graphql-response+json`
+// (core's guide/incremental.md). A `@defer` the router drops needs no stream.
+describe('@defer asked without an incremental Accept', () => {
+	const ask = (query: string, accept: string) =>
+		router.fetch(
+			new Request('http://router.test/graphql', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', accept },
+				body: JSON.stringify({ query }),
+			}),
+		);
+	const refusal = {
+		errors: [
+			{
+				message:
+					'Incremental delivery (@defer, @stream) needs "Accept: multipart/mixed", or "text/event-stream" ranked above JSON.',
+				extensions: {
+					code: 'INCREMENTAL_NOT_SUPPORTED',
+					fix: 'Send "Accept: multipart/mixed", or "text/event-stream" ranked above JSON.',
+				},
+			},
+		],
+	};
+
+	test('an entity @defer under application/json is refused with INCREMENTAL_NOT_SUPPORTED', async () => {
+		const response = await ask(QUERY, 'application/json');
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual(refusal);
+	});
+
+	test('an entity @defer under application/graphql-response+json is refused with 400', async () => {
+		const response = await ask(QUERY, 'application/graphql-response+json');
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual(refusal);
+	});
+
+	test('a @defer on value types only answers one complete payload with the real values', async () => {
+		const response = await ask(
+			'{ latestReview { id ... @defer { body } } }',
+			'application/json',
+		);
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-type')).toStartWith(
+			'application/json',
+		);
+		expect(await response.json()).toEqual({
+			data: { latestReview: { id: 'r1', body: 'review r1' } },
+		});
+	});
+});
