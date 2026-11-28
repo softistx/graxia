@@ -14,6 +14,7 @@ import type { SubgraphFetch } from '../plugins/types';
 import { defaultHeaders, type SubgraphTarget, type Transport } from './call';
 import type { SubgraphResult } from './response';
 import { openSse } from './sse-client';
+import { type HookScope, onOpening, runRequestHooks } from './subscribe-hooks';
 import { type Fail, iterate, single } from './subscribe-iterate';
 import { upgradeHeaders } from './upgrade-headers';
 import type { Upstream } from './upstream';
@@ -51,50 +52,14 @@ function subscriptionHeaders(via: SubscribeVia): Headers {
 	return headers;
 }
 
-/** Runs the `onSubgraphRequest` hooks once; a hook that answered in place of the subgraph gives its result. */
-async function runRequestHooks(
-	options: SubscribeOptions,
-	request: SubscribeRequest,
-	call: PhasedCall,
-	headers: Headers,
-	afters: After[],
-	fetchOf: { send: SubgraphFetch },
-): Promise<SubgraphResult | undefined> {
-	const { via, phases } = options;
-	const hookSignal = new AbortController().signal;
-	let responded: SubgraphResult | undefined;
-	for (const hook of phases.hooks.onSubgraphRequest) {
-		const returned = await hook.run({
-			subgraph: options.subgraph,
-			url: options.url,
-			document: request.document,
-			variables: request.variables,
-			operationType: request.operationType,
-			transport: via.kind,
-			headers,
-			body: request.body,
-			signal: request.client ?? hookSignal,
-			attempt: 1,
-			state: call.state,
-			get fetch() {
-				return fetchOf.send;
-			},
-			setFetch(fetch) {
-				fetchOf.send = fetch;
-			},
-			respond(result) {
-				responded = result;
-			},
-		});
-		if (typeof returned === 'function') afters.push(returned);
-		if (responded) return responded;
-	}
-	return undefined;
-}
-
 /** What opens a socket: the call's headers (the router's token signed in them) and the request. */
-function wsRequest(request: SubscribeRequest, headers: Headers): WsRequest {
+function wsRequest(
+	request: SubscribeRequest,
+	headers: Headers,
+	opening: (signal: AbortSignal) => void,
+): WsRequest {
 	return {
+		opening,
 		body: request.body,
 		headers: upgradeHeaders(headers),
 		token: headers.get(SUBGRAPH_TOKEN_HEADER) ?? undefined,
@@ -108,6 +73,7 @@ async function openUpstream(
 	request: SubscribeRequest,
 	headers: Headers,
 	send: SubgraphFetch,
+	scope: HookScope,
 	reopen: (aged: SocketAged) => Promise<Upstream | undefined>,
 ): Promise<Upstream> {
 	if (options.via.kind === 'sse')
@@ -117,13 +83,66 @@ async function openUpstream(
 				headers,
 				transport: send,
 				client: request.client,
+				opening: onOpening(scope),
 			}),
 			reopen,
 		);
 	return reconnecting(
-		await openWs(options, wsRequest(request, headers)),
+		await openWs(options, wsRequest(request, headers, onOpening(scope))),
 		reopen,
 	);
+}
+
+/** What reopening a subscription needs: plain data, shared with the subscription that owns it. */
+interface ReopenContext {
+	readonly options: SubscribeOptions;
+	readonly request: SubscribeRequest;
+	readonly call: PhasedCall | undefined;
+	readonly afters: After[];
+	readonly fetchOf: { send: SubgraphFetch };
+	readonly scope: HookScope;
+}
+
+/**
+ * Reopens a socket or an event stream that reached its age limit, with a new
+ * token: the after-hooks of the one it replaces run with its end, then the
+ * request hooks run again (they sign, with a fresh signal) and their
+ * after-hooks stand for the new one. Gives `undefined` when a hook answered.
+ */
+function reopener(
+	ctx: ReopenContext,
+): (aged: SocketAged) => Promise<Upstream | undefined> {
+	const { options, request, call, afters, fetchOf, scope } = ctx;
+	return async (aged) => {
+		await runAfters(afters.splice(0), {
+			result: undefined,
+			error: aged,
+			retried: false,
+		}).catch(() => {});
+		const fresh = subscriptionHeaders(options.via);
+		const answered =
+			call &&
+			(await runRequestHooks(
+				options,
+				request,
+				call,
+				fresh,
+				afters,
+				fetchOf,
+				scope,
+			));
+		if (answered) return undefined;
+		return options.via.kind === 'sse'
+			? openSse(options, {
+					body: request.body,
+					headers: fresh,
+					transport: fetchOf.send,
+					client: request.client,
+					opening: onOpening(scope),
+					reopening: true,
+				})
+			: openWs(options, wsRequest(request, fresh, onOpening(scope)));
+	};
 }
 
 /** What a failure becomes: the error the hooks did not answer (a `retry` cannot replay a stream). */
@@ -182,45 +201,31 @@ export async function subscribeSubgraph(
 		: undefined;
 	const ended = (result?: SubgraphResult, error?: unknown) =>
 		runAfters(afters, { result, error, retried: false });
+	const scope: HookScope = { controller: new AbortController() };
 	const fail = failureOf(options, call);
 	try {
 		const responded =
 			call &&
-			(await runRequestHooks(options, request, call, headers, afters, fetchOf));
+			(await runRequestHooks(
+				options,
+				request,
+				call,
+				headers,
+				afters,
+				fetchOf,
+				scope,
+			));
 		if (responded) {
 			await ended(responded);
 			return single(responded);
 		}
-		// A socket or an event stream that reached its age limit is reopened with a new token: the
-		// after-hooks of the socket it replaces run with its end, then the request
-		// hooks run again (they sign) and their after-hooks stand for the new one.
-		const reopen = async (aged: SocketAged) => {
-			await runAfters(afters.splice(0), {
-				result: undefined,
-				error: aged,
-				retried: false,
-			}).catch(() => {});
-			const fresh = subscriptionHeaders(via);
-			const answered =
-				call &&
-				(await runRequestHooks(options, request, call, fresh, afters, fetchOf));
-			if (answered) return undefined;
-			return via.kind === 'sse'
-				? openSse(options, {
-						body: request.body,
-						headers: fresh,
-						transport: fetchOf.send,
-						client: request.client,
-						reopening: true,
-					})
-				: openWs(options, wsRequest(request, fresh));
-		};
 		const upstream = await openUpstream(
 			options,
 			request,
 			headers,
 			fetchOf.send,
-			reopen,
+			scope,
+			reopener({ options, request, call, afters, fetchOf, scope }),
 		);
 		return iterate(options, upstream, call, afters, fail);
 	} catch (error) {

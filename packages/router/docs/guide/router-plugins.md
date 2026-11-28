@@ -264,21 +264,21 @@ holds the subgraph's raw message. The same record, without the calls, is what
 
 Runs before each call. The payload:
 
-| Field           | What it is                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `subgraph`      | the subgraph's name, as composed                                                                                                                            |
-| `url`           | the endpoint the default `fetch` calls                                                                                                                      |
-| `document`      | the operation sent to the subgraph, as a `DocumentNode`                                                                                                     |
-| `variables`     | its variables                                                                                                                                               |
-| `operationType` | `query` or `mutation`                                                                                                                                       |
-| `body`          | the JSON text the call sends, read-only: what the router's token covers                                                                                     |
-| `headers`       | the headers of the call, a `Headers` to change in place: `content-type`, `accept`, `x-request-id` and the [forwarded headers](./router-security.md) are set |
-| `signal`        | aborted by the router's timeout, or when the client leaves                                                                                                  |
-| `attempt`       | `1` for the first call, `2` for the first retry                                                                                                             |
-| `state`         | the operation's state                                                                                                                                       |
-| `fetch`         | what sends the call if no later hook replaces it                                                                                                            |
-| `setFetch(fn)`  | replaces what sends the call; read `fetch` first to wrap it                                                                                                 |
-| `respond(r)`    | answers in place of the subgraph and ends the stage                                                                                                         |
+| Field           | What it is                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `subgraph`      | the subgraph's name, as composed                                                                                                                                         |
+| `url`           | the endpoint the default `fetch` calls                                                                                                                                   |
+| `document`      | the operation sent to the subgraph, as a `DocumentNode`                                                                                                                  |
+| `variables`     | its variables                                                                                                                                                            |
+| `operationType` | `query` or `mutation`                                                                                                                                                    |
+| `body`          | the JSON text the call sends, read-only: what the router's token covers                                                                                                  |
+| `headers`       | the headers of the call, a `Headers` to change in place: `content-type`, `accept`, `x-request-id` and the [forwarded headers](./router-security.md) are set              |
+| `signal`        | aborted by the router's timeout, or when the client leaves; for a subscription also by the opening timeout and by the upstream closing, and a reopening gets a fresh one |
+| `attempt`       | `1` for the first call, `2` for the first retry                                                                                                                          |
+| `state`         | the operation's state                                                                                                                                                    |
+| `fetch`         | what sends the call if no later hook replaces it                                                                                                                         |
+| `setFetch(fn)`  | replaces what sends the call; read `fetch` first to wrap it                                                                                                              |
+| `respond(r)`    | answers in place of the subgraph and ends the stage                                                                                                                      |
 
 The body of the call is fixed once the hooks run: changing `document` or `variables` is not possible.
 When the router has `keys`, its token is set by the router's last built-in, after the hook of every

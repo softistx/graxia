@@ -128,16 +128,11 @@ interface Wrapping {
 	readonly operations: WeakMap<object, Operation>;
 }
 
-/** Wraps the resolvers and the plan builder of one merged type; a type without them is left as it is. */
-function wrapMergedType(
-	typeName: string,
-	merged: MergedType | undefined,
-	{ hooks, nameOf, operations }: Wrapping,
+/** Makes the resolvers of a merged type answer the error `onPlan` threw for their step, in place of the fetch. */
+function guardResolvers(
+	resolvers: Map<unknown, unknown>,
+	operations: WeakMap<object, Operation>,
 ): void {
-	const inner = merged?.delegationPlanBuilder;
-	const resolvers = merged?.resolvers;
-	if (!merged || typeof inner !== 'function' || !(resolvers instanceof Map))
-		return;
 	for (const [subschema, resolve] of resolvers) {
 		if (typeof resolve !== 'function') continue;
 		// (object, context, info, subschema, selectionSet, …)
@@ -155,54 +150,83 @@ function wrapMergedType(
 			return error ?? resolve(...args);
 		});
 	}
+}
+
+/** What the plan builder of one merged type reports for one call. */
+interface Step {
+	readonly typeName: string;
+	readonly plan: unknown;
+	/** The builder's arguments: (`_`, source subschema, `_`, `_`, field nodes, context, ...). */
+	readonly args: readonly unknown[];
+}
+
+/** Reports one entity step to `onPlan` once per operation, client field, type and source; a failure fails the plan's fetches. */
+function reportStep(
+	{ typeName, plan, args }: Step,
+	{ hooks, nameOf, operations }: Wrapping,
+): void {
+	const [, source, , , fieldNodes, context] = args;
+	const state = stateOf(context);
+	const first = Array.isArray(fieldNodes)
+		? (fieldNodes[0] as FieldNode | undefined)
+		: undefined;
+	const graph = (source as { name?: unknown } | null)?.name;
+	if (!state || !first || typeof graph !== 'string') return;
+	let operation = operations.get(context as object);
+	if (!operation) {
+		operation = { steps: new WeakMap(), failed: new WeakMap() };
+		operations.set(context as object, operation);
+	}
+	let steps = operation.steps.get(first);
+	if (!steps) {
+		steps = new Map();
+		operation.steps.set(first, steps);
+	}
+	const key = `${typeName}\n${graph}`;
+	if (steps.has(key)) {
+		const error = steps.get(key);
+		if (error) failPlan(operation, plan, error);
+		return;
+	}
+	let error: Error | undefined;
+	const subgraphs = targetsOf(plan, nameOf);
+	if (subgraphs.length > 0) {
+		try {
+			// A dry run plans for `explain` and the warm-up: the host's hooks are not run for it.
+			runPlanStep(
+				dryOf(context) ? [] : hooks,
+				{
+					kind: 'entity',
+					typeName,
+					subgraph: nameOf(graph),
+					fieldNodes: fieldNodes as readonly FieldNode[],
+					context,
+					state,
+				},
+				subgraphs,
+			);
+		} catch (thrown) {
+			error = asError(thrown);
+			failPlan(operation, plan, error);
+		}
+	}
+	steps.set(key, error);
+}
+
+/** Wraps the resolvers and the plan builder of one merged type; a type without them is left as it is. */
+function wrapMergedType(
+	typeName: string,
+	merged: MergedType | undefined,
+	wrapping: Wrapping,
+): void {
+	const inner = merged?.delegationPlanBuilder;
+	const resolvers = merged?.resolvers;
+	if (!merged || typeof inner !== 'function' || !(resolvers instanceof Map))
+		return;
+	guardResolvers(resolvers, wrapping.operations);
 	merged.delegationPlanBuilder = (...args: unknown[]): unknown => {
 		const plan: unknown = inner(...args);
-		const [, source, , , fieldNodes, context] = args;
-		const state = stateOf(context);
-		const first = Array.isArray(fieldNodes)
-			? (fieldNodes[0] as FieldNode | undefined)
-			: undefined;
-		const graph = (source as { name?: unknown } | null)?.name;
-		if (!state || !first || typeof graph !== 'string') return plan;
-		let operation = operations.get(context as object);
-		if (!operation) {
-			operation = { steps: new WeakMap(), failed: new WeakMap() };
-			operations.set(context as object, operation);
-		}
-		let steps = operation.steps.get(first);
-		if (!steps) {
-			steps = new Map();
-			operation.steps.set(first, steps);
-		}
-		const key = `${typeName}\n${graph}`;
-		if (steps.has(key)) {
-			const error = steps.get(key);
-			if (error) failPlan(operation, plan, error);
-			return plan;
-		}
-		let error: Error | undefined;
-		const subgraphs = targetsOf(plan, nameOf);
-		if (subgraphs.length > 0) {
-			try {
-				// A dry run plans for `explain` and the warm-up: the host's hooks are not run for it.
-				runPlanStep(
-					dryOf(context) ? [] : hooks,
-					{
-						kind: 'entity',
-						typeName,
-						subgraph: nameOf(graph),
-						fieldNodes: fieldNodes as readonly FieldNode[],
-						context,
-						state,
-					},
-					subgraphs,
-				);
-			} catch (thrown) {
-				error = asError(thrown);
-				failPlan(operation, plan, error);
-			}
-		}
-		steps.set(key, error);
+		reportStep({ typeName, plan, args }, wrapping);
 		return plan;
 	};
 }

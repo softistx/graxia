@@ -93,6 +93,8 @@ export interface SseRequest {
 	readonly client: AbortSignal | undefined;
 	/** A reopening: an answer that is not an event stream is a refusal (`SUBGRAPH_UNAVAILABLE`), not a result. */
 	readonly reopening?: boolean | undefined;
+	/** Told the signal of the opening (cut by the timeout, the client, or the upstream closing) as soon as it exists. */
+	readonly opening?: ((signal: AbortSignal) => void) | undefined;
 }
 
 /**
@@ -103,10 +105,11 @@ export interface SseRequest {
  */
 export async function openSse(
 	target: SubgraphTarget,
-	{ body, headers, transport, client, reopening }: SseRequest,
+	{ body, headers, transport, client, reopening, opening }: SseRequest,
 ): Promise<Upstream> {
 	const { subgraph } = target;
 	const open = link(target, client);
+	opening?.(open.signal);
 	const aborted = new Promise<never>((_, reject) =>
 		open.signal.addEventListener('abort', () => reject(open.signal.reason), {
 			once: true,

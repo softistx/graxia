@@ -344,4 +344,39 @@ describe('a subscription that reaches the age limit of its subgraph', () => {
 		},
 		15_000,
 	);
+
+	test.each(['ws', 'sse'] as const)(
+		'a %s upstream gives the hooks of a reopening a fresh signal',
+		async (upstream) => {
+			const signals: AbortSignal[] = [];
+			const plugin = defineRouterPlugin({
+				name: 'watch',
+				onSubgraphRequest: ({ signal }) => {
+					signals.push(signal);
+				},
+			});
+			await using router = createRouter({
+				supergraph: aging.sdl,
+				subgraphs: { feed: { subscriptions: upstream } },
+				keys: KEY,
+				signing: { ttlSeconds: 1 },
+				plugins: [plugin],
+				onUnexpected: false,
+			});
+			const seen = await subscribeSse(router, JOINED);
+			await until(() => aging.feed.open() === 1);
+			await Bun.sleep(1_500);
+			await until(
+				() =>
+					aging.feed.open() === 1 &&
+					aging.feed.log.filter((line) => line === 'open').length === 2,
+				5_000,
+			);
+			expect(signals).toHaveLength(2);
+			expect(signals[0]?.aborted).toBe(true);
+			expect(signals[1]?.aborted).toBe(false);
+			await seen.leave();
+		},
+		15_000,
+	);
 });
