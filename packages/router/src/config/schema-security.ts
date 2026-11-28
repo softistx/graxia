@@ -72,8 +72,12 @@ export const SIGNING = shape(
 				typeof value === 'number' && Number.isFinite(value) && value > 0,
 			'a number of seconds above 0, such as 30',
 		).optional(),
+		version: must<number>(
+			(value) => value === 1 || value === 2,
+			'1 or 2',
+		).optional(),
 	},
-	'{ ttlSeconds: 30 }',
+	'{ ttlSeconds: 30, version: 2 }',
 );
 
 const STORE = must<object>(

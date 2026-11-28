@@ -6801,10 +6801,10 @@ and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `Su
 `CompositionErrorLocation`, `SupergraphCheckResult`, `SupergraphCheckSuccess`, `SupergraphCheckFailure`,
 `SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
-Exports of `./token`: `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
+Exports of `./token` (a v2 verdict carries `version` and `headers`; `HeaderSource` types the `headers` option): `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
 `SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS` and the types
 `SignSubgraphTokenOptions`, `VerifySubgraphTokenOptions`, `SubgraphTokenVerdict`, `SubgraphTokenSubject`,
-`SubgraphTokenRefusalCode`, `FederationErrorCode`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
+`SubgraphTokenRefusalCode`, `FederationErrorCode`, `HeaderSource`, `TokenVersion`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 
 ## A subgraph schema
 
@@ -6979,7 +6979,10 @@ await fetch('https://products.internal/graphql', {
 });
 ```
 
-The token covers the body, not the headers or the URL. Two keys for rotation, the clock skew, the longest
+A v1 token covers the body only. With `coverHeaders` the token is v2 and also signs the names and values of
+the headers it lists, so a captured call replayed with a forged `authorization` or `x-user-id` is refused; the
+subgraph demands it with `subgraphAuth({ signedHeaders: ['authorization', 'x-user-id'], minTokenVersion: 2 })`.
+The URL is not covered. Two keys for rotation, the clock skew, the longest
 life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
 
@@ -7706,18 +7709,20 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option                    | Type                                       | Default         | Effect                                                                                                                                      |
-| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                           |
-| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                      |
-| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                       |
-| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                      |
-| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                      |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams). |
-| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                |
-| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                     |
-| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).     |
-| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                      |
+| Option                    | Type                                       | Default         | Effect                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                                                              |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                                                         |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                                                          |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                                                         |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                                                         |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams).                                    |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                                                   |
+| `signedHeaders`           | `string[]` (header names, up to 32)        | none            | Headers that must be covered by the token when the request carries them. A v1 token, or a v2 one that does not name one, is refused. See [Signed headers](#signed-headers-v2). |
+| `minTokenVersion`         | `1` or `2`                                 | `1`             | `2` refuses a v1 token. See [Signed headers](#signed-headers-v2).                                                                                                              |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                                                        |
+| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).                                        |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                                                         |
 
 ## What `protect` refuses
 
@@ -7848,6 +7853,8 @@ assertSigningKey(key); // throws here, not at the first call
 ```text
 x-graxia-subgraph-token: v1.<kid>.<exp>.<sig>
 x-graxia-subgraph-token: v1.<kid>.<exp>.<nonce>.<sig>     with a nonce
+x-graxia-subgraph-token: v2.<kid>.<exp>.<hdrs>.<sig>       covers headers too
+x-graxia-subgraph-token: v2.<kid>.<exp>.<nonce>.<hdrs>.<sig>
 ```
 
 - `kid`: the key id, base64url of its UTF-8 bytes.
@@ -7863,6 +7870,14 @@ v1
 <base64url of SHA-256(body)>      or the two letters ws, for a WebSocket
 <nonce>                           only when the token has one
 ```
+
+A v2 token starts with `v2`, adds the segment `hdrs` (see [Signed headers](#signed-headers-v2)) and signs
+two more lines after the nonce: the covered names joined by `,` (an empty line for none) and the base64url
+SHA-256 of `name:value\n` for each covered name in sorted order, `value` being the header's value or
+`\u0000absent` when the request has no such header. `hdrs` is the base64url of the names, lower case, sorted,
+without duplicates and joined by `,`, or `-` when the list is empty, so a v2 token has 5 segments (6 with a
+nonce) and a v1 token 4 (5). A token is read up to 6144 characters: the longest v2 token (32 names of 128
+characters) is about 5 800.
 
 It is made with Web Crypto (`crypto.subtle`), and the signature is compared in constant time. Any
 language with an HMAC can produce it.
@@ -7895,7 +7910,20 @@ async function isFromTheRouter(request: Request): Promise<boolean> {
 It takes `skewSeconds`, `maxTtlSeconds` and `now` as the plugin does, and `ws: true` in place of `body`
 for a socket's token.
 
-It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce? }` or
+For a v2 token pass the request's headers too (`headers`, a `Headers` or a record), so the covered values
+are read from them:
+
+```ts
+await verifySubgraphToken(token, {
+	name: 'products',
+	keys,
+	body,
+	headers: request.headers,
+});
+```
+
+It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce?, version, headers }`
+(`version` is 1 or 2, `headers` the covered names, empty for v1) or
 `{ ok: false, code, reason }`. The signature is checked before the expiry, so only a token that was
 once good is reported as expired.
 
@@ -7936,10 +7964,10 @@ bound.
 A token is good for one body, for one subgraph, until it expires. Within that time, whoever captured
 the request can send it again and get the same answer.
 
-The token covers the body only. The request's headers and its URL are not signed: a captured token can
-be sent again with the same body and other headers. So a subgraph must not read who the user is from a
-header, even on a signed request. Carry the identity in the body (the operation's `extensions`, which
-the signature covers), or turn nonces on, so a captured token cannot be sent a second time.
+A v1 token covers the body only. The request's headers and its URL are not signed: a captured token can
+be sent again with the same body and other headers. A v2 token also covers the headers it names (see
+[Signed headers](#signed-headers-v2)): replayed with another `authorization` or `x-user-id`, it is
+refused. The URL is still not signed. Turn nonces on too, so a captured token cannot be sent a second time.
 
 Three things bound a replay:
 
@@ -7966,6 +7994,54 @@ spent with the cache's atomic `add` (set if absent; `createMemoryCache` and `red
 one token that arrive at the same instant cannot both pass: one is accepted, the other refused. A custom cache
 without `add` falls back to a read then a write, which is not atomic: pass a cache that implements `add`. When the
 cache cannot be read, the call is not answered (a `500`): the check fails closed.
+
+## Signed headers (v2)
+
+A v2 token signs the names of some headers and their values, so a captured call replayed within its
+life with a forged `authorization` or `x-user-id` fails, and so does one with a covered header stripped.
+Headers the token does not name stay free (a proxy may add `x-forwarded-for`).
+
+```ts
+import { signSubgraphToken } from '@softistx/graxia-federation/token';
+
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	body,
+	headers, // the headers of the call, as sent
+	coverHeaders: ['authorization', 'x-user-id'], // gives a v2 token
+});
+```
+
+`coverHeaders` takes up to 32 names of at most 128 characters; without it the token is v1. An empty list
+is a v2 token that covers none. A list without `headers` is a `GraxiaConfigError`.
+`@softistx/graxia-router` signs v2 and covers every header it sends but the hop-by-hop ones, `host`,
+`content-length`, `accept-encoding` and the token itself (`signing.version`, 2 by default).
+
+On the subgraph, two options turn it into a rule:
+
+```ts
+subgraphAuth({
+	name: 'products',
+	keys,
+	// A request with one of these needs a token that covers it:
+	signedHeaders: ['authorization', 'x-user-id'],
+	// Once every router signs v2: refuse v1 tokens.
+	minTokenVersion: 2,
+});
+```
+
+- `signedHeaders`: when the request carries one of them, a v1 token, or a v2 token that does not name it, is
+  refused with `SUBGRAPH_TOKEN_INVALID`, and the `fix` names the header. A request without the header is
+  not affected. Names in any case.
+- `minTokenVersion: 2` refuses every v1 token, `signedHeaders` or not.
+- Neither is read from a WebSocket's upgrade request: the token of a socket is checked at
+  `connection_init` and covers the connection, so a v2 socket token has an empty list and `signedHeaders`
+  does not apply to it (`minTokenVersion` does). The HTTP layer checks the upgrade headers.
+
+**Rollout, in this order**: 1. upgrade the subgraphs (they accept v1 and v2); 2. upgrade the routers
+(they sign v2); 3. set `signedHeaders` and `minTokenVersion: 2` on the subgraphs. A router can stay on v1
+meanwhile with `signing: { version: 1 }`.
 
 ## WebSocket
 
@@ -8073,7 +8149,8 @@ socket's limit), then the `complete` event, and closes it.
 - A `GET` is checked for CSRF before plugins run, so an unsigned `GET` without a CSRF header gets core's
   `403`, not the `401`.
 - The token proves the call comes from a holder of the secret, for this body. It carries no user, and
-  it does not cover the headers or the URL: see [Replay](#replay) before forwarding a user's identity.
+  a v1 token does not cover the headers or the URL, a v2 one covers the headers it names: see
+  [Signed headers](#signed-headers-v2) and [Replay](#replay) before forwarding a user's identity.
 - A socket without a good token is not closed: each of its operations is refused.
 
 # @softistx/graxia-federation — Subgraph schema
@@ -8900,6 +8977,8 @@ Otherwise, check in this order:
   rotation, add the new key to the subgraphs before the router signs with it.
 - **The transport.** A WebSocket takes a token signed with `ws: true`; a request takes one signed with
   its `body`.
+- **The headers.** With `signedHeaders` or `minTokenVersion: 2` the `fix` names the cause: see the two
+  entries below.
 - **The life.** A token signed with a `ttlSeconds` above the subgraph's `maxTtlSeconds` (300 by
   default) is refused until it is within that life. Sign with a shorter `ttlSeconds`, or raise
   `maxTtlSeconds`. A router whose clock runs far ahead of the subgraph's gives this too.
@@ -8923,6 +9002,44 @@ async function why(token: string | null, body: string) {
 	if (!verdict.ok) console.warn(verdict.reason); // "the signature does not match", 'no key has the kid "2026-10"'
 }
 ```
+
+## The authorization header must be signed: sign the call with a v2 token that covers it (signSubgraphToken({ coverHeaders: ['authorization'], headers })), or remove the header.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID` (the header's name is the one in the message). The subgraph
+has `signedHeaders: ['authorization']`, the request carries that header, and its token is a v1 token or a v2
+token that does not name it. Sign with a v2 token that covers it:
+`signSubgraphToken({ ..., headers, coverHeaders: ['authorization'] })`, or upgrade the router (`signing.version`
+is 2 by default), or take the header out of `signedHeaders` while a rollout is under way. A token that covers
+it but whose value differs from the one signed is the plain "The subgraph token is not valid.".
+
+## This subgraph takes v2 tokens only: upgrade the router that signs the call (signing.version 2, the default) or sign with coverHeaders.
+
+A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersion: 2` and the token is v1.
+Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
+keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
+
+## subgraphAuth: "signedHeaders" must be an array of header names, such as ['authorization'].
+
+A `GraxiaConfigError` from `subgraphAuth`: `signedHeaders` is a string or an object. Other forms of the same
+error: `subgraphAuth: "signedHeaders" holds "bad name", which is not an HTTP header name.` (a name that is
+not a header name, empty, or over 128 characters) and `subgraphAuth: "signedHeaders" names 33 headers; a token
+covers at most 32.`
+
+## subgraphAuth: "minTokenVersion" is 1 or 2, not 3.
+
+A `GraxiaConfigError`: `minTokenVersion` takes `1` (default) or `2`.
+
+## "coverHeaders" must be an array of header names, such as ['authorization'].
+
+A `GraxiaConfigError` from `signSubgraphToken`: `coverHeaders` is not an array. Related messages:
+`"coverHeaders" holds "bad name", which is not an HTTP header name.` (or "is not 1 to 128 characters", "is
+not a string"), and `"coverHeaders" names 33 headers; a token covers at most 32.` (also through the router:
+a call that sends more than 32 headers cannot be signed in v2).
+
+## "coverHeaders" needs "headers": the values of the covered headers are read from them.
+
+A `GraxiaConfigError` from `signSubgraphToken`: `coverHeaders` names headers and `headers` was not given.
+Pass the headers of the call as sent (a `Headers` or a record).
 
 ## The subgraph token has expired.
 
@@ -11805,7 +11922,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph and one body, has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
+Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph, one body and the headers of the call (token v2; `signing: { version: 1 }` signs the body only, for a rollout), has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
 
 ## Router plugins
 
@@ -14212,8 +14329,8 @@ if (!secret) throw new Error('SUBGRAPH_SECRET is not set.');
 const router = createRouter({
 	supergraph,
 	keys: { kid: '2026-11', secret },
-	// Optional: 30 seconds by default.
-	signing: { ttlSeconds: 10 },
+	// Optional: 30 seconds by default, version 2 (signed headers) by default.
+	signing: { ttlSeconds: 10, version: 2 },
 });
 ```
 
@@ -14223,6 +14340,13 @@ carries `x-graxia-subgraph-token`:
 - **Signed for one subgraph and one body.** The token names the subgraph (the key of its entry in
   `subgraphs`, or its name in the supergraph) and covers the exact bytes of the body sent. It is refused by
   another subgraph and for another body.
+- **The headers, too (token v2).** By default (`signing.version: 2`) the token also covers the names and
+  the values of every header the call sends (`propagate.headers`, `x-request-id`, `content-type`, a header a
+  plugin set) but the hop-by-hop ones, `host`, `content-length`, `accept-encoding` and the token itself. A
+  captured call replayed with another `authorization` or `x-user-id`, or without one, is refused by a
+  subgraph that takes v2 (a subgraph on an older federation package refuses a v2 token: upgrade the subgraphs first, see
+  [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the connection and no header. `signing: { version: 1 }` signs the body only,
+  for a rollout where the subgraphs are not upgraded yet.
 - **A nonce in each token.** Every token has its own random nonce, so a subgraph whose `subgraphAuth` has
   `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts each token once, and a
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
@@ -14361,12 +14485,22 @@ signed calls, the `keys`-signed tokens and the propagated headers go. Treat its 
 
 See [supergraph and hot reload](./supergraph-and-hot-reload.md).
 
+## Rollout of signed headers
+
+1. Upgrade the subgraphs to a `@softistx/graxia-federation` that takes v2: they accept v1 and v2 tokens.
+2. Upgrade the routers: they sign v2 (`signing.version` 2 is the default). Until the subgraphs are upgraded,
+   keep `signing: { version: 1 }`.
+3. On each subgraph set `signedHeaders: ['authorization', 'x-user-id']` (the headers it trusts) and
+   `minTokenVersion: 2`
+   (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#signed-headers-v2`).
+
 ## Limits
 
-- **The token covers the body, not the headers.** A forwarded `authorization` is not signed. Whoever can
-  capture a call between the router and a subgraph could send its body and token again with other headers,
-  until the token expires. Give the subgraph [`nonces`](#refuse-direct-calls-to-a-subgraph) so a token
-  works once, and serve subgraphs over TLS.
+- **The URL is not signed, and a v1 token does not cover the headers.** With `signing.version: 1`, or on a
+  subgraph without `signedHeaders`, a forwarded `authorization` is not protected: whoever can capture a call
+  between the router and a subgraph could send its body and token again with other headers, until the token
+  expires. Keep `signing.version` at 2 and set `signedHeaders` on the subgraphs, give them
+  [`nonces`](#refuse-direct-calls-to-a-subgraph) so a token works once, and serve subgraphs over TLS.
 - **`fetch` wrappers are trusted.** A plugin that replaces what sends a call (`setFetch`) receives the
   signed headers and decides what leaves the process. Plugins are your code.
 - **A plugin that replaces the context breaks the calls.** The router finds the client's headers and the
@@ -15031,6 +15165,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
 - [The secret of the subgraph key "2026-11" must be at least 32 bytes](#the-secret-of-the-subgraph-key-2026-11-must-be-at-least-32-bytes-generate-one-with-cryptogetrandomvaluesnew-uint8array32)
 - [The signing option of createRouter needs the keys option](#the-signing-option-of-createrouter-needs-the-keys-option-without-a-key-no-call-is-signed)
+- [signing.version must be 1 or 2](#signingversion-must-be-1-or-2-not-3)
 - [signing.ttlSeconds must be a positive number of seconds](#signingttlseconds-must-be-a-positive-number-of-seconds-such-as-30)
 - [The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }](#the-propagate-option-of-createrouter-must-be--headers-responseheaders-persubgraph--each-list-an-array-of-header-names)
 - [propagate.headers cannot forward "connection"](#propagateheaders-cannot-forward-connection-it-is-a-hop-by-hop-header-which-belongs-to-one-connection)
@@ -15569,6 +15704,13 @@ const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
 `signing` sets how the router signs, and there is no `keys` to sign with. Add `keys`, or remove `signing`.
 The other form is `The signing option of createRouter must be an object, such as { ttlSeconds: 30 }.`, for
 a number or a string passed as `signing`.
+
+### signing.version must be 1 or 2, not 3.
+
+`signing.version` is the token version the router signs: `2` (default) covers the headers of each call,
+`1` the body only, for subgraphs not upgraded yet. Anything else (`3`, `'2'`) is a `GraxiaConfigError`. A v2
+token cannot cover more than 32 headers: a call that sends more fails with `"coverHeaders" names 33
+headers; a token covers at most 32.`: forward fewer headers.
 
 ### signing.ttlSeconds must be a positive number of seconds, such as 30
 

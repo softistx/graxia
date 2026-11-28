@@ -1,11 +1,13 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { BASE64URL, toBase64Url, toBytes } from './encoding';
+import { canonicalNames, encodeNames, type HeaderSource } from './headers';
 import { hmacKey, type SubgraphKey, type SubgraphKeySet } from './keys';
 import {
 	assertName,
 	type SubgraphTokenSubject,
 	signedBytes,
 	TOKEN_VERSION,
+	TOKEN_VERSION_2,
 } from './payload';
 
 /** How long a token lives when `ttlSeconds` is not given. */
@@ -27,6 +29,17 @@ export type SignSubgraphTokenOptions = SubgraphTokenSubject & {
 	nonce?: boolean | string | undefined;
 	/** The clock, in milliseconds. `Date.now` by default. */
 	now?: (() => number) | undefined;
+	/**
+	 * The names of the headers the token covers, which makes it a v2 token
+	 * (`v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`): the subgraph then refuses a call
+	 * whose value of one of them differs, or that lacks one the token saw.
+	 * Up to 32 names of at most 128 characters; any case, sorted and
+	 * deduplicated in the token. An empty list is a v2 token that covers none.
+	 * Without it the token is a v1 token, which covers the body only.
+	 */
+	coverHeaders?: readonly string[] | undefined;
+	/** The headers of the call, as sent: the values of `coverHeaders` are read here. Needed with a non-empty `coverHeaders`. */
+	headers?: HeaderSource | undefined;
 };
 
 function nonceOf(option: boolean | string | undefined): string | undefined {
@@ -48,7 +61,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
 
 /**
  * Signs one call from the router to a subgraph. The token is
- * `v1.<kid>.<exp>.<sig>`, or `v1.<kid>.<exp>.<nonce>.<sig>` with a nonce:
+ * `v1.<kid>.<exp>.<sig>`, or `v1.<kid>.<exp>.<nonce>.<sig>` with a nonce
+ * (with `coverHeaders`: `v2.<kid>.<exp>[.<nonce>].<hdrs>.<sig>`, the covered
+ * names and the digest of their values signed too):
  * the key id and the signature are base64url, `exp` is in unix seconds, and
  * the signature is an HMAC-SHA256 over the key id, the subgraph name, the
  * expiry and the SHA-256 of the body. Send it in the
@@ -66,8 +81,9 @@ function nonceOf(option: boolean | string | undefined): string | undefined {
  *   body,
  * });
  * @throws {GraxiaConfigError} on a name or a key id that is not one line, a
- * secret under 32 bytes, a `ttlSeconds` that is not a positive number, or a
- * nonce outside the base64url alphabet.
+ * secret under 32 bytes, a `ttlSeconds` that is not a positive number, a
+ * nonce outside the base64url alphabet, or a `coverHeaders` that is not up to
+ * 32 header names (or has no `headers` to read them from).
  */
 export async function signSubgraphToken(
 	options: SignSubgraphTokenOptions,
@@ -86,16 +102,30 @@ export async function signSubgraphToken(
 	const nonce = nonceOf(options.nonce);
 	const subject: SubgraphTokenSubject =
 		options.ws === true ? { ws: true } : { body: options.body };
+	const covered =
+		options.coverHeaders === undefined
+			? undefined
+			: canonicalNames(options.coverHeaders, '"coverHeaders"');
+	if (covered && covered.length > 0 && options.headers === undefined) {
+		throw new GraxiaConfigError(
+			'"coverHeaders" needs "headers": the values of the covered headers are read from them.',
+		);
+	}
 	const signature = await crypto.subtle.sign(
 		'HMAC',
 		secret,
-		await signedBytes({ kid: key.kid, name, exp, nonce }, subject),
+		await signedBytes(
+			{ kid: key.kid, name, exp, nonce, headers: covered },
+			subject,
+			options.headers,
+		),
 	);
 	return [
-		TOKEN_VERSION,
+		covered === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
 		toBase64Url(toBytes(key.kid)),
 		String(exp),
 		...(nonce === undefined ? [] : [nonce]),
+		...(covered === undefined ? [] : [encodeNames(covered)]),
 		toBase64Url(new Uint8Array(signature)),
 	].join('.');
 }

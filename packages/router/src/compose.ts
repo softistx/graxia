@@ -54,7 +54,8 @@ async function readSdl(
 	};
 	const headers = defaultHeaders();
 	// No operation is behind this call, so no phase runs: it is signed here.
-	if (sign) headers.set(SUBGRAPH_TOKEN_HEADER, await sign(name, SERVICE));
+	if (sign)
+		headers.set(SUBGRAPH_TOKEN_HEADER, await sign(name, SERVICE, { headers }));
 	const result = await callSubgraph(target, SERVICE, cancelled, headers).catch(
 		(error: unknown) => {
 			if (!(error instanceof SubgraphError)) throw error;

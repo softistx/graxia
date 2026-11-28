@@ -48,6 +48,7 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [The keys option of createRouter must be a subgraph key or a key set](#the-keys-option-of-createrouter-must-be-a-subgraph-key--kid-secret--or-a-key-set--current-previous-)
 - [The secret of the subgraph key "2026-11" must be at least 32 bytes](#the-secret-of-the-subgraph-key-2026-11-must-be-at-least-32-bytes-generate-one-with-cryptogetrandomvaluesnew-uint8array32)
 - [The signing option of createRouter needs the keys option](#the-signing-option-of-createrouter-needs-the-keys-option-without-a-key-no-call-is-signed)
+- [signing.version must be 1 or 2](#signingversion-must-be-1-or-2-not-3)
 - [signing.ttlSeconds must be a positive number of seconds](#signingttlseconds-must-be-a-positive-number-of-seconds-such-as-30)
 - [The propagate option of createRouter must be { headers?, responseHeaders?, perSubgraph? }](#the-propagate-option-of-createrouter-must-be--headers-responseheaders-persubgraph--each-list-an-array-of-header-names)
 - [propagate.headers cannot forward "connection"](#propagateheaders-cannot-forward-connection-it-is-a-hop-by-hop-header-which-belongs-to-one-connection)
@@ -586,6 +587,13 @@ const router = createRouter({ supergraph, keys: { kid: '2026-11', secret } });
 `signing` sets how the router signs, and there is no `keys` to sign with. Add `keys`, or remove `signing`.
 The other form is `The signing option of createRouter must be an object, such as { ttlSeconds: 30 }.`, for
 a number or a string passed as `signing`.
+
+### signing.version must be 1 or 2, not 3.
+
+`signing.version` is the token version the router signs: `2` (default) covers the headers of each call,
+`1` the body only, for subgraphs not upgraded yet. Anything else (`3`, `'2'`) is a `GraxiaConfigError`. A v2
+token cannot cover more than 32 headers: a call that sends more fails with `"coverHeaders" names 33
+headers; a token covers at most 32.`: forward fewer headers.
 
 ### signing.ttlSeconds must be a positive number of seconds, such as 30
 

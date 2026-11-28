@@ -45,6 +45,97 @@ async function direct(
 	return { status: response.status, code: body.errors?.[0]?.extensions?.code };
 }
 
+describe('signed headers (v2)', () => {
+	const sentTo = (apps: ReturnType<typeof guarded>) => apps.calls.at(-1);
+
+	test('the signer covers the propagated headers, not the transport ones', async () => {
+		const apps = inProcessFixture({
+			auth: {
+				users: subgraphAuth({
+					name: 'users',
+					keys: [old],
+					signedHeaders: ['authorization', 'x-user-id'],
+					minTokenVersion: 2,
+				}),
+			},
+		});
+		await using router = createRouter({
+			subgraphs: { users: apps.users },
+			keys: old,
+			propagate: { headers: ['authorization', 'x-user-id'] },
+			onUnexpected: false,
+		});
+		await router.ready;
+		apps.reset();
+		const request = () =>
+			new Request('http://router.local/graphql', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					authorization: 'Bearer a',
+					'x-user-id': '1',
+				},
+				body: JSON.stringify({ query: '{ me { name } }' }),
+			});
+		expect(await (await router.fetch(request())).json()).toEqual({
+			data: { me: { name: 'Ada' } },
+		});
+		const call = sentTo(apps);
+		const token = call?.headers.get(TOKEN) ?? '';
+		const names = Buffer.from(token.split('.')[4] ?? '', 'base64url')
+			.toString()
+			.split(',');
+		expect(names).toContain('authorization');
+		expect(names).toContain('x-user-id');
+		for (const never of [TOKEN, 'content-length', 'host', 'accept-encoding'])
+			expect(names).not.toContain(never);
+		// The replay: the captured call with a forged identity is refused.
+		const replay = await apps.users.fetch(
+			new Request('http://graxia.local/graphql', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					[TOKEN]: token,
+					authorization: 'Bearer a',
+					'x-user-id': '999',
+				},
+				body: JSON.stringify({ query: '{ me { name } }' }),
+			}),
+		);
+		expect(replay.status).toBe(401);
+		await apps.dispose();
+	});
+
+	test('signing.version 1 still signs v1', async () => {
+		const apps = guarded([old]);
+		await using router = createRouter({
+			subgraphs: { users: apps.users },
+			keys: old,
+			signing: { version: 1 },
+			onUnexpected: false,
+		});
+		await router.ready;
+		apps.reset();
+		await router.execute({ document: '{ me { name } }' });
+		expect(tokens(apps)[0]).toStartWith('v1.');
+		await apps.dispose();
+	});
+
+	test.each([3, 0, '2'])(
+		'signing.version %p throws a GraxiaConfigError',
+		(version) => {
+			expect(() =>
+				createRouter({
+					subgraphs: { users: { url: 'http://users.local/graphql' } },
+					keys: old,
+					signing: { version: version as 1 },
+					onUnexpected: false,
+				}),
+			).toThrow(GraxiaConfigError);
+		},
+	);
+});
+
 describe('nonce and ttl', () => {
 	test('a subgraph that keeps a nonce cache accepts the SDL read and every call', async () => {
 		const apps = guarded([old], true);
@@ -60,8 +151,8 @@ describe('nonce and ttl', () => {
 			});
 		const sent = tokens(apps);
 		expect(sent).toHaveLength(4);
-		// v1.<kid>.<exp>.<nonce>.<sig>, a nonce per token.
-		for (const token of sent) expect(token.split('.')).toHaveLength(5);
+		// v2.<kid>.<exp>.<nonce>.<hdrs>.<sig>, a nonce per token.
+		for (const token of sent) expect(token.split('.')).toHaveLength(6);
 		expect(new Set(sent.map((token) => token.split('.')[3])).size).toBe(4);
 		await apps.dispose();
 	});
@@ -210,7 +301,7 @@ describe('the last built-in', () => {
 			data: { me: { name: 'Ada' } },
 		});
 		expect(seen).toEqual([null, 'forged-by-early']);
-		expect(tokens(apps)[0]).toStartWith('v1.');
+		expect(tokens(apps)[0]).toStartWith('v2.');
 		await apps.dispose();
 	});
 
@@ -310,7 +401,7 @@ describe('end to end with subgraphAuth', () => {
 		);
 		expect(await response.json()).toEqual({ data: { me: { name: 'Ada' } } });
 		expect(tokens(apps)).toHaveLength(1);
-		expect(tokens(apps)[0]).toStartWith('v1.');
+		expect(tokens(apps)[0]).toStartWith('v2.');
 		await apps.dispose();
 	});
 

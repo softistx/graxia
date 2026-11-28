@@ -1,9 +1,16 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { bodyHash, toBytes } from './encoding';
+import { type HeaderSource, headerDigest } from './headers';
 import { isOneLine } from './keys';
 
-/** The token's version, its first segment. */
+/** The version of a token that signs the body only, its first segment. */
 export const TOKEN_VERSION = 'v1';
+
+/** The version of a token that also signs the headers it names. */
+export const TOKEN_VERSION_2 = 'v2';
+
+/** The version of a token: 1 signs the body, 2 the body and a list of headers. */
+export type TokenVersion = 1 | 2;
 
 /** The header an HTTP call carries its token in. */
 export const SUBGRAPH_TOKEN_HEADER = 'x-graxia-subgraph-token';
@@ -38,26 +45,38 @@ export interface TokenClaims {
 	/** Expiry, in unix seconds. */
 	exp: number;
 	nonce: string | undefined;
+	/** The covered header names (canonical), for a v2 token; `undefined` for v1. */
+	headers?: readonly string[] | undefined;
 }
 
 /**
  * The bytes the signature covers: `v1`, the key id, the subgraph name, the
  * expiry and the body hash (or `ws`), one per line, then the nonce when the
- * token has one.
+ * token has one. A v2 token (`claims.headers` set) starts with `v2` and ends
+ * with two more lines: the covered names joined by commas and the digest of
+ * their values in `source`.
  */
 export async function signedBytes(
 	claims: TokenClaims,
 	subject: SubgraphTokenSubject,
+	source?: HeaderSource,
 ): Promise<Uint8Array<ArrayBuffer>> {
 	const covered =
 		subject.ws === true ? WS_SUBJECT : await bodyHash(subject.body);
 	const lines = [
-		TOKEN_VERSION,
+		claims.headers === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
 		claims.kid,
 		claims.name,
 		String(claims.exp),
 		covered,
 	];
 	if (claims.nonce !== undefined) lines.push(claims.nonce);
+	// A v2 token also signs its list of names and the digest of their values.
+	if (claims.headers !== undefined) {
+		lines.push(
+			claims.headers.join(','),
+			await headerDigest(claims.headers, source),
+		);
+	}
 	return toBytes(lines.join('\n'));
 }
