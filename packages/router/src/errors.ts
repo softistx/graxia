@@ -20,7 +20,7 @@ declare module '@softistx/graxia' {
 		SUBGRAPH_BAD_RESPONSE: true;
 		/** Emitted by @softistx/graxia-router: the query planner could not plan a field of the operation (the supergraph does not match its subgraphs). */
 		SUBGRAPH_PLAN_FAILED: true;
-		/** Emitted by @softistx/graxia-router: `@stream` on a root field, which no subgraph serves through the router (the answer is a 200 with this error, as for any GraphQL error raised while executing). */
+		/** Emitted by @softistx/graxia-router: `@stream` on a root field, which no subgraph serves through the router (the answer is a 200 under `application/json` or `multipart/mixed`, and a 400 under `application/graphql-response+json`, as for any answer with no `data`). */
 		STREAM_ON_ROOT_FIELD_NOT_SUPPORTED: true;
 	}
 }

@@ -202,6 +202,29 @@ test('@stream on a root field is refused by the router before any subgraph call'
 	expect(fx.calls).toHaveLength(0);
 });
 
+test('@stream on a root field answers 400 under application/graphql-response+json', async () => {
+	const response = await router.fetch(
+		new Request('http://router.test/graphql', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/graphql-response+json',
+			},
+			body: JSON.stringify({
+				query: '{ products @stream(initialCount: 1) { id } }',
+			}),
+		}),
+	);
+	expect(response.status).toBe(400);
+	const body = (await response.json()) as {
+		errors: { extensions: { code: string } }[];
+	};
+	expect(body.errors[0]?.extensions.code).toBe(
+		'STREAM_ON_ROOT_FIELD_NOT_SUPPORTED',
+	);
+	expect(fx.calls).toHaveLength(0);
+});
+
 test('plain JSON still answers an operation with no @defer', async () => {
 	const response = await router.fetch(
 		new Request('http://router.test/graphql', {

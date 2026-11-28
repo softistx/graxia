@@ -15631,7 +15631,8 @@ fields another subgraph owns (`author { id ... @defer { name } }`), and ask with
 
 ### `@stream` on a root field answers `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED`
 
-`{ products @stream(initialCount: 1) { id } }` is refused by the router before any subgraph is called.
+`{ products @stream(initialCount: 1) { id } }` is refused by the router before any subgraph is called, with a 200 (a 400 under
+`Accept: application/graphql-response+json`, as for any answer with no `data`).
 Put `@stream` on a list below the root field, or read the root list whole.
 
 ### A `@defer` on a value type arrives in the first payload

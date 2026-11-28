@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { buildSchema, GraphQLSchema, parse, print } from 'graphql';
 import { scopeDefer } from './defer-scope';
 
+// Not covered: an interface merged by stitching (in `mergedTypes` with
+// resolvers), and a router-level check of a union field, since the in-process
+// fixture has none.
 // `User` is an entity (a subgraph resolves it by key); `Review` and `Node`
 // are value types, and `SearchResult` a union over both kinds.
 const base = buildSchema(/* GraphQL */ `
