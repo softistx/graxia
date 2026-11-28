@@ -89,6 +89,10 @@ At a package's first publish, drop its "not published yet" wording from README.m
 
 ## Deliberate duplication
 
+- `packages/graphiql/src/client/transport.ts` `toResponse`/`byteLength` copy the toolkit's `toSubscriptionResponse`/`byteLength`
+  (`@graphiql/toolkit` `create-transport`): they are private there, and the SSE subscription needs the same
+  `TransportResponse` shape (`ok`, timing, sizes) the response pane reads. Change the toolkit's shape, change the copy
+  (`transport.test.ts`).
 - `packages/redis/src/channel.ts` copies core's `channelOf` and `splitPublishArgs` instead of importing them:
   core keeps them internal (not in its public surface), and the `topic:id` channel is a wire format that two
   processes on different versions must agree on, so Redis owns it. `channel.test.ts` pins both copies to the

@@ -1,11 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-	createPlanStore,
-	EXPLAIN_HEADER,
-	explainFetcher,
-	parseQueryPlan,
-	planOf,
-} from './plan';
+import { createPlanStore, parseQueryPlan, planOf } from './plan';
 
 const PLAN = {
 	supergraph: 'abc',
@@ -80,28 +74,8 @@ describe('planOf', () => {
 	});
 });
 
-describe('explainFetcher', () => {
-	test('sends the header, keeps the others and stores the plan', async () => {
-		const seen: unknown[] = [];
-		const store = createPlanStore();
-		const fetcher = explainFetcher(async (_params, options) => {
-			seen.push(options?.headers);
-			return { data: { a: 1 }, extensions: { queryPlan: PLAN } };
-		}, store);
-		expect(store.get().kind).toBe('idle');
-		await fetcher({ query: '{ a }' }, { headers: { authorization: 'x' } });
-		expect(seen).toEqual([{ authorization: 'x', [EXPLAIN_HEADER]: '1' }]);
-		const state = store.get();
-		expect(state.kind === 'plan' && state.plan.fields).toHaveLength(2);
-	});
-
-	test('a response without a plan is "none"', async () => {
-		const store = createPlanStore();
-		await explainFetcher(async () => ({ data: {} }), store)({ query: '{ a }' });
-		expect(store.get().kind).toBe('none');
-	});
-
-	test('notifies its subscribers, until they leave', async () => {
+describe('createPlanStore', () => {
+	test('notifies its subscribers, until they leave', () => {
 		const store = createPlanStore();
 		let calls = 0;
 		const leave = store.subscribe(() => calls++);
@@ -109,18 +83,5 @@ describe('explainFetcher', () => {
 		leave();
 		store.set({ data: {} });
 		expect(calls).toBe(1);
-	});
-
-	test('a streamed answer passes through untouched', async () => {
-		const stream = (async function* () {
-			yield { data: {} };
-		})();
-		const store = createPlanStore();
-		const got = explainFetcher(
-			() => stream,
-			store,
-		)({ query: 'subscription { a }' });
-		expect(got).toBe(stream);
-		expect(store.get().kind).toBe('idle');
 	});
 });

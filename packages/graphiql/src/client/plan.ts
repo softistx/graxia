@@ -1,5 +1,3 @@
-import type { Fetcher } from '@graphiql/toolkit';
-
 /** The request header that asks the router for `extensions.queryPlan`. */
 export const EXPLAIN_HEADER = 'x-graxia-explain';
 
@@ -110,7 +108,7 @@ export type PlanState =
 	| { readonly kind: 'none' }
 	| { readonly kind: 'plan'; readonly plan: QueryPlan };
 
-/** The last response's plan, shared between the fetcher and the tab. */
+/** The last response's plan, shared between the transport and the tab. */
 export interface PlanStore {
 	get(): PlanState;
 	set(result: unknown): void;
@@ -131,27 +129,5 @@ export function createPlanStore(): PlanStore {
 			listeners.add(listener);
 			return () => void listeners.delete(listener);
 		},
-	};
-}
-
-const isPromise = (value: unknown): value is Promise<unknown> =>
-	typeof (value as { then?: unknown })?.then === 'function';
-
-/**
- * Wraps a fetcher: each request sends `x-graxia-explain: 1`, and the single
- * response it gets back goes to `store`. A streamed answer (a subscription,
- * `@defer`) passes through untouched.
- */
-export function explainFetcher(fetcher: Fetcher, store: PlanStore): Fetcher {
-	return (params, options) => {
-		const returned = fetcher(params, {
-			...options,
-			headers: { ...options?.headers, [EXPLAIN_HEADER]: '1' },
-		});
-		if (!isPromise(returned)) return returned;
-		return returned.then((result) => {
-			if (isRecord(result)) store.set(result);
-			return result;
-		}) as ReturnType<Fetcher>;
 	};
 }

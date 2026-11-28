@@ -93,8 +93,9 @@ are unchanged. What changes for you:
 - **GraphiQL 4 tabs and history in local storage may not carry over.**
 - **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about 3.5 times heavier.
 - **History, Query Builder and Collections are GraphiQL 6's default tabs.** The Explain tab appears only with `explain: true`.
-- **"Network stats need the Transport API"**: the response pane shows this notice, because the page still sends
-  requests through the deprecated `fetcher`. Moving to GraphiQL's `transport` API is tracked in graxia#347.
+- **The page uses GraphiQL's `transport` API.** The response pane shows the status, the time and the size of each
+  response. Queries and mutations are sent as `POST` only: the page sends no `OPTIONS` discovery request and never a
+  `GET` or `QUERY`.
 
 ## Explain tab and error overlay
 
@@ -102,10 +103,12 @@ Two development aids, both off by default. Under `graxia-router dev` (`node_modu
 the router switches both on for you.
 
 - `explain: true` adds an **Explain** tab. The page then sends `x-graxia-explain: 1` with every request, and the tab
-  shows the `extensions.queryPlan` of the last response: the subgraph per field, the fetch order and the
+  shows the `extensions.queryPlan` of the operation you run: the subgraph per field, the fetch order and the
   durations as a small waterfall. It needs a router with its `explain` option on (see
   explain over HTTP (`node_modules/@softistx/graxia-router/docs/guide/plan-cache.md#explain-over-http`)); against any other endpoint
-  the tab says there is no plan. A streamed answer (`@defer`, `@stream`, a subscription) carries none.
+  the tab says there is no plan. The header goes on every request, the schema introspection included; the plan is
+  taken from the single response of the operation you run. A streamed answer (`@defer`, `@stream`), a subscription,
+  a batch or a failed or stopped run shows none (each run resets the tab), and the introspection leaves the tab as it was.
 - `devEvents: '<path>'` opens an `EventSource` on that same-origin path and shows each composition `error` event as
   a dismissable overlay (code, message, file and line, fix). It clears on `recovered` or `reloaded`. The
   value must be a path starting with one `/` (never `//` or a URL, so the stream stays on the page's origin);
@@ -131,9 +134,11 @@ The plugin reads the instance's `subscriptions.ws` and `subscriptions.sse` in `s
 `'sse'` if SSE is on, else `false`. Set `subscriptions` only to force one:
 
 - `'sse'`: subscriptions are sent as a `POST` and read as `text/event-stream`, the
-  graphql-sse distinct connections mode core speaks.
+  graphql-sse distinct connections mode core speaks. The editor's headers go with the subscription, and stopping
+  it (or closing the tab) aborts the request.
 - `'ws'`: graphql-transport-ws on the same path; the CSP gains the same-host `ws(s)://` origin.
-- `false`: queries and mutations only.
+- `false`: queries and mutations only. Running a subscription fails with `graxia: this endpoint has no
+  subscription transport (subscriptions are off)` (see [troubleshooting](../troubleshooting.md#graxia-this-endpoint-has-no-subscription-transport-subscriptions-are-off)).
 
 ## Behind a proxy or on a sub-path
 

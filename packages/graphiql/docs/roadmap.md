@@ -8,15 +8,15 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 - **Explain tab and composition error overlay** — `explain` adds an Explain tab with the router's query plan (subgraph per field, fetch order, durations); `devEvents` shows composition errors from the dev event stream as a dismissable overlay. Both off by default, on under `graxia-router dev`; the CSP is unchanged. See [the guide](./guide/graphiql.md#explain-tab-and-error-overlay).
 
-## Later
-
-- The GraphiQL `transport` API in place of the deprecated `fetcher` (network stats in the response pane; graxia#347).
-
 ## Not planned
 
 - A CDN build of GraphiQL (the Apollo Sandbox option is the only explorer that loads from a CDN).
 
 ## Shipped
+
+### Next patch
+
+- **GraphiQL `transport` API** — the page no longer uses the deprecated `fetcher`: the response pane shows status, time and size, no `OPTIONS` request is sent (`POST` only), SSE subscriptions keep the editor's headers and stop cleanly, and with subscriptions off a subscription says so (`graxia: this endpoint has no subscription transport`). The Explain tab now shows the plan of the operation you run, taken from its single response; a subscription, a stream, a batch or a failed run shows none. The CSP is unchanged (graxia#347).
 
 ### 0.5.0
 
