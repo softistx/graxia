@@ -288,7 +288,8 @@ With a `store`, the router writes two kinds of value, both under `keyPrefix`:
 
 The hot list holds a document's text so that a cold router can plan it. A document with an inline literal
 (a string, a number, a list or an object in the text, such as `user(id: "u1")`) may carry a value of its own,
-so it is **never** put in the hot list: write such values as variables. Plans themselves hold names only, so
+so it is **never** put in the hot list: write such values as variables. A text over 10,000 characters is
+never written either. Plans themselves hold names only, so
 they are keyed by a hash and hold nothing of the request. A document seen once is never written, so a flood
 of different documents does not fill the store. Everything read back from the store is checked and capped
 (a text over 10,000 characters, a count that is not finite and a malformed step are dropped).
