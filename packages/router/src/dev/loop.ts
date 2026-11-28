@@ -4,8 +4,8 @@ import type { DevError, DevEvents } from './events';
 
 /** What the loop needs of the world: compose, and swap a new supergraph in. */
 export interface LoopParts {
-	/** Composes the subgraphs again. */
-	compose(): Promise<Composed>;
+	/** Composes the subgraphs again; aborting `reads` cancels the SDL reads still waiting on a subgraph (`close` does). */
+	compose(reads: AbortController): Promise<Composed>;
 	/** Serves `sdl` through the router's swap; rejects, the old supergraph still serving, when the router will not serve it. Resolves to the supergraph's id. */
 	apply(sdl: string): Promise<string>;
 	events: DevEvents | undefined;
@@ -16,7 +16,7 @@ export interface LoopParts {
 export interface DevLoop {
 	/** Asks for a recomposition; one runs at a time, and a request made during a run asks for one more. Resolves once the run it asked for is done. */
 	recompose(): Promise<void>;
-	/** Refuses every later recomposition and resolves once the one running is done. */
+	/** Refuses every later recomposition, cancels the SDL reads of the one running, and resolves once it is done. */
 	close(): Promise<void>;
 }
 
@@ -63,11 +63,16 @@ export function createLoop(
 	let running: Promise<void> | undefined;
 	let again = false;
 	let closed = false;
+	let reading: AbortController | undefined;
 
 	const { fail, succeed } = announcer(events, io);
 
 	async function once(): Promise<void> {
-		const composed = await compose();
+		const reads = new AbortController();
+		reading = reads;
+		const composed = await compose(reads).finally(() => {
+			reading = undefined;
+		});
 		if (closed) return;
 		if (!composed.ok) return fail(composed.errors, composed.text);
 		if (composed.sdl === serving.sdl) return succeed(serving.id, false);
@@ -96,6 +101,8 @@ export function createLoop(
 			try {
 				await once();
 			} catch (error) {
+				// Cancelled by `close`: the stop asked for it, nothing to say.
+				if (closed) break;
 				// A bug or a subgraph that threw something unexpected: said, not fatal.
 				io.err(
 					`graxia-router dev: recomposition failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -107,6 +114,7 @@ export function createLoop(
 	return {
 		async close() {
 			closed = true;
+			reading?.abort(new Error('graxia-router dev is stopping.'));
 			await running;
 		},
 		recompose() {

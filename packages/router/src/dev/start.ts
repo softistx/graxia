@@ -114,7 +114,7 @@ function wire(parts: WireParts, undo: Undo) {
 	let serving = parts.first;
 	const loop = createLoop(
 		{
-			compose: () => composeAgain(config, files),
+			compose: (reads) => composeAgain(config, files, reads),
 			apply: async (sdl) => {
 				await Bun.write(file, sdl);
 				try {
