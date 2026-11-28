@@ -92,3 +92,13 @@ Sandbox's connection settings.
 
 Both explorers answer the same `GET`. Install one, or disable the other (`enabled: false`). See
 [the guide](./guide/apollo-sandbox.md#with-graphiql).
+
+## this endpoint has no subscription transport
+
+Running a `subscription` in the page throws `graxia: this endpoint has no subscription transport (subscriptions
+are off)`. The page's `subscriptions` resolved to `false`: the instance has neither `subscriptions.ws` nor
+`subscriptions.sse`. Turn one on in core, or force the page's transport:
+
+```ts
+graphiql({ subscriptions: 'sse' });
+```

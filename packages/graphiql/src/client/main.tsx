@@ -1,14 +1,11 @@
-import { createGraphiQLFetcher, type Fetcher } from '@graphiql/toolkit';
 import { DEFAULT_PLUGINS, GraphiQL } from 'graphiql';
-import { getOperationAST, parse } from 'graphql';
-import { createClient } from 'graphql-ws';
 import 'graphiql/style.css';
 import { createRoot } from 'react-dom/client';
 import type { Workers } from '../assets';
 import { explainPlugin } from './explain';
 import { DevOverlay } from './overlay';
-import { createPlanStore, explainFetcher } from './plan';
-import { sseOperation } from './sse';
+import { createPlanStore, explainTransport } from './plan';
+import { buildTransport } from './transport';
 import { installWorkers } from './workers';
 
 interface Config {
@@ -31,40 +28,14 @@ installWorkers(config.workers);
 
 const url = location.origin + location.pathname;
 
-function isSubscription(query: string, operationName?: string | null): boolean {
-	try {
-		const ast = getOperationAST(parse(query), operationName);
-		return ast?.operation === 'subscription';
-	} catch {
-		return false;
-	}
-}
-
-function buildFetcher(): Fetcher {
-	if (config.subscriptions === 'ws') {
-		const wsUrl = url.replace(/^http/, 'ws');
-		return createGraphiQLFetcher({
-			url,
-			wsClient: createClient({ url: wsUrl }),
-		});
-	}
-	const plain = createGraphiQLFetcher({ url });
-	if (config.subscriptions !== 'sse') return plain;
-	return (params, options) =>
-		isSubscription(params.query, params.operationName)
-			? sseOperation(url, params, options?.headers ?? {})
-			: plain(params, options);
-}
-
 const store = createPlanStore();
-const fetcher = config.explain
-	? explainFetcher(buildFetcher(), store)
-	: buildFetcher();
+const base = buildTransport(config, url);
+const transport = config.explain ? explainTransport(base, store) : base;
 
 createRoot(root).render(
 	<>
 		<GraphiQL
-			fetcher={fetcher}
+			transport={transport}
 			{...(config.defaultQuery !== undefined
 				? { defaultQuery: config.defaultQuery }
 				: {})}
