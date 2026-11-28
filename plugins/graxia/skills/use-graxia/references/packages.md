@@ -81,7 +81,7 @@ Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation d
 
 ## @softistx/graxia-graphiql
 
-GraphiQL 6 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.4.4)
+GraphiQL 6 for graxia, bundled for a strict CSP (no CDN, no external URL) (0.5.0)
 
 - Install: `bun add @softistx/graxia-graphiql @softistx/graxia`
 - Peers: `@softistx/graxia` `^0.20.1`, `typescript` `^6.0.3 || ^7.0.0` (optional)
