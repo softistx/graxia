@@ -2,10 +2,6 @@
 
 Where `@softistx/graxia-envelop` is going, as what you get. A direction, not a commitment.
 
-## Now
-
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-envelop` (it was `@graxia/envelop`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
-
 ## Later
 
 - **Envelop context identity** — keep one context object across the hooks of an operation, so `@policy` of
@@ -18,6 +14,8 @@ Where `@softistx/graxia-envelop` is going, as what you get. A direction, not a c
 - Envelop `instrumentation`; use graxia's telemetry.
 
 ## Shipped
+
+- **Now on the `@softistx` scope** — the package is now `@softistx/graxia-envelop` (it was `@graxia/envelop`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
 
 ### 0.1.0
 
