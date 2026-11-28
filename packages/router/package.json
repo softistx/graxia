@@ -20,6 +20,11 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./config": {
+			"types": "./dist/config/index.d.ts",
+			"import": "./dist/config/index.js",
+			"default": "./dist/config/index.js"
+		},
 		"./mcp": {
 			"types": "./dist/mcp/index.d.ts",
 			"import": "./dist/mcp/index.js",
@@ -53,6 +58,7 @@
 		"entrypoints": [
 			"src/index.ts",
 			"src/cli/bin.ts",
+			"src/config/index.ts",
 			"src/mcp/index.ts"
 		]
 	},
