@@ -44,16 +44,18 @@ const isComposition = (cause: unknown): cause is CompositionError[] =>
  * (the subgraph's name and the path of its SDL) and asking every other
  * subgraph for its SDL. A refusal is a result, never a throw: the composition
  * errors keep their file and line, any other refusal is one error that says why.
+ * Aborting `reads` cancels the pending SDL reads, and the promise then rejects with the abort's reason.
  */
 export async function composeAgain(
 	config: RouterConfig,
 	files: ReadonlyMap<string, string>,
+	reads?: AbortController,
 ): Promise<Composed> {
 	try {
 		const sdl = await composeAtStart(
 			config,
 			signerOf(config.keys, config.signing),
-			undefined,
+			reads,
 			files,
 		);
 		return { ok: true, sdl };

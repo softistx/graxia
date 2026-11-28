@@ -92,6 +92,22 @@ describe('start', () => {
 		);
 	});
 
+	test('serves no dev event stream, even with a dev block', async () => {
+		await dir.write(
+			'start-dev.mjs',
+			`export default ${JSON.stringify({
+				subgraphs: { users: { url: 'http://u.local/graphql', sdl: USERS } },
+				server: { port: 0, hostname: '127.0.0.1' },
+				dev: { events: '/__graxia/dev/events' },
+			})};\n`,
+		);
+		const { child, url } = await start(dir.path, 'start-dev.mjs');
+		expect(await untilReady(url)).toBe(200);
+		expect((await fetch(`${url}__graxia/dev/events`)).status).toBe(404);
+		child.kill('SIGTERM');
+		expect(await child.exited).toBe(0);
+	});
+
 	describe('subgraph errors', () => {
 		/** The `extensions` of the error a failed call to the (unreachable) `users` subgraph answers. */
 		async function failure(config: string) {
