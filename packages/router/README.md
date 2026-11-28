@@ -274,11 +274,13 @@ const router = createRouter({ supergraph: { file: 'supergraph.graphql' } });
 const documents = await Bun.file('operations.json').json(); // persisted operations, one typed tool each
 const mcp = routerMcp(router, { name: 'shop', operations: { documents } });
 
-Bun.serve({
+router.serve({
+	port: 4000,
 	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
-	fetch: router.fetch,
 });
 ```
+
+One port then serves `/graphql` (HTTP, server-sent events and `graphql-transport-ws` subscriptions), the `health` probes if they are on, and `/mcp`. `routes` is Bun's `routes` option (a handler, a method map such as `{ POST: handler }`, or a `Response`); the router keeps its socket upgrade, so subscriptions work on that port. A route on a path of the router (`/graphql`, or its `path`, and the health paths), or a wildcard or parameter route that covers one, is refused with a `GraxiaConfigError`: mount `/mcp` and other routes on their own paths.
 
 `{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address. `router.dispose()` also disposes the MCP tools (the ones still draining included) before the router closes; `mcp.dispose()` by hand stays safe, before or after, and runs once.
 

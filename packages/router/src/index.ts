@@ -48,9 +48,14 @@ export type {
 	SubgraphFetchInit,
 	SupergraphInfo,
 } from './plugins/types';
-export type { CheckedRouterOptions, Router } from './router-types';
+export type {
+	CheckedRouterOptions,
+	Router,
+	RouterServeOptions,
+} from './router-types';
 export type { PropagateOptions, PropagateSubgraph } from './security/propagate';
 export type { SigningOptions } from './security/sign';
+export type { ServeRoutes } from './serve-routes';
 export type {
 	CheckSubgraphs,
 	InProcessSubgraph,

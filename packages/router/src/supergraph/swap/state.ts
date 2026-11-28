@@ -6,6 +6,7 @@ import {
 import type { Generation } from '../../generation';
 import type { Health } from '../../health';
 import type { SupergraphInfo } from '../../plugins/types';
+import type { Router } from '../../router-types';
 import type { Active } from '../active';
 import type { Source } from '../source';
 
@@ -31,6 +32,8 @@ export interface SwapParts<HostCtx extends object> {
 	warmBudgetMs?: number | undefined;
 	/** The probes `serve` answers, when the `health` option turned them on. */
 	health?: Health | undefined;
+	/** The GraphQL path (`path`), which a route of `serve` cannot take: `/graphql` when not set. */
+	path?: string | false | undefined;
 	/** Hears a reload that failed when no caller waits for it (a watcher, a poller, a drain). */
 	report(error: unknown): void;
 	/** What a member that needs a generation throws before there is one: the start's failure, or "not started yet" naming `member`. */
@@ -52,7 +55,7 @@ export interface Swap<HostCtx extends object> {
 	/** `upgrade` on the generation that serves, the socket tagged with it. */
 	upgrade: Graxia<HostCtx>['upgrade'];
 	/** The router's own `serve`: one `Bun.serve` whose fetch and sockets follow the swaps. */
-	serve: Graxia<HostCtx>['serve'];
+	serve: Router<HostCtx>['serve'];
 	/** Stops watching, gives up a reload, stops the servers, disposes of every generation. */
 	close(options?: { timeout?: number }): Promise<void>;
 }

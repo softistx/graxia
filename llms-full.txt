@@ -11861,11 +11861,13 @@ const router = createRouter({ supergraph: { file: 'supergraph.graphql' } });
 const documents = await Bun.file('operations.json').json(); // persisted operations, one typed tool each
 const mcp = routerMcp(router, { name: 'shop', operations: { documents } });
 
-Bun.serve({
+router.serve({
+	port: 4000,
 	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
-	fetch: router.fetch,
 });
 ```
+
+One port then serves `/graphql` (HTTP, server-sent events and `graphql-transport-ws` subscriptions), the `health` probes if they are on, and `/mcp`. `routes` is Bun's `routes` option (a handler, a method map such as `{ POST: handler }`, or a `Response`); the router keeps its socket upgrade, so subscriptions work on that port. A route on a path of the router (`/graphql`, or its `path`, and the health paths), or a wildcard or parameter route that covers one, is refused with a `GraxiaConfigError`: mount `/mcp` and other routes on their own paths.
 
 `{ server }` is the second argument of `mcp.fetch`: it gives `can` and `auth` the Bun server, to read the client's address. `router.dispose()` also disposes the MCP tools (the ones still draining included) before the router closes; `mcp.dispose()` by hand stays safe, before or after, and runs once.
 
@@ -12668,7 +12670,7 @@ From a checkout of the repository (the example is not in the installed package),
 bun install && bun run build
 cd examples/federation
 bun run test     # the spec: no port, no process
-bun run start    # API on :4000 with /healthz and /readyz, MCP on :4010
+bun run start    # one port, :4000: /graphql, /healthz, /readyz and /mcp
 bun run dev      # graxia-router dev: subgraphs on :4001 to :4003, router on :4000
 ```
 
@@ -13074,11 +13076,15 @@ const mcp = routerMcp(router, {
 	operations: { documents: await Bun.file('operations.json').json() },
 });
 
-Bun.serve({
+router.serve({
+	port: 4000,
 	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
-	fetch: router.fetch,
 });
 ```
+
+One port then serves `/graphql` (HTTP, server-sent events and `graphql-transport-ws` subscriptions), the `health` probes if they are on, and `/mcp`. `routes` is Bun's `routes` option (a handler, a method map such as `{ POST: handler }`, or a `Response`); the router keeps its socket upgrade, so subscriptions work on that port. A route on a path of the router (`/graphql`, or its `path`, and the health paths), or a wildcard or parameter route that covers one, is refused with a `GraxiaConfigError`: mount `/mcp` and other routes on their own paths.
+
+Do not build the server yourself with `Bun.serve({ routes, fetch: router.fetch })`: it has no `websocket` handler, so subscriptions over `graphql-transport-ws` stop working on that port. If you must own the server, pass `websocket: router.websocket` and send upgrades through `router.isUpgrade` and `router.upgrade`.
 
 The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`).
 
@@ -14431,15 +14437,15 @@ schema, so the router starts while they are still starting.
 A `Router` is a graxia instance: the same object `createGraxia` returns, whose schema is the supergraph's
 public API.
 
-| member                              | what it does                                                           |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| `fetch(request)`                    | handles one request; mount it in your own `Bun.serve`                  |
-| `serve(options)`                    | starts `Bun.serve` with the router                                     |
-| `execute({ document, … })`          | runs one operation in process, through the same pipeline               |
-| `schema`                            | the public API schema: the supergraph without the federation machinery |
-| `ready`, `dispose()`                | plugin setup (and composition, see below), and graceful shutdown       |
-| `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                 |
-| `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                     |
+| member                              | what it does                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `fetch(request)`                    | handles one request; mount it in your own `Bun.serve`                               |
+| `serve(options)`                    | starts `Bun.serve` with the router; `routes` mounts more paths (`/mcp`) on its port |
+| `execute({ document, … })`          | runs one operation in process, through the same pipeline                            |
+| `schema`                            | the public API schema: the supergraph without the federation machinery              |
+| `ready`, `dispose()`                | plugin setup (and composition, see below), and graceful shutdown                    |
+| `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                              |
+| `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                                  |
 
 A router created without `supergraph` [composes it from its subgraphs](./in-process-subgraphs.md#composition-at-start-and-ready)
 in the background. `ready` then also waits for the composition, and rejects with its errors; until it
@@ -14461,6 +14467,13 @@ Bun.serve({
 		'/health': () => new Response('ok'),
 		'/graphql': (request) => router.fetch(request),
 	},
+});
+
+// Or let the router own the server and add your routes to its port:
+// `/graphql` (HTTP, SSE, subscriptions over WebSocket) and `/mcp` share it.
+router.serve({
+	port: 4000,
+	routes: { '/health': () => new Response('ok') },
 });
 
 // On shutdown: waits for the operations in flight.

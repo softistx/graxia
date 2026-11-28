@@ -94,7 +94,6 @@ At a package's first publish, drop its "not published yet" wording from README.m
   processes on different versions must agree on, so Redis owns it. `channel.test.ts` pins both copies to the
   same output; change one, change the other.
 - `packages/router/src/supergraph/drain.ts` copies the settle-or-time-out race of core's `lifecycle.drain` (`packages/core/src/server/lifecycle.ts`, a closure there, not exported): and the router needs the same "settle or time out" for its own drain. Change one, check the other.
-- `packages/router/src/dev/serve.ts` copies the wiring of core's `serve` (`fetch`, `isUpgrade`/`upgrade` with `{ server }` as the context, `router.websocket`): `graxia-router dev` has to serve its event stream beside the router, and the router's `serve` has no room for another route. Change core's serve wiring, check the copy.
 - `packages/router/src/telemetry.ts` loads the optional `@softistx/telemetry` peer the way core's `src/telemetry/api.ts` does, and `packages/router/src/plan/dry.ts` exports a `bareState` stand-in for the request state: core keeps its loader and its state factory internal. Change core's loader, check the copy. The same file's `MAX_TOKENS` (`plan/dry.ts`) copies core's parse limit. Install one copy of `@softistx/telemetry` per router: with two, the router's spans and its calls do not share a parent.
 - `packages/mcp/src/tools/operation.ts` copies core's parse fix texts (`PARSE_FIX`, the token-limit fix, and `Flatten the operation.` of the
   nesting overflow, from `packages/core/src/document/parse.ts`):

@@ -39,7 +39,7 @@ From a checkout of the repository (the example is not in the installed package),
 bun install && bun run build
 cd examples/federation
 bun run test     # the spec: no port, no process
-bun run start    # API on :4000 with /healthz and /readyz, MCP on :4010
+bun run start    # one port, :4000: /graphql, /healthz, /readyz and /mcp
 bun run dev      # graxia-router dev: subgraphs on :4001 to :4003, router on :4000
 ```
 

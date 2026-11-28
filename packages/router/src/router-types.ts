@@ -2,7 +2,10 @@ import type {
 	CoreContext,
 	Graxia,
 	GraxiaOptions,
+	GraxiaServeOptions,
+	GraxiaSocketData,
 	NeededContext,
+	OptionsArg,
 	RequireContext,
 	RequirePluginContext,
 } from '@softistx/graxia';
@@ -11,8 +14,21 @@ import type { RouterOptions } from './options';
 import type { ExplainInput } from './plan/explain';
 import type { PlanRecord } from './plan/record';
 import type { SupergraphInfo } from './plugins/types';
+import type { ServeRoutes } from './serve-routes';
 import type { CheckSubgraphs } from './subgraphs';
 import type { ReloadResult } from './supergraph/swap';
+
+/** The options of `router.serve`: core's, and `routes` for the paths the router does not own. */
+export type RouterServeOptions = GraxiaServeOptions & {
+	/**
+	 * Extra routes mounted on the router's own port, such as `/mcp`: Bun's
+	 * `routes` (a handler, a method map, a `Response`). The socket upgrade of
+	 * `/graphql` stays, and so do the health probes. A route on a path of the
+	 * router (its `path`, its probes) or a wildcard that covers one is refused
+	 * with a `GraxiaConfigError`.
+	 */
+	routes?: ServeRoutes;
+};
 
 export type PluginList = NonNullable<GraxiaOptions['plugins']>;
 
@@ -44,6 +60,14 @@ export interface Router<HostCtx extends object = Record<never, never>>
 	 * when the supergraph is not a `{ file }` or a `{ url }`.
 	 */
 	reload(): Promise<ReloadResult>;
+	/**
+	 * Starts `Bun.serve` on the router: `/graphql` (HTTP, SSE and
+	 * `graphql-transport-ws`), the `health` probes, and the `routes` the host
+	 * adds, such as `/mcp` from `routerMcp`, on one port.
+	 */
+	serve(
+		...options: OptionsArg<HostCtx, RouterServeOptions>
+	): Bun.Server<GraxiaSocketData>;
 	/**
 	 * The plan of a query or a mutation, without fetching anything: the steps
 	 * the router takes, which subgraph answers each and in what order. The

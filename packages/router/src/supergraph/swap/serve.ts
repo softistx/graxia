@@ -1,5 +1,7 @@
 import type { GraxiaServeOptions, GraxiaSocketData } from '@softistx/graxia';
 import { probeAnswer } from '../../health';
+import type { ServeRoutes } from '../../serve-routes';
+import { checkRoutes, reservedPaths } from '../../serve-routes';
 import { stableWebsocket, upgradedBy } from '../dispatch';
 import { type Swap, type SwapState, servingOf } from './state';
 
@@ -63,7 +65,14 @@ export function serveOf<HostCtx extends object>(
 	return (...[serveOptions]) => {
 		// The cast: `GraxiaServeOptions` is a union over Bun's serve options and omits `serverContext`, which this router adds to its own `serve`.
 		const { serverContext, ...bunOptions } = (serveOptions ??
-			{}) as GraxiaServeOptions & { serverContext?: Record<string, unknown> };
+			{}) as GraxiaServeOptions & {
+			serverContext?: Record<string, unknown>;
+			routes?: ServeRoutes;
+		};
+		checkRoutes(
+			bunOptions.routes,
+			reservedPaths(state.parts.path, state.parts.health),
+		);
 		// Without probes a server needs a generation, as it always did; with them it listens at once.
 		const sockets =
 			state.parts.health && !state.active ? undefined : websocketOf(state);

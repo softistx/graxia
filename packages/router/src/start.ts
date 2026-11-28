@@ -195,6 +195,7 @@ export function startRouter<HostCtx extends object>(
 		source,
 		drainMs: drainOf(options.reload),
 		health: resolveHealth(options.health),
+		path: options.path,
 		...swapWarm(plan),
 		report: (error) =>
 			report(options.onUnexpected, error, 'could not reload its supergraph'),
