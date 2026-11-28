@@ -101,6 +101,8 @@ start; the third the errors of [router plugins](./guide/router-plugins.md); the 
 - [health must be true, false or an object](#health-must-be-true-false-or-an-object-graxiaconfigerror)
 - [health.livePath and health.readyPath must differ](#healthlivepath-and-healthreadypath-must-differ-graxiaconfigerror)
 - [health.drainDelayMs must be a whole number of milliseconds](#healthdraindelayms-must-be-a-whole-number-of-milliseconds-from-0-to-60000-graxiaconfigerror)
+- [serve.routes: "\<route>" must be a path that starts with "/"](#serveroutes-route-must-be-a-path-that-starts-with--graxiaconfigerror)
+- [serve.routes: "\<route>" is a path of the router (it covers "\<path>")](#serveroutes-route-is-a-path-of-the-router-it-covers-path-graxiaconfigerror)
 - [graxia-router: unknown command / does not take / needs a value](#graxia-router-unknown-command-name--command-does-not-take-flag--flag-needs-a-value)
 - [graxia-router: PORT must be a whole number from 0 to 65535](#graxia-router-port-must-be-a-whole-number-from-0-to-65535-got-abc)
 - [router config: compose needs the subgraphs option](#router-config-compose-needs-the-subgraphs-option-the-supergraph-option-is-already-composed)
@@ -1113,6 +1115,27 @@ Both probes would answer at one path. This is checked by `createRouter`, so the 
 
 `drainDelayMs` is how long a disposing router keeps listening while `/readyz` answers `503`. Use a whole
 number of milliseconds, such as `1000` (the default), or `0` to close the listener at once.
+
+### serve.routes: "\<route>" must be a path that starts with "/" (`GraxiaConfigError`)
+
+Full message: `serve.routes: "mcp" must be a path that starts with "/", such as "/mcp".` A key of `router.serve({ routes })` is a
+path, so it starts with a slash. Write `routes: { '/mcp': handler }`.
+
+### serve.routes: "\<route>" is a path of the router (it covers "\<path>") (`GraxiaConfigError`)
+
+Full message: `serve.routes: "/graphql" is a path of the router (it covers "/graphql"). Mount the route on another path, such as "/mcp"; …`
+`router.serve` throws it before the server listens. Bun runs a route that matches before the router's `fetch`, so a
+route on the router's own paths would take its requests away. The router's paths are its GraphQL `path` (`/graphql` by
+default, none when `path: false`) and, with `health` on, `livePath` and `readyPath` (`/healthz` and `/readyz`). A
+route covers one of them when it is that path, a final wildcard such as `/*` or `/:name` that matches it. Other routes
+are fine: `/mcp`, `/mcp/:id`, `/graphql/*` (it does not match `/graphql` itself), or `/healthz` while `health` is off.
+
+```ts
+router.serve({
+	port: 4000,
+	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
+});
+```
 
 ### graxia-router: unknown command "\<name>" / \<command> does not take "\<flag>" / \<flag> needs a value
 

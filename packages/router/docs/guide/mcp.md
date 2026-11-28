@@ -22,11 +22,15 @@ const mcp = routerMcp(router, {
 	operations: { documents: await Bun.file('operations.json').json() },
 });
 
-Bun.serve({
+router.serve({
+	port: 4000,
 	routes: { '/mcp': (request, server) => mcp.fetch(request, { server }) },
-	fetch: router.fetch,
 });
 ```
+
+One port then serves `/graphql` (HTTP, server-sent events and `graphql-transport-ws` subscriptions), the `health` probes if they are on, and `/mcp`. `routes` is Bun's `routes` option (a handler, a method map such as `{ POST: handler }`, or a `Response`); the router keeps its socket upgrade, so subscriptions work on that port. A route on a path of the router (`/graphql`, or its `path`, and the health paths), or a wildcard or parameter route that covers one, is refused with a `GraxiaConfigError`: mount `/mcp` and other routes on their own paths.
+
+Do not build the server yourself with `Bun.serve({ routes, fetch: router.fetch })`: it has no `websocket` handler, so subscriptions over `graphql-transport-ws` stop working on that port. If you must own the server, pass `websocket: router.websocket` and send upgrades through `router.isUpgrade` and `router.upgrade`.
 
 The second argument of `mcp.fetch` is the server context: `{ server }` hands `can` and `auth` the Bun server, so they can read the client's address (`server.requestIP(request)`) for an allow-list or a rate limit. Leave it out when nothing reads it. It is the same as in `createMcp` (`node_modules/@softistx/graxia-mcp/docs/guide/getting-started.md`).
 

@@ -75,15 +75,15 @@ schema, so the router starts while they are still starting.
 A `Router` is a graxia instance: the same object `createGraxia` returns, whose schema is the supergraph's
 public API.
 
-| member                              | what it does                                                           |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| `fetch(request)`                    | handles one request; mount it in your own `Bun.serve`                  |
-| `serve(options)`                    | starts `Bun.serve` with the router                                     |
-| `execute({ document, … })`          | runs one operation in process, through the same pipeline               |
-| `schema`                            | the public API schema: the supergraph without the federation machinery |
-| `ready`, `dispose()`                | plugin setup (and composition, see below), and graceful shutdown       |
-| `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                 |
-| `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                     |
+| member                              | what it does                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `fetch(request)`                    | handles one request; mount it in your own `Bun.serve`                               |
+| `serve(options)`                    | starts `Bun.serve` with the router; `routes` mounts more paths (`/mcp`) on its port |
+| `execute({ document, … })`          | runs one operation in process, through the same pipeline                            |
+| `schema`                            | the public API schema: the supergraph without the federation machinery              |
+| `ready`, `dispose()`                | plugin setup (and composition, see below), and graceful shutdown                    |
+| `upgrade`, `isUpgrade`, `websocket` | the WebSocket endpoint                                                              |
+| `limits`, `trustedDocuments`        | the limits and the trusted-documents mode in force                                  |
 
 A router created without `supergraph` [composes it from its subgraphs](./in-process-subgraphs.md#composition-at-start-and-ready)
 in the background. `ready` then also waits for the composition, and rejects with its errors; until it
@@ -105,6 +105,13 @@ Bun.serve({
 		'/health': () => new Response('ok'),
 		'/graphql': (request) => router.fetch(request),
 	},
+});
+
+// Or let the router own the server and add your routes to its port:
+// `/graphql` (HTTP, SSE, subscriptions over WebSocket) and `/version` share it.
+router.serve({
+	port: 4000,
+	routes: { '/version': () => new Response('1.0.0') },
 });
 
 // On shutdown: waits for the operations in flight.

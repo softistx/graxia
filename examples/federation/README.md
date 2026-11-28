@@ -14,7 +14,7 @@ router. Private, not published: it is a worked example, and its spec is the proo
 | Signed calls             | `src/shop.ts`, `src/subgraphs/*.ts`                                    | `keys` on the router and `subgraphAuth` on every subgraph: a call the router did not sign is refused                                                                       |
 | MCP                      | `src/shop.ts`, `src/operations.ts`                                     | `routerMcp` serves the supergraph to an agent; each persisted operation is a typed tool that runs through the router                                                       |
 | Config and `dev`         | `graxia-router.config.ts`                                              | a typed config, and `graxia-router dev` running the three subgraphs as processes, composing from their SDL files and recomposing on each change                            |
-| A deployable process     | `src/main.ts`                                                          | the shop served with `/healthz` and `/readyz`, MCP on its own port, and a drain on `SIGTERM`                                                                               |
+| A deployable process     | `src/main.ts`                                                          | the shop served with `/healthz` and `/readyz`, MCP at `/mcp` on the same port (`serve({ routes })`), and a drain on `SIGTERM`                                              |
 
 ## Prerequisite
 
@@ -35,7 +35,7 @@ bun run typecheck
 ### In one process
 
 ```sh
-bun run start       # API on :4000 (PORT), MCP on :4010 (MCP_PORT)
+bun run start       # API and MCP on :4000 (PORT)
 ```
 
 ```sh
@@ -46,7 +46,7 @@ curl localhost:4000/graphql -H 'content-type: application/json' \
 curl localhost:4000/readyz   # {"status":"ready"}
 ```
 
-Point an MCP client at it: `claude mcp add --transport http shop http://localhost:4010/mcp`.
+Point an MCP client at it: `claude mcp add --transport http shop http://localhost:4000/mcp`.
 
 ### As processes, in watch
 

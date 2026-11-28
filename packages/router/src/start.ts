@@ -19,7 +19,7 @@ import {
 	resolveSource,
 	type Source,
 } from './supergraph/source';
-import { createSwap, type Swap } from './supergraph/swap';
+import { createSwap, type Swap, type SwapParts } from './supergraph/swap';
 
 /** The first generation of a router: built at once over a supergraph, or once its subgraphs are composed. */
 export interface Start<HostCtx extends object> {
@@ -158,6 +158,27 @@ function phasesOf(
 	});
 }
 
+/** What the swap of a router needs from it: how to build a generation, where its SDL is read again, the probes, the GraphQL path and the reports. */
+function swapPartsOf<HostCtx extends object>(
+	options: AnyRouterOptions<HostCtx>,
+	source: ReturnType<typeof resolveSource>,
+	plan: PlanRuntime,
+	build: SwapParts<HostCtx>['build'],
+	failure: () => unknown,
+): SwapParts<HostCtx> {
+	return {
+		build,
+		source,
+		drainMs: drainOf(options.reload),
+		health: resolveHealth(options.health),
+		path: options.path,
+		...swapWarm(plan),
+		report: (error) =>
+			report(options.onUnexpected, error, 'could not reload its supergraph'),
+		notStarted: (member) => notStartedError(failure(), member),
+	};
+}
+
 /**
  * Starts a router. Over a `supergraph` string the instance exists when this
  * returns. Over a file or a url, or over `subgraphs` alone, the options are
@@ -190,16 +211,9 @@ export function startRouter<HostCtx extends object>(
 			{ phases, propagation: lists, plugins: lifecycle.next(), previous, plan },
 		);
 	let failure: unknown;
-	const swap = createSwap<HostCtx>({
-		build: generate,
-		source,
-		drainMs: drainOf(options.reload),
-		health: resolveHealth(options.health),
-		...swapWarm(plan),
-		report: (error) =>
-			report(options.onUnexpected, error, 'could not reload its supergraph'),
-		notStarted: (member) => notStartedError(failure, member),
-	});
+	const swap = createSwap<HostCtx>(
+		swapPartsOf(options, source, plan, generate, () => failure),
+	);
 	if (typeof options.supergraph === 'string')
 		return served(
 			swap,
