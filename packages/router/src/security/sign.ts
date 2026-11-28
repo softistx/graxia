@@ -4,6 +4,7 @@ import {
 	isHeaderName,
 	MAX_COVERED_HEADERS,
 	MAX_HEADER_NAME_LENGTH,
+	type OperationParams,
 	SUBGRAPH_TOKEN_HEADER,
 	type SubgraphKey,
 	type SubgraphKeySet,
@@ -36,6 +37,16 @@ export interface SigningOptions {
 	 * a skipped header is one a forger can change on a captured call.
 	 */
 	skipHeaders?: readonly string[];
+	/**
+	 * Binds the token of a WebSocket upstream to the one subscription it opens
+	 * (a v3 token: the digest of the query, operation name and variables), so
+	 * a captured token opens nothing else. Needs `version: 2`. Off by default:
+	 * a subgraph on an older `@softistx/graxia-federation` refuses a v3 token,
+	 * so update the subgraphs first, then turn it on (and set
+	 * `subgraphAuth({ requireBoundSockets: true })` on them). HTTP calls are
+	 * unchanged.
+	 */
+	bindSocketOperation?: boolean;
 }
 
 /** What a call adds to the body it signs. */
@@ -108,7 +119,16 @@ function signingOf(signing: unknown) {
 		ttlSeconds,
 		version = 2,
 		skipHeaders,
+		bindSocketOperation = false,
 	} = (signing ?? {}) as SigningOptions;
+	if (typeof bindSocketOperation !== 'boolean')
+		throw new GraxiaConfigError(
+			`signing.bindSocketOperation must be true or false, not ${JSON.stringify(bindSocketOperation)}.`,
+		);
+	if (bindSocketOperation && version === 1)
+		throw new GraxiaConfigError(
+			'signing.bindSocketOperation needs signing.version 2: a socket token that is bound to its operation also covers the upgrade headers.',
+		);
 	if (version !== 1 && version !== 2)
 		throw new GraxiaConfigError(
 			`signing.version must be 1 or 2, not ${JSON.stringify(version)}.`,
@@ -123,7 +143,7 @@ function signingOf(signing: unknown) {
 			'signing.ttlSeconds must be a positive number of seconds, such as 30.',
 		);
 	const skip = skipOf(skipHeaders);
-	return { ttlSeconds, version, skip } as const;
+	return { ttlSeconds, version, skip, bindSocketOperation } as const;
 }
 
 /**
@@ -174,6 +194,14 @@ export type Signer = (
 	call?: SignCall,
 ) => Promise<string>;
 
+/** The operation a `subscribe` payload (the signed body of a socket call) carries. */
+function operationOf(body: string): OperationParams {
+	const payload: unknown = JSON.parse(body);
+	return typeof payload === 'object' && payload !== null
+		? (payload as OperationParams)
+		: {};
+}
+
 /**
  * The signer of the `keys` and `signing` options: a token signed with the
  * current key, with a nonce of its own, so a subgraph that keeps a nonce
@@ -181,7 +209,7 @@ export type Signer = (
  * refused here, when the router is created.
  */
 export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
-	const { ttlSeconds, version, skip } = signingOf(signing);
+	const { ttlSeconds, version, skip, bindSocketOperation } = signingOf(signing);
 	if (keys === undefined) {
 		if (signing === undefined) return undefined;
 		throw new GraxiaConfigError(
@@ -197,6 +225,11 @@ export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
 	return (name, body, call) => {
 		const subject = call?.ws ? { ws: true as const } : { body };
 		const common = { name, key, ttlSeconds, nonce: true } as const;
+		// A bound socket token also carries the subscribe message's operation.
+		const bound =
+			call?.ws && bindSocketOperation
+				? { operation: operationOf(body) }
+				: undefined;
 		if (version === 1) return signSubgraphToken({ ...common, ...subject });
 		// A v2 token covers the call's headers (a socket's: its upgrade's).
 		return signSubgraphToken(
@@ -204,6 +237,7 @@ export function signerOf(keys: unknown, signing: unknown): Signer | undefined {
 				? {
 						...common,
 						...subject,
+						...bound,
 						coverHeaders: signedNames(call.headers, skip),
 						headers: call.headers,
 					}

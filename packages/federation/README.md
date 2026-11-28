@@ -237,6 +237,20 @@ token is v1 and covers the body only:
 const token = await signSubgraphToken({ name: 'products', key, body });
 ```
 
+A WebSocket token can be tied to the one subscription it opens (v3): sign it with `operation` and
+`coverHeaders`, and the subgraph opens that operation only, once; `requireBoundSockets: true` refuses
+the unbound sockets (see [bound sockets](./docs/guide/securing-a-subgraph.md#a-socket-token-bound-to-its-operation-v3)):
+
+```ts
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	operation: { query, variables },
+	coverHeaders: [],
+});
+```
+
 The URL is not covered. Two keys for rotation, the clock skew, the longest
 life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).

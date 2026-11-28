@@ -77,8 +77,12 @@ export const SIGNING = shape(
 			'1 or 2',
 		).optional(),
 		skipHeaders: HEADER_NAMES.optional(),
+		bindSocketOperation: must<boolean>(
+			(value) => typeof value === 'boolean',
+			'true or false',
+		).optional(),
 	},
-	'{ ttlSeconds: 30, version: 2, skipHeaders: ["x-request-id"] }',
+	'{ ttlSeconds: 30, version: 2, skipHeaders: ["x-request-id"], bindSocketOperation: true }',
 );
 
 const STORE = must<object>(

@@ -855,6 +855,126 @@ describe('subgraphAuth over a WebSocket', () => {
 	});
 });
 
+describe('subgraphAuth: a socket token bound to its operation', () => {
+	const servers: { stop(force?: boolean): unknown }[] = [];
+	afterEach(() => {
+		for (const server of servers.splice(0)) server.stop(true);
+	});
+
+	const A = '{ hello }';
+	const B = '{ _service { sdl } }';
+	const bound = (query: string, over: Record<string, unknown> = {}) =>
+		signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			operation: { query },
+			coverHeaders: [],
+			...over,
+		} as Parameters<typeof signSubgraphToken>[0]);
+	const run = (
+		graxia: ReturnType<typeof subgraph>,
+		token: string,
+		queries: string[],
+	) =>
+		socketRunClosed(servers, graxia, { graxiaSubgraphToken: token }, queries);
+	const kinds = (messages: Record<string, unknown>[], id: string) =>
+		messages.find((m) => m['id'] === id && m['type'] !== 'complete');
+
+	test('opens the one operation it was signed for', async () => {
+		const { messages } = await run(subgraph(), await bound(A), [A]);
+		expect(kinds(messages, '0')?.['type']).toBe('next');
+	});
+
+	test('refuses another operation, with the reason in onRefused', async () => {
+		const seen: { code: string; reason: string }[] = [];
+		const graxia = subgraph({ onRefused: (call) => void seen.push(call) });
+		const { messages } = await run(graxia, await bound(A), [B]);
+		const reply = kinds(messages, '0');
+		expect(reply?.['type']).toBe('error');
+		expect(socketErrorCode(reply)).toBe('SUBGRAPH_TOKEN_INVALID');
+		expect(seen.map((call) => call.reason)).toEqual([
+			'the operation differs from the one the token was signed for',
+		]);
+	});
+
+	test('refuses a second operation on the socket, even the same one', async () => {
+		const { messages } = await run(subgraph(), await bound(A), [A, A]);
+		expect(kinds(messages, '0')?.['type']).toBe('next');
+		const second = kinds(messages, '1');
+		expect(second?.['type']).toBe('error');
+		expect(socketErrorCode(second)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('a captured token does not open another operation on a new socket', async () => {
+		const graxia = subgraph();
+		const token = await bound(A);
+		await run(graxia, token, [A]);
+		const { messages } = await run(graxia, token, [B]);
+		expect(kinds(messages, '0')?.['type']).toBe('error');
+		expect(socketErrorCode(kinds(messages, '0'))).toBe(
+			'SUBGRAPH_TOKEN_INVALID',
+		);
+	});
+
+	test('with nonces, a captured token does not open a second socket', async () => {
+		const graxia = subgraph({ nonces: createMemoryCache() });
+		const token = await bound(A, { nonce: true });
+		expect(kinds((await run(graxia, token, [A])).messages, '0')?.['type']).toBe(
+			'next',
+		);
+		const second = await run(graxia, token, [A]);
+		expect(second.code).toBe(4401);
+		expect(second.messages).toEqual([]);
+	});
+
+	test('a v3 token is not valid over HTTP', async () => {
+		const token = await bound(A);
+		const answer = await post(subgraph(), bodyOf(A), {
+			[SUBGRAPH_TOKEN_HEADER]: token,
+		});
+		expect(answer.status).toBe(401);
+		expect(codeOf(answer)).toBe('SUBGRAPH_TOKEN_INVALID');
+	});
+
+	test('requireBoundSockets refuses a v2 socket token at connection_init', async () => {
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			coverHeaders: [],
+		});
+		const { messages, code } = await run(
+			subgraph({ requireBoundSockets: true }),
+			token,
+			[A],
+		);
+		expect(code).toBe(4401);
+		expect(messages).toEqual([]);
+	});
+
+	test('requireBoundSockets accepts a v3 socket token', async () => {
+		const { messages } = await run(
+			subgraph({ requireBoundSockets: true }),
+			await bound(A),
+			[A],
+		);
+		expect(kinds(messages, '0')?.['type']).toBe('next');
+	});
+
+	test('without requireBoundSockets a v2 socket token still opens many operations', async () => {
+		const token = await signSubgraphToken({
+			name: NAME,
+			key,
+			ws: true,
+			coverHeaders: [],
+		});
+		const { messages } = await run(subgraph(), token, [A, B]);
+		expect(kinds(messages, '0')?.['type']).toBe('next');
+		expect(kinds(messages, '1')?.['type']).toBe('next');
+	});
+});
+
 describe('subgraphAuth: onRefused', () => {
 	type Seen = { code: string; reason: string; request: Request };
 
@@ -885,7 +1005,7 @@ describe('subgraphAuth: onRefused', () => {
 		]);
 		expect(seen.map((call) => call.reason)).toEqual([
 			'the request has no subgraph token',
-			'the token does not have 4, 5 or 6 segments',
+			'the token does not have 4 to 7 segments',
 			'the nonce was already used',
 		]);
 		expect(seen[0]?.request.method).toBe('POST');

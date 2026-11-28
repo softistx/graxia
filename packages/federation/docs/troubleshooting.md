@@ -369,6 +369,35 @@ A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersio
 Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
 keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
 
+## This socket token is bound to one operation: the operation differs from the one the token was signed for, or the socket's token was already used for an operation
+
+An operation over a WebSocket is refused with the code `SUBGRAPH_TOKEN_INVALID`. The socket opened with a v3
+token (the router's `signing.bindSocketOperation`), which opens one subscription, once. `onRefused` gets the
+reason:
+
+- "the operation differs from the one the token was signed for": the `query`, `operationName` or `variables`
+  the socket sent are not the ones the token was signed over. A plugin that rewrites the params before
+  `subgraphAuth` sees them, or a custom caller that signs one operation and sends another, does it. Sign the
+  operation sent: `signSubgraphToken({ ws: true, operation: { query, operationName, variables }, ... })`.
+- "the socket's token was already used for an operation": a second `subscribe` on the same socket. Open one
+  socket, with its own token, per subscription (the router does).
+
+```ts
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	nonce: true,
+	operation: { query, variables },
+	coverHeaders: [],
+});
+```
+
+A socket closed with `4401` before the acknowledgement while `requireBoundSockets: true` is set carries a v1
+or v2 token: enable `signing.bindSocketOperation` on the router, or sign with `operation`. A router that
+enables it before its subgraphs run `@softistx/graxia-federation` with v3 gets `4401` from them too (an older
+subgraph reads "the token version is not v1 or v2"): update the subgraphs first.
+
 ## The headers cannot be read: a value or a name is not valid in an HTTP header
 
 Two forms of one fault: the `headers` record holds a value with a CR or LF, or a name that is not an HTTP

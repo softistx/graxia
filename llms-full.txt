@@ -7021,6 +7021,20 @@ token is v1 and covers the body only:
 const token = await signSubgraphToken({ name: 'products', key, body });
 ```
 
+A WebSocket token can be tied to the one subscription it opens (v3): sign it with `operation` and
+`coverHeaders`, and the subgraph opens that operation only, once; `requireBoundSockets: true` refuses
+the unbound sockets (see [bound sockets](./docs/guide/securing-a-subgraph.md#a-socket-token-bound-to-its-operation-v3)):
+
+```ts
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	operation: { query, variables },
+	coverHeaders: [],
+});
+```
+
 The URL is not covered. Two keys for rotation, the clock skew, the longest
 life a token may claim, a nonce cache against replay and the WebSocket form (the token is checked at `connection_init`, and a refused socket closes with `4401` before the acknowledgement; a socket lives at most `maxConnectionAgeSeconds`, then closes with `4403`; a signed event stream ends at the same age with a last `next` event carrying the error code `SUBGRAPH_TOKEN_EXPIRED`, then `complete`; the router reopens both with a new token) are in the
 [securing a subgraph guide](./docs/guide/securing-a-subgraph.md).
@@ -7748,20 +7762,21 @@ const graxia = createGraxia({
   cannot replace its refusal: it ends validation with `refuse`, which a validation cache does not
   override.
 
-| Option                    | Type                                       | Default         | Effect                                                                                                                                                                         |
-| ------------------------- | ------------------------------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                                                              |
-| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                                                         |
-| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                                                          |
-| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                                                         |
-| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                                                         |
-| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams).                                    |
-| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                                                   |
-| `signedHeaders`           | `string[]` (header names, up to 32)        | none            | Headers that must be covered by the token when the request carries them. A v1 token, or a v2 one that does not name one, is refused. See [Signed headers](#signed-headers-v2). |
-| `minTokenVersion`         | `1` or `2`                                 | `1`             | `2` refuses a v1 token. See [Signed headers](#signed-headers-v2).                                                                                                              |
-| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                                                        |
-| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).                                        |
-| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                                                         |
+| Option                    | Type                                       | Default         | Effect                                                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------ | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | `string`                                   | required        | The subgraph's name, one line of 1 to 256 characters. A token signed for another name is refused.                                                                                                                           |
+| `keys`                    | `{ current, previous? }` or a list of keys | required        | The keys accepted, picked by the token's `kid`. See [Rotate the key](#rotate-the-key).                                                                                                                                      |
+| `protect`                 | `'all'` or `'federation'`                  | `'all'`         | What an unsigned request may do. See [What `protect` refuses](#what-protect-refuses).                                                                                                                                       |
+| `skewSeconds`             | `number`, zero or more                     | `5`             | Seconds a token stays accepted past its expiry. See [Clocks](#clocks).                                                                                                                                                      |
+| `maxTtlSeconds`           | `number`, above zero                       | `300`           | The longest life a token may still have. One that expires later (past the skew) is refused as invalid.                                                                                                                      |
+| `maxConnectionAgeSeconds` | whole number, 1 to 2 147 483               | `maxTtlSeconds` | The longest a WebSocket or an event stream opened with a token stays open. See [WebSocket](#websocket) and [Event streams](#event-streams).                                                                                 |
+| `nonces`                  | `KeyValueCache`                            | none            | Makes each token single-use; a token without a nonce is then refused. See [Replay](#replay).                                                                                                                                |
+| `signedHeaders`           | `string[]` (header names, up to 32)        | none            | Headers that must be covered by the token when the request carries them. A v1 token, or a v2 one that does not name one, is refused. See [Signed headers](#signed-headers-v2).                                              |
+| `minTokenVersion`         | `1` or `2`                                 | `1`             | `2` refuses a v1 token. See [Signed headers](#signed-headers-v2).                                                                                                                                                           |
+| `requireBoundSockets`     | `boolean`                                  | `false`         | `true` closes with `4401` a socket whose token is not bound to its operation (a v1 or v2 token). A v3 token is enforced either way. See [A socket token bound to its operation](#a-socket-token-bound-to-its-operation-v3). |
+| `maxBodyBytes`            | whole `number`, above zero                 | `1048576`       | The largest body hashed. A larger signed body is refused. Keep it at the instance's `limits.bodyBytes`.                                                                                                                     |
+| `onRefused`               | `(call) => void`                           | none            | Told of each refused call, to log or count it; the refusal waits for it. See [See why a call was refused](#see-why-a-call-was-refused).                                                                                     |
+| `now`                     | `() => number`                             | `Date.now`      | The clock, in milliseconds. For tests.                                                                                                                                                                                      |
 
 ## What `protect` refuses
 
@@ -7894,6 +7909,7 @@ x-graxia-subgraph-token: v1.<kid>.<exp>.<sig>
 x-graxia-subgraph-token: v1.<kid>.<exp>.<nonce>.<sig>     with a nonce
 x-graxia-subgraph-token: v2.<kid>.<exp>.<hdrs>.<sig>       covers headers too
 x-graxia-subgraph-token: v2.<kid>.<exp>.<nonce>.<hdrs>.<sig>
+graxiaSubgraphToken:     v3.<kid>.<exp>[.<nonce>].<hdrs>.<op>.<sig>   a socket bound to one operation
 ```
 
 - `kid`: the key id, base64url of its UTF-8 bytes.
@@ -7915,8 +7931,10 @@ two more lines after the nonce: the covered names joined by `,` (an empty line f
 SHA-256 of `name:value\n` for each covered name in sorted order, `value` being the header's value or
 `\u0000absent` when the request has no such header. `hdrs` is the base64url of the names, lower case, sorted,
 without duplicates and joined by `,`, or `-` when the list is empty, so a v2 token has 5 segments (6 with a
-nonce) and a v1 token 4 (5). A token is read up to 6144 characters: the longest v2 token (32 names of 128
-characters) is about 5 800.
+nonce) and a v1 token 4 (5). A v3 token (WebSocket only) has the subject `ws`, adds the segment `op`
+(see [A socket token bound to its operation](#a-socket-token-bound-to-its-operation-v3)) after `hdrs`,
+starts with `v3` and signs one more last line, `op`: 6 segments, 7 with a nonce. A token is read up to 6144
+characters: the longest token (32 names of 128 characters) is about 5 850.
 
 It is made with Web Crypto (`crypto.subtle`), and the signature is compared in constant time. Any
 language with an HMAC can produce it.
@@ -7961,10 +7979,39 @@ await verifySubgraphToken(token, {
 });
 ```
 
-It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce?, version, headers }`
-(`version` is 1 or 2, `headers` the covered names, empty for v1) or
+It never throws for a bad token. The verdict is `{ ok: true, kid, exp, nonce?, version, headers, operation? }`
+(`version` is 1, 2 or 3, `headers` the covered names, empty for v1, `operation` the digest a v3 token is
+bound to) or
 `{ ok: false, code, reason }`. The signature is checked before the expiry, so only a token that was
 once good is reported as expired.
+
+A v3 token carries the digest of one operation. Compare it with `operationDigest` of the params you are
+about to run, and let it open that one operation only:
+
+```ts
+import {
+	operationDigest,
+	verifySubgraphToken,
+} from '@softistx/graxia-federation/token';
+
+const verdict = await verifySubgraphToken(
+	connectionParams['graxiaSubgraphToken'],
+	{
+		name: 'products',
+		keys,
+		ws: true,
+		headers: upgradeRequest.headers,
+	},
+);
+const params = { query, operationName, variables }; // the subscribe message's payload
+if (
+	!verdict.ok ||
+	(verdict.operation !== undefined &&
+		verdict.operation !== (await operationDigest(params)))
+) {
+	// refuse the operation (and any second one on this socket)
+}
+```
 
 ## Rotate the key
 
@@ -8146,6 +8193,50 @@ socket.send(
   value must be the one the token signed: otherwise it closes with `4401` and the `fix` names the header.
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
+- A v1 or v2 socket token is not tied to an operation: it opens any number of them on its socket (see
+  below to bind it).
+
+### A socket token bound to its operation (v3)
+
+The router opens one socket per subscription. A v3 token ties the socket to that one subscription, so a
+captured token opens nothing else. Sign it with `operation` (the `subscribe` message's `query`,
+`operationName` and `variables`) and `coverHeaders`:
+
+```ts
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	nonce: true,
+	operation: { query, operationName, variables },
+	headers: upgrade,
+	coverHeaders: ['authorization', 'x-user-id'],
+});
+```
+
+The token holds `op`, the SHA-256 of the operation in a canonical form, as 43 characters of base64url:
+`operationDigest(params)` (from `@softistx/graxia-federation/token`) hashes the JSON of `operationName`
+(`null` when absent), `query` (`''` when absent) and `variables` (`{}` when absent or null) with the keys
+sorted at every level and no whitespace; `extensions` and `documentId` are left out (trusted documents
+replace the `documentId` with its `query` first). The signature is checked at `connection_init` as for any
+socket; `op` is compared when the operation arrives, against the params `onParams` sees. Then:
+
+- an operation whose digest differs is refused with `SUBGRAPH_TOKEN_INVALID` (reason "the operation differs
+  from the one the token was signed for");
+- a second operation on the socket, even the same one, is refused with `SUBGRAPH_TOKEN_INVALID` (reason
+  "the socket's token was already used for an operation");
+- a v3 token is not valid over HTTP, and it needs `coverHeaders` (an empty list is fine).
+
+`subgraphAuth({ requireBoundSockets: true })` also closes with `4401` a socket whose token is v1 or v2. It
+is off by default, so routers that do not bind yet keep working; a later minor will turn it on by default.
+
+**Replay.** Over the same socket a second operation is refused. A captured token on a new socket opens only
+its own operation; with `nonces` it opens nothing, since the nonce was spent. Without a nonce cache the same
+operation can be replayed on a new socket until the token expires (`maxTtlSeconds`): keep `nonces` on.
+
+**Rollout, in this order**: 1. upgrade the subgraphs to a `@softistx/graxia-federation` that reads v3 (an
+older one refuses any token it does not know with `SUBGRAPH_TOKEN_INVALID`); 2. enable
+`signing.bindSocketOperation` on the routers; 3. set `requireBoundSockets: true` on the subgraphs.
 
 ## Event streams
 
@@ -9068,6 +9159,35 @@ it but whose value differs from the one signed is the plain "The subgraph token 
 A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersion: 2` and the token is v1.
 Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
 keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
+
+## This socket token is bound to one operation: the operation differs from the one the token was signed for, or the socket's token was already used for an operation
+
+An operation over a WebSocket is refused with the code `SUBGRAPH_TOKEN_INVALID`. The socket opened with a v3
+token (the router's `signing.bindSocketOperation`), which opens one subscription, once. `onRefused` gets the
+reason:
+
+- "the operation differs from the one the token was signed for": the `query`, `operationName` or `variables`
+  the socket sent are not the ones the token was signed over. A plugin that rewrites the params before
+  `subgraphAuth` sees them, or a custom caller that signs one operation and sends another, does it. Sign the
+  operation sent: `signSubgraphToken({ ws: true, operation: { query, operationName, variables }, ... })`.
+- "the socket's token was already used for an operation": a second `subscribe` on the same socket. Open one
+  socket, with its own token, per subscription (the router does).
+
+```ts
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	nonce: true,
+	operation: { query, variables },
+	coverHeaders: [],
+});
+```
+
+A socket closed with `4401` before the acknowledgement while `requireBoundSockets: true` is set carries a v1
+or v2 token: enable `signing.bindSocketOperation` on the router, or sign with `operation`. A router that
+enables it before its subgraphs run `@softistx/graxia-federation` with v3 gets `4401` from them too (an older
+subgraph reads "the token version is not v1 or v2"): update the subgraphs first.
 
 ## The headers cannot be read: a value or a name is not valid in an HTTP header
 
@@ -11987,7 +12107,7 @@ const router = createRouter({
 router.serve({ port: 4000 });
 ```
 
-Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph, one body and the headers of the call (token v2; `signing: { version: 1 }` signs the body only, for a rollout, and `signing.skipHeaders` leaves out headers a proxy changes), has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
+Header names are exact, without wildcards; hop-by-hop headers never cross, and each call carries the router's own `x-request-id`. Each token is signed for one subgraph, one body and the headers of the call (token v2; `signing: { version: 1 }` signs the body only, for a rollout, `signing.skipHeaders` leaves out headers a proxy changes, and `signing.bindSocketOperation` ties a `ws` token to the one subscription it opens), has a nonce and lives 30 seconds (`signing: { ttlSeconds }`), so a subgraph with a nonce cache accepts it once. The [guide](./docs/guide/router-security.md) has the defaults, the refusals and key rotation.
 
 ## Router plugins
 
@@ -12241,7 +12361,7 @@ core options (`limits`, `caches`, `batching`, `uploads`, `csrf`, `introspection`
 | `supergraph`                                                             | The SDL, `{ file, watch? }` or `{ url, pollMs?, headers?, allowInsecure?, maxBytes? }` (https outside localhost unless `allowInsecure`; body capped at `maxBytes`, 10 MiB). Needed unless `subgraphs` is what the router composes.           |
 | `subgraphs`                                                              | By name: `{ url, sdl?, timeoutMs?, maxResponseBytes?, subscriptions? }` or `{ app, … }`. `compose` and `check` need it.                                                                                                                      |
 | `reload`                                                                 | `{ drainMs?, … }`: see [supergraph and hot reload](./supergraph-and-hot-reload.md).                                                                                                                                                          |
-| `keys`, `signing`                                                        | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` is `{ ttlSeconds?, version?, skipHeaders? }` and needs `keys`.                                                                               |
+| `keys`, `signing`                                                        | A key `{ kid, secret }` (the secret is 32 bytes or more) or `{ current, previous? }`; `signing` is `{ ttlSeconds?, version?, skipHeaders?, bindSocketOperation? }` and needs `keys`.                                                         |
 | `propagate`                                                              | The headers that cross the router: see [router security](./router-security.md).                                                                                                                                                              |
 | `planCache`                                                              | `false` or `{ store?, keyPrefix?, max?, ttlMs?, warmup? }`: see [plan cache](./plan-cache.md).                                                                                                                                               |
 | `subscriptions`                                                          | `{ sse?, ws? }` of the endpoint, as core takes them.                                                                                                                                                                                         |
@@ -12774,7 +12894,8 @@ subscription {
 - **The token.** With `keys`, an `sse` subscription carries `x-graxia-subgraph-token` in its headers, as
   every call does. A `ws` subscription carries it in the `connection_init` payload
   (`graxiaSubgraphToken`, signed for the connection), which is where `subgraphAuth` reads it; the
-  header is not sent on the upgrade. See [signed calls](./router-security.md#signed-calls-keys-and-signing). Because the token is in the `connection_init` payload, give a `ws`
+  header is not sent on the upgrade. With `signing.bindSocketOperation` the token also covers the operation, and the subgraph opens that one only
+  ([bound sockets](./router-security.md#rollout-of-bound-sockets)). See [signed calls](./router-security.md#signed-calls-keys-and-signing). Because the token is in the `connection_init` payload, give a `ws`
   subgraph an `https:` url (the router connects to `wss:`) outside a trusted network.
 - **Headers.** The headers `propagate` names and the router's `x-request-id` go on the request (`sse`)
   or on the upgrade (`ws`).
@@ -14438,6 +14559,13 @@ carries `x-graxia-subgraph-token`:
   [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the headers of the upgrade request, the ones the subgraph sees
   (without `content-type`, `accept` and the token). `signing: { version: 1 }` signs the body only,
   for a rollout where the subgraphs are not upgraded yet.
+- **A WebSocket token tied to its operation: `signing.bindSocketOperation`.** Off by default. When `true`,
+  the token of a `ws` subscription is a v3 token: it also covers a digest of the operation the router
+  subscribes with (`query`, `operationName`, `variables`). The subgraph opens that operation only, once, on
+  that socket. Without it, a captured WebSocket token opens any operation on a new socket until it expires
+  (`nonces` on the subgraph close this too). HTTP and `sse` calls are unchanged. It needs `signing.version: 2`
+  (`version: 1` with it is a `GraxiaConfigError`). A subgraph on an older federation package refuses a v3
+  token, so follow the [rollout](#rollout-of-bound-sockets).
 - **Headers a proxy changes: `signing.skipHeaders`.** A header that a proxy between the router and a
   subgraph rewrites or adds (a `x-forwarded-for`, a `via`) would break the signature of a v2 token. List its
   name in `signing: { skipHeaders: ['x-forwarded-for'] }` and the token does not cover it (default: nothing is
@@ -14596,6 +14724,17 @@ See [supergraph and hot reload](./supergraph-and-hot-reload.md).
    (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#signed-headers-v2`).
    A replay with a forged header is refused only from this step: a subgraph without `signedHeaders` accepts
    it, v2 token or not.
+
+## Rollout of bound sockets
+
+1. Upgrade the subgraphs to a `@softistx/graxia-federation` that takes v3 tokens. They still accept v1 and
+   v2 socket tokens.
+2. Enable `signing: { bindSocketOperation: true }` on the routers.
+3. On each subgraph set `requireBoundSockets: true` so an unbound socket token is refused too.
+   Add `nonces` so a bound token opens its socket once: without a nonce cache the same operation can still
+   be replayed on a new socket until the token expires.
+
+The default of `bindSocketOperation` (and of `requireBoundSockets`) becomes `true` in a later minor release.
 
 ## Limits
 
@@ -14930,19 +15069,19 @@ core's guides (`node_modules/@softistx/graxia/docs/README.md`). Their types are 
 below but the first two), `RouterSource` (`supergraph`, `subgraphs`, or both), `SubgraphEntry` (one entry
 of `subgraphs`) and `UrlSubgraph` (its `{ url?, sdl?, timeoutMs?, maxResponseBytes? }` form).
 
-| Option                     | Type                                                     | Default                                               | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------------- | -------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `supergraph`               | `string`                                                 | none                                                  | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `subgraphs`                | `Record<string, entry>`                                  | `{}`                                                  | With `supergraph`: changes the url, the timeout or the response size cap (`maxResponseBytes`, 10 MiB) of a subgraph (`{ url?, timeoutMs?, maxResponseBytes?, subscriptions? }`) or serves it from an app, by its composed name (`{ app, subscriptions? }`); an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs?, maxResponseBytes?, subscriptions? }` (`'sse'` only) or `{ url, sdl?, timeoutMs?, maxResponseBytes?, subscriptions? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
-| `keys`                     | `{ kid, secret }` or `{ current, previous? }`            | none                                                  | Signs every call to a subgraph (`x-graxia-subgraph-token`, with a nonce), for subgraphs that use `subgraphAuth`; see [router security](./router-security.md#signed-calls-keys-and-signing).                                                                                                                                                                                                                                                                                                                                                                                                |
-| `signing`                  | `{ ttlSeconds?, version?, skipHeaders? }`                | `{ ttlSeconds: 30, version: 2 }`                      | The life of each token in seconds, the token version (`2` covers the headers of each call, `1` the body only, for a rollout) and the headers a v2 token leaves out. Needs `keys`.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `propagate`                | `{ headers?, responseHeaders?, perSubgraph? }`           | none                                                  | The client's request headers forwarded to subgraphs and the subgraphs' response headers sent back, by name; nothing crosses by default. See [router security](./router-security.md).                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `subgraphTimeoutMs`        | `number`                                                 | `30_000`                                              | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `subgraphMaxResponseBytes` | `number`                                                 | `10_485_760`                                          | The most bytes the router reads from one subgraph response when the subgraph sets no `maxResponseBytes`; more fails the call with `SUBGRAPH_BAD_RESPONSE`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `planCache`                | `false \| { store?, max?, ttlMs?, keyPrefix?, warmup? }` | in-memory LRU, 500 plans, one hour                    | Caches the plan of each document per supergraph, re-plans the hottest documents after a start and a swap, and lets routers share plans through a store; `false` turns it off. See [plan record, plan cache and spans](./plan-cache.md).                                                                                                                                                                                                                                                                                                                                                    |
-| `forwardSubgraphErrors`    | `'coded' \| 'verbatim'`                                  | `'coded'`; `'verbatim'` when `maskErrors` is `false`  | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `explain`                  | `boolean`                                                | `false` (`true` in [`dev`](./dev.md))                 | Adds `extensions.queryPlan` to the result of a request that sends `x-graxia-explain: 1`: the subgraph per field, the fetch order and the durations. Only when `maskErrors` is `false` (core's default masks), never without the header, never for a streamed result. See [explain over HTTP](./plan-cache.md#explain-over-http).                                                                                                                                                                                                                                                           |
-| `health`                   | `boolean \| { livePath?, readyPath?, drainDelayMs? }`    | `false` (`true` in the [CLI](./cli.md#health-probes)) | Answers `/healthz` and `/readyz` in `router.serve`, which then listens before `router.ready` and answers `503` until a supergraph is served. `router.fetch` does not answer them. On `dispose` the listener stays up for `drainDelayMs` (`1000`; `0` closes at once) while `/readyz` answers `503` `disposing`.                                                                                                                                                                                                                                                                            |
+| Option                     | Type                                                            | Default                                               | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------- | --------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `supergraph`               | `string`                                                        | none                                                  | The supergraph SDL (the text, not a path). It names the subgraphs and their urls. Required unless `subgraphs` is what the router composes.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `subgraphs`                | `Record<string, entry>`                                         | `{}`                                                  | With `supergraph`: changes the url, the timeout or the response size cap (`maxResponseBytes`, 10 MiB) of a subgraph (`{ url?, timeoutMs?, maxResponseBytes?, subscriptions? }`) or serves it from an app, by its composed name (`{ app, subscriptions? }`); an unknown name is a `GraxiaConfigError`. Without it: the subgraphs to compose at start, each an app, `{ app, path?, serverContext?, timeoutMs?, maxResponseBytes?, subscriptions? }` (`'sse'` only) or `{ url, sdl?, timeoutMs?, maxResponseBytes?, subscriptions? }`; see [in-process subgraphs](./in-process-subgraphs.md). |
+| `keys`                     | `{ kid, secret }` or `{ current, previous? }`                   | none                                                  | Signs every call to a subgraph (`x-graxia-subgraph-token`, with a nonce), for subgraphs that use `subgraphAuth`; see [router security](./router-security.md#signed-calls-keys-and-signing).                                                                                                                                                                                                                                                                                                                                                                                                |
+| `signing`                  | `{ ttlSeconds?, version?, skipHeaders?, bindSocketOperation? }` | `{ ttlSeconds: 30, version: 2 }`                      | The life of each token in seconds, the token version (`2` covers the headers of each call, `1` the body only, for a rollout) the headers a v2 token leaves out and `bindSocketOperation` (`true` ties a `ws` token to its operation, default `false`). Needs `keys`.                                                                                                                                                                                                                                                                                                                       |
+| `propagate`                | `{ headers?, responseHeaders?, perSubgraph? }`                  | none                                                  | The client's request headers forwarded to subgraphs and the subgraphs' response headers sent back, by name; nothing crosses by default. See [router security](./router-security.md).                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `subgraphTimeoutMs`        | `number`                                                        | `30_000`                                              | How long one subgraph call may take, body included, before `SUBGRAPH_TIMEOUT`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `subgraphMaxResponseBytes` | `number`                                                        | `10_485_760`                                          | The most bytes the router reads from one subgraph response when the subgraph sets no `maxResponseBytes`; more fails the call with `SUBGRAPH_BAD_RESPONSE`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `planCache`                | `false \| { store?, max?, ttlMs?, keyPrefix?, warmup? }`        | in-memory LRU, 500 plans, one hour                    | Caches the plan of each document per supergraph, re-plans the hottest documents after a start and a swap, and lets routers share plans through a store; `false` turns it off. See [plan record, plan cache and spans](./plan-cache.md).                                                                                                                                                                                                                                                                                                                                                    |
+| `forwardSubgraphErrors`    | `'coded' \| 'verbatim'`                                         | `'coded'`; `'verbatim'` when `maskErrors` is `false`  | Which errors returned by a subgraph a client reads; see [Errors and masking](./errors.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `explain`                  | `boolean`                                                       | `false` (`true` in [`dev`](./dev.md))                 | Adds `extensions.queryPlan` to the result of a request that sends `x-graxia-explain: 1`: the subgraph per field, the fetch order and the durations. Only when `maskErrors` is `false` (core's default masks), never without the header, never for a streamed result. See [explain over HTTP](./plan-cache.md#explain-over-http).                                                                                                                                                                                                                                                           |
+| `health`                   | `boolean \| { livePath?, readyPath?, drainDelayMs? }`           | `false` (`true` in the [CLI](./cli.md#health-probes)) | Answers `/healthz` and `/readyz` in `router.serve`, which then listens before `router.ready` and answers `503` until a supergraph is served. `router.fetch` does not answer them. On `dispose` the listener stays up for `drainDelayMs` (`1000`; `0` closes at once) while `/readyz` answers `503` `disposing`.                                                                                                                                                                                                                                                                            |
 
 `router.explain({ document, variables?, operationName? })` (or `router.explain(text)`) returns the plan of a
 query or a mutation as a `PlanRecord` without calling a subgraph; see [plan record, plan cache and spans](./plan-cache.md#routerexplain).
@@ -15624,7 +15763,7 @@ The same bound counted in bytes: a `ws` subgraph sent results faster than the cl
 
 ### The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
 
-A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
+A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Right after enabling `signing.bindSocketOperation`, a subgraph on a `@softistx/graxia-federation` without v3 tokens refuses every socket with 4401: upgrade the subgraphs first ([rollout](./guide/router-security.md#rollout-of-bound-sockets)). Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
 
 ### subgraphs.\<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)
 

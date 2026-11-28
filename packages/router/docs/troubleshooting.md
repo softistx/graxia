@@ -403,7 +403,7 @@ The same bound counted in bytes: a `ws` subgraph sent results faster than the cl
 
 ### The \<name> subgraph refused the connection (code 4401) (`SUBGRAPH_UNAVAILABLE`)
 
-A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
+A `ws` subgraph closed the socket with 4401 or 4403 before acknowledging it: its `subgraphAuth` (or `onConnect`) did not accept the router's token. The token travels in the `connection_init` payload, so give the router `keys` that the subgraph trusts (see [router security](./guide/router-security.md)), and use `wss:` urls so the payload is encrypted. Right after enabling `signing.bindSocketOperation`, a subgraph on a `@softistx/graxia-federation` without v3 tokens refuses every socket with 4401: upgrade the subgraphs first ([rollout](./guide/router-security.md#rollout-of-bound-sockets)). Any other close before the acknowledgement reads `closed the connection before accepting it (code N)`.
 
 ### subgraphs.\<name>.subscriptions must be 'sse' or 'ws' (`GraxiaConfigError`)
 

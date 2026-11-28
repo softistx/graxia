@@ -6,6 +6,10 @@ Where `@softistx/graxia-federation` is going, as what you get. A direction, not 
 
 Nothing is in progress.
 
+## Next
+
+- `subgraphAuth({ requireBoundSockets })` defaults to `true`: a WebSocket token that is not tied to its operation is refused.
+
 ## Not planned
 
 - Federation v1 schemas (no `@link`).

@@ -88,10 +88,12 @@ export type SubgraphTokenVerdict =
 			exp: number;
 			/** The token's single-use value, when it has one. */
 			nonce?: string;
-			/** 1 when the token signs the body only, 2 when it signs headers too. */
+			/** 1 when the token signs the body only, 2 when it signs headers too, 3 when a WebSocket token is bound to one operation. */
 			version: TokenVersion;
-			/** The header names a v2 token covers (lower case, sorted); empty for v1. */
+			/** The header names a v2 or v3 token covers (lower case, sorted); empty for v1. */
 			headers: string[];
+			/** The digest of the one operation a v3 token opens: compare it with `operationDigest(params)`. */
+			operation?: string;
 	  }
 	| {
 			ok: false;
@@ -99,6 +101,12 @@ export type SubgraphTokenVerdict =
 			/** Why, for the subgraph's logs; not meant for the caller. */
 			reason: string;
 	  };
+
+const SIGNATURE_REASONS: Record<TokenVersion, string> = {
+	1: 'the signature does not match: the body, the subgraph name or the secret differs from what was signed',
+	2: 'the signature does not match: the body, a covered header, the subgraph name or the secret differs from what was signed',
+	3: 'the signature does not match: a covered header, the operation, the subgraph name or the secret differs from what was signed',
+};
 
 const invalid = (reason: string): SubgraphTokenVerdict => ({
 	ok: false,
@@ -139,7 +147,10 @@ export async function checkOpenedToken(
 	clock: () => number,
 	headers?: HeaderSource,
 ): Promise<SubgraphTokenVerdict> {
-	const { kid, exp, nonce, signature, version } = parsed;
+	const { kid, exp, nonce, signature, version, operation } = parsed;
+	if (version === 3 && subject.ws !== true) {
+		return invalid('a v3 token binds a WebSocket to one operation, not a body');
+	}
 	let bytes: Uint8Array<ArrayBuffer>;
 	try {
 		bytes = await signedBytes(
@@ -148,7 +159,8 @@ export async function checkOpenedToken(
 				name,
 				exp,
 				nonce,
-				headers: version === 2 ? parsed.headers : undefined,
+				headers: version >= 2 ? parsed.headers : undefined,
+				operation,
 			},
 			subject,
 			headers,
@@ -166,11 +178,7 @@ export async function checkOpenedToken(
 		bytes,
 	);
 	if (!matches) {
-		return invalid(
-			version === 2
-				? 'the signature does not match: the body, a covered header, the subgraph name or the secret differs from what was signed'
-				: 'the signature does not match: the body, the subgraph name or the secret differs from what was signed',
-		);
+		return invalid(SIGNATURE_REASONS[version]);
 	}
 	const now = Math.floor(clock() / 1000);
 	if (now > exp + window.skewSeconds) {
@@ -192,6 +200,7 @@ export async function checkOpenedToken(
 		...(nonce === undefined ? {} : { nonce }),
 		version,
 		headers: [...parsed.headers],
+		...(operation === undefined ? {} : { operation }),
 	};
 }
 

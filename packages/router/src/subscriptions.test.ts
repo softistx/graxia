@@ -245,6 +245,30 @@ describe('the router token', () => {
 		await seen.leave();
 	});
 
+	test('bindSocketOperation: a v3 token opens the subscription and carries its digest', async () => {
+		await using router = createRouter({
+			supergraph: signed.sdl,
+			subgraphs: { feed: { subscriptions: 'ws' } },
+			keys: KEY,
+			signing: { bindSocketOperation: true },
+			onUnexpected: false,
+		});
+		const server = router.serve({ hostname: '127.0.0.1', port: 0 });
+		const seen = await subscribeWs(
+			`ws://127.0.0.1:${server.port}/graphql`,
+			JOINED,
+		);
+		await until(() => signed.feed.open() === 1);
+		signed.feed.push('u1');
+		await seen.events(1);
+		expect(seen.results[0]?.data?.userJoined?.id).toBe('u1');
+		expect(
+			(signed.feed.params[0] as { graxiaSubgraphToken: string })
+				.graxiaSubgraphToken,
+		).toStartWith('v3.');
+		await seen.leave();
+	});
+
 	test.each(['sse', 'ws'] as const)(
 		'a %s upstream refuses a router without a key',
 		async (upstream) => {

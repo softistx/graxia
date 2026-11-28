@@ -9,8 +9,14 @@ export const TOKEN_VERSION = 'v1';
 /** The version of a token that also signs the headers it names. */
 export const TOKEN_VERSION_2 = 'v2';
 
-/** The version of a token: 1 signs the body, 2 the body and a list of headers. */
-export type TokenVersion = 1 | 2;
+/**
+ * The version of a WebSocket token bound to one operation: it signs the
+ * upgrade headers like v2 and the digest of the operation it opens.
+ */
+export const TOKEN_VERSION_3 = 'v3';
+
+/** The version of a token: 1 signs the body, 2 the body and a list of headers, 3 a socket's headers and its one operation. */
+export type TokenVersion = 1 | 2 | 3;
 
 /** The header an HTTP call carries its token in. */
 export const SUBGRAPH_TOKEN_HEADER = 'x-graxia-subgraph-token';
@@ -45,8 +51,15 @@ export interface TokenClaims {
 	/** Expiry, in unix seconds. */
 	exp: number;
 	nonce: string | undefined;
-	/** The covered header names (canonical), for a v2 token; `undefined` for v1. */
+	/** The covered header names (canonical), for a v2 or v3 token; `undefined` for v1. */
 	headers?: readonly string[] | undefined;
+	/** The digest of the one operation a v3 socket token opens (see `operationDigest`); needs `headers` and a `ws` subject. */
+	operation?: string | undefined;
+}
+
+function versionLine({ headers, operation }: TokenClaims): string {
+	if (operation !== undefined) return TOKEN_VERSION_3;
+	return headers === undefined ? TOKEN_VERSION : TOKEN_VERSION_2;
 }
 
 /**
@@ -54,7 +67,8 @@ export interface TokenClaims {
  * expiry and the body hash (or `ws`), one per line, then the nonce when the
  * token has one. A v2 token (`claims.headers` set) starts with `v2` and ends
  * with two more lines: the covered names joined by commas and the digest of
- * their values in `source`.
+ * their values in `source`. A v3 token (`claims.operation` set, a `ws`
+ * subject) starts with `v3` and adds one last line, the operation digest.
  */
 export async function signedBytes(
 	claims: TokenClaims,
@@ -64,7 +78,7 @@ export async function signedBytes(
 	const covered =
 		subject.ws === true ? WS_SUBJECT : await bodyHash(subject.body);
 	const lines = [
-		claims.headers === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
+		versionLine(claims),
 		claims.kid,
 		claims.name,
 		String(claims.exp),
@@ -78,5 +92,6 @@ export async function signedBytes(
 			await headerDigest(claims.headers, source),
 		);
 	}
+	if (claims.operation !== undefined) lines.push(claims.operation);
 	return toBytes(lines.join('\n'));
 }

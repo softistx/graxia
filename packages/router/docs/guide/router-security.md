@@ -171,6 +171,13 @@ carries `x-graxia-subgraph-token`:
   [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the headers of the upgrade request, the ones the subgraph sees
   (without `content-type`, `accept` and the token). `signing: { version: 1 }` signs the body only,
   for a rollout where the subgraphs are not upgraded yet.
+- **A WebSocket token tied to its operation: `signing.bindSocketOperation`.** Off by default. When `true`,
+  the token of a `ws` subscription is a v3 token: it also covers a digest of the operation the router
+  subscribes with (`query`, `operationName`, `variables`). The subgraph opens that operation only, once, on
+  that socket. Without it, a captured WebSocket token opens any operation on a new socket until it expires
+  (`nonces` on the subgraph close this too). HTTP and `sse` calls are unchanged. It needs `signing.version: 2`
+  (`version: 1` with it is a `GraxiaConfigError`). A subgraph on an older federation package refuses a v3
+  token, so follow the [rollout](#rollout-of-bound-sockets).
 - **Headers a proxy changes: `signing.skipHeaders`.** A header that a proxy between the router and a
   subgraph rewrites or adds (a `x-forwarded-for`, a `via`) would break the signature of a v2 token. List its
   name in `signing: { skipHeaders: ['x-forwarded-for'] }` and the token does not cover it (default: nothing is
@@ -329,6 +336,17 @@ See [supergraph and hot reload](./supergraph-and-hot-reload.md).
    (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#signed-headers-v2`).
    A replay with a forged header is refused only from this step: a subgraph without `signedHeaders` accepts
    it, v2 token or not.
+
+## Rollout of bound sockets
+
+1. Upgrade the subgraphs to a `@softistx/graxia-federation` that takes v3 tokens. They still accept v1 and
+   v2 socket tokens.
+2. Enable `signing: { bindSocketOperation: true }` on the routers.
+3. On each subgraph set `requireBoundSockets: true` so an unbound socket token is refused too.
+   Add `nonces` so a bound token opens its socket once: without a nonce cache the same operation can still
+   be replayed on a new socket until the token expires.
+
+The default of `bindSocketOperation` (and of `requireBoundSockets`) becomes `true` in a later minor release.
 
 ## Limits
 
