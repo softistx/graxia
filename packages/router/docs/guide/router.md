@@ -365,7 +365,7 @@ fetch.
   specification lets a server do. Validation and cost see the operation as the client sent it.
 - **`@stream`** works on a list below a root field: the subgraph returns the list whole and the router
   streams what it holds, `initialCount` items first. On a root field the router refuses the operation
-  with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED` before any subgraph call; streaming from a subgraph is on the
+  with `STREAM_ON_ROOT_FIELD_NOT_SUPPORTED` before any subgraph call, when that `@stream` is active in the selected operation (`if: false`, a false variable, a skipped field or an unselected operation answer normally); streaming from a subgraph is on the
   [roadmap](../roadmap.md).
 - **Leaving cancels.** When the client disconnects, or `dispose()` runs past its drain, the operation's
   signal aborts and the router aborts its pending subgraph fetches (the `fetch` of an in-process

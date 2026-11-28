@@ -486,6 +486,11 @@ fields another subgraph owns (`author { id ... @defer { name } }`), and ask with
 `Accept: application/graphql-response+json`, as for any answer with no `data`).
 Put `@stream` on a list below the root field, or read the root list whole.
 
+Only a `@stream` that is active in the selected operation is refused: `@stream(if: false)`, an `if: $s` whose
+variable is `false` (given, or by its default), a field behind a `@skip(if: true)` / `@include(if: false)`, and a
+stream in an operation `operationName` does not select all answer normally. A root field reached through an
+inline or named fragment on the root counts as a root field.
+
 ### A `@defer` on a value type arrives in the first payload
 
 `... @defer { body }` on a type without `@key` (a value type), inline or through a named fragment, is
