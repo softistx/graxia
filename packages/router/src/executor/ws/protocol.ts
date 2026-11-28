@@ -1,10 +1,12 @@
 import { SubgraphError } from '../../errors';
-import { asResult } from '../response';
+import { DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES } from '../../options';
+import { asResult, messageTooBig } from '../response';
 import {
 	end,
 	failure,
 	OPERATION_ID,
 	push,
+	refuse,
 	SOCKET_AGE_CODE,
 	type Socket,
 	SocketAged,
@@ -52,9 +54,12 @@ export function onClose(ctx: Socket, code: number): void {
 	ctx.open.abort();
 }
 
-/** The bytes of a message as received (`parse` only takes strings). */
+/** The bytes of a message as received. */
 function byteLength(data: unknown): number {
-	return typeof data === 'string' ? Buffer.byteLength(data) : 0;
+	if (typeof data === 'string') return Buffer.byteLength(data);
+	if (data instanceof ArrayBuffer || ArrayBuffer.isView(data))
+		return data.byteLength;
+	return data instanceof Blob ? data.size : 0;
 }
 
 /** One `next` or `error` message of the operation. */
@@ -96,6 +101,13 @@ function onAck(ctx: Socket): void {
 }
 
 export function onMessage(ctx: Socket, data: unknown): void {
+	// One message holds at most the subgraph's `maxResponseBytes`, as one HTTP body does.
+	const max =
+		ctx.target.maxResponseBytes ?? DEFAULT_SUBGRAPH_MAX_RESPONSE_BYTES;
+	if (byteLength(data) > max) {
+		refuse(ctx, messageTooBig(ctx.target.subgraph, 'message', max));
+		return;
+	}
 	const message = parse(data);
 	if (!message) return;
 	if (message.type === 'connection_ack') onAck(ctx);

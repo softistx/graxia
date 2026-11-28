@@ -105,9 +105,15 @@ subscription {
   `SUBGRAPH_UNAVAILABLE` ("more than 1000 results ahead of its client", or "more than 8388608 bytes
   ahead of its client") rather than growing without bound. A result larger than the byte bound that
   arrives when nothing is waiting is kept: only a client that is already behind is cut.
+- One event (`sse`) or one message (`ws`) holds at most the subgraph's `maxResponseBytes` (10 MiB by
+  default), the cap a response body over HTTP has, counted in bytes: an event without a blank line, a
+  huge `data:` line or a large frame fails the subscription with `SUBGRAPH_BAD_RESPONSE` ("sent a
+  subscription event over maxResponseBytes") instead of growing in memory. An event counts its lines,
+  line ends not included. The cap is the one that bounds a single message; the buffer above bounds the
+  messages waiting for a slow client.
 - The `signal` the `onSubgraphRequest` hooks receive for a subscription is aborted when the client
-  leaves, when the opening times out (`timeoutMs`), and when the upstream closes, as the signal of a
-  call over HTTP is. A reopening (the age limit above) re-runs the hooks with a fresh signal.
+  leaves, when the opening times out (`timeoutMs`), when the upstream closes, and when the socket cannot be
+  created, as the signal of a call over HTTP is. A reopening (the age limit above) re-runs the hooks with a fresh signal.
 - No automatic reconnection after a dropped connection: a dropped subscription ends, the client resubscribes. The one exception is a subscription that reached its subgraph's age limit (a `ws` socket closed with `4403`, an event stream ended with the `SUBGRAPH_TOKEN_EXPIRED` error), which is reopened (see above).
 
 ## Limits

@@ -67,12 +67,19 @@ export function openWs(
 		opening,
 	}: WsRequest,
 ): Promise<Upstream> {
-	const socket = new BunWebSocket(socketUrl(target.url), {
-		protocols: [SUBPROTOCOL],
-		headers: Object.fromEntries(headers),
-	});
 	const open = link(target, client);
+	// Before the socket exists, so a constructor that throws still cuts the hooks' signal.
 	opening?.(open.signal);
+	let socket: WebSocket;
+	try {
+		socket = new BunWebSocket(socketUrl(target.url), {
+			protocols: [SUBPROTOCOL],
+			headers: Object.fromEntries(headers),
+		});
+	} catch (error) {
+		open.abort();
+		throw error;
+	}
 	const ctx: Socket = {
 		target,
 		open,
