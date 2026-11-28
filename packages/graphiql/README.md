@@ -2,7 +2,7 @@
 
 > Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
+The [GraphiQL](https://github.com/graphql/graphiql) 6 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
 
 The Apollo Sandbox option is the one exception: it loads Apollo's script and iframe (see below). Install one

@@ -92,6 +92,30 @@ if (!result.success) {
 	process.exit(1);
 }
 
+/**
+ * Monaco's codicon.css reaches the bundle twice: the `dataurl` loader inlines
+ * the font in one `@font-face`, but the second copy keeps `src: url(<absolute
+ * path of the .ttf on the build machine>)`, which leaks the path and 404s at
+ * run time (Bun's CSS bundler ignores `loader` for a `url()` it reaches by
+ * `@import`; root cause not found). The two rules are the same font, so the
+ * rule without a `data:` source is dropped. Any other non-`data:` `url(` fails
+ * the build.
+ */
+async function dropLocalFontRules(path: string): Promise<void> {
+	const css = await Bun.file(path).text();
+	const kept = css.replace(
+		/@font-face\{[^}]*?url\((?!["']?data:)[^)]*\)[^}]*\}/g,
+		'',
+	);
+	if (/url\((?!["']?data:|#)/.test(kept)) {
+		console.error(
+			`graphiql assets: ${path} still holds a url() that is not data:`,
+		);
+		process.exit(1);
+	}
+	if (kept !== css) await Bun.write(path, kept);
+}
+
 const files: Record<string, { type: 'script' | 'style'; size: number }> = {};
 let script = '';
 let sandbox = '';
@@ -106,6 +130,7 @@ for (const name of await readdir(out)) {
 		console.error(`graphiql assets: unexpected output ${name}`);
 		process.exit(1);
 	}
+	if (type === 'style') await dropLocalFontRules(join(out, name));
 	const bytes = new Uint8Array(await Bun.file(join(out, name)).arrayBuffer());
 	await Bun.write(join(out, `${name}.gz`), Bun.gzipSync(bytes));
 	files[name] = { type, size: bytes.byteLength };

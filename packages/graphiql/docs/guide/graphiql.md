@@ -91,8 +91,10 @@ are unchanged. What changes for you:
   an app overrides the page's `Content-Security-Policy`, it must allow `worker-src 'self'`, or the editors
   lose completion and validation.
 - **GraphiQL 4 tabs and history in local storage may not carry over.**
-- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about six times heavier.
-- The History, Query Builder and Collections tabs are kept next to the Explain tab.
+- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about 3.5 times heavier.
+- **History, Query Builder and Collections are GraphiQL 6's default tabs.** The Explain tab appears only with `explain: true`.
+- **"Network stats need the Transport API"**: the response pane shows this notice, because the page still sends
+  requests through the deprecated `fetcher`. Moving to GraphiQL's `transport` API is tracked in graxia#347.
 
 ## Explain tab and error overlay
 

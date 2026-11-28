@@ -444,7 +444,7 @@ R7 to R15 and the open unknowns for S30 are in [6. Risks](#6-risks).
 
 - R1 graphql 17 ecosystem (envelop, graphql-tools, graphql-ws, graphql-sse peer 16): protocols written in-house, clients dev-only; adapter docs list tested plugins.
 - R2 incremental response format (17's pending/incremental/completed; client support varies; may still change): pin ^17, incremental specs on every bump.
-- R3 GraphiQL 4 under strict CSP (inline styles → `style-src 'unsafe-inline'`), GraphiQL 4 in maintenance, 3–5 MB bundle.
+- R3 GraphiQL under strict CSP: shipped on GraphiQL 6 (inline styles → `style-src 'unsafe-inline'`, Monaco workers → `worker-src 'self'`, no `blob:`), 2.58 MB gzip bundle.
 - R4 Redis pub/sub reconnect: solved by `@softistx/redis`'s shared, reconnecting raw subscriber.
 - R5 ALS overhead on Bun: measure in S5; explicit context stays primary.
 - R6 MCP spec/SDK churn: pin SDK, track spec revision.

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { installWorkers } from './workers';
 
 const names = {
@@ -43,5 +44,15 @@ describe('installWorkers', () => {
 				options: { type: 'module' },
 			},
 		]);
+	});
+});
+
+describe('main.tsx', () => {
+	test('installs the workers before the first render', () => {
+		const source = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
+		const install = source.indexOf('installWorkers(config.workers)');
+		const render = source.indexOf('createRoot(');
+		expect(install).toBeGreaterThan(-1);
+		expect(render).toBeGreaterThan(install);
 	});
 });

@@ -10,7 +10,7 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ## Later
 
-- The GraphiQL `transport` API in place of the deprecated `fetcher` (network stats in the response pane).
+- The GraphiQL `transport` API in place of the deprecated `fetcher` (network stats in the response pane; graxia#347).
 
 ## Not planned
 

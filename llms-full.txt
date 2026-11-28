@@ -9654,7 +9654,7 @@ Source: node_modules/@softistx/graxia-graphiql/README.md
 
 > Moved from `@graxia/graphiql`: see the migration guide (`node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`).
 
-The [GraphiQL](https://github.com/graphql/graphiql) 4 page for graxia, bundled at build time: it runs
+The [GraphiQL](https://github.com/graphql/graphiql) 6 page for graxia, bundled at build time: it runs
 under a strict content security policy, with no CDN, no external font and no analytics.
 
 The Apollo Sandbox option is the one exception: it loads Apollo's script and iframe (see below). Install one
@@ -10009,8 +10009,10 @@ are unchanged. What changes for you:
   an app overrides the page's `Content-Security-Policy`, it must allow `worker-src 'self'`, or the editors
   lose completion and validation.
 - **GraphiQL 4 tabs and history in local storage may not carry over.**
-- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about six times heavier.
-- The History, Query Builder and Collections tabs are kept next to the Explain tab.
+- **The browsers are GraphiQL's `defaults` browserslist**, and the bundle is about 3.5 times heavier.
+- **History, Query Builder and Collections are GraphiQL 6's default tabs.** The Explain tab appears only with `explain: true`.
+- **"Network stats need the Transport API"**: the response pane shows this notice, because the page still sends
+  requests through the deprecated `fetcher`. Moving to GraphiQL's `transport` API is tracked in graxia#347.
 
 ## Explain tab and error overlay
 

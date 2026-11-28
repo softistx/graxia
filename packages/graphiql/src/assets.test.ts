@@ -19,6 +19,9 @@ describe('assets', () => {
 			'public, max-age=31536000, immutable',
 		);
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+		expect(response.headers.get('content-security-policy')).toBe(
+			"default-src 'none'; connect-src 'self'",
+		);
 		expect(await response.text()).toBe('console.log(1)');
 		const css = await asset('main-abc.css');
 		expect(css.headers.get('content-type')).toBe('text/css; charset=utf-8');

@@ -82,6 +82,8 @@ export async function assetResponse(
 			'content-type': TYPES[entry.type],
 			'cache-control': 'public, max-age=31536000, immutable',
 			'x-content-type-options': 'nosniff',
+			// A script or worker response carries its own policy; it fetches nothing but same-origin.
+			'content-security-policy': "default-src 'none'; connect-src 'self'",
 			vary: 'accept-encoding',
 			...(zipped !== undefined ? { 'content-encoding': 'gzip' } : {}),
 		},

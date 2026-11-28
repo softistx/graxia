@@ -63,10 +63,13 @@ describe.skipIf(!built)('built bundle', () => {
 			expect(name).toMatch(/\.(js|css)(\.gz)?$|^manifest\.json$/);
 	});
 
-	test('the main script has no unbundled Monaco worker URL', async () => {
+	test('the built CSS loads nothing but data URLs', async () => {
 		const manifest = await bundledAssets(dir).manifest();
-		const text = await Bun.file(new URL(manifest.script, dir)).text();
-		expect(text).not.toMatch(/new URL\(["'`]monaco-/);
+		const css = await Bun.file(new URL(manifest.style, dir)).text();
+		// Only `data:` sources (quoted SVG ones included) and in-document `#id` references.
+		expect(css.match(/url\((?!["']?data:|["']?#)[^)]{0,80}/g) ?? []).toEqual(
+			[],
+		);
 	});
 
 	// The measured build (2.58 MB gzip in total) plus about 10 %.
