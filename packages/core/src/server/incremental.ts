@@ -8,6 +8,7 @@ import type { ExecuteFn, ExecutionOutput } from '../plugins/types';
 import { failure, type Outcome } from './outcome';
 import type { Runtime } from './runtime';
 import { isSingleResult, release, runExecutionStage } from './stage';
+import { wouldBeIncremental } from './would-be-incremental';
 
 /** What a query's incremental result hands the transport. */
 interface IncrementalResults {
@@ -59,8 +60,11 @@ function sourceOf(results: IncrementalResults): AsyncIterator<unknown> {
  * Runs a query or a mutation (`onExecute` around the executor). Gives a
  * `result` for one answer, or, when `@defer` or `@stream` made it incremental
  * and the request can stream (`multipart/mixed` or `text/event-stream`), a
- * `stream` outcome. Over plain JSON, or with `incremental: false`, it is
- * refused with `INCREMENTAL_NOT_SUPPORTED` and its source released.
+ * `stream` outcome. Over plain JSON, or with `incremental: false`, an
+ * operation with an active `@defer` or `@stream` is refused with
+ * `INCREMENTAL_NOT_SUPPORTED` before any resolver runs (the executor refuses
+ * it); an incremental result that still arrives (a plugin's `setResult`) is
+ * refused after the fact and its source released.
  */
 export async function execution(
 	rt: Runtime,
@@ -73,22 +77,23 @@ export async function execution(
 		scope: <T>(work: () => T) => T;
 	},
 ): Promise<Outcome> {
-	const run = await runExecutionStage(
-		rt,
-		call,
-		args,
-		'onExecute',
-		executorOf(rt),
-	);
+	const streams = rt.options.incremental !== false && stream.allowed;
+	const executor = executorOf(rt);
+	// The guard sits in graxia's own executor, the innermost one: it runs after
+	// every hook and wrapper (a plugin may strip `@defer`) and before graphql
+	// calls a resolver, so a mutation never runs for an answer that is refused.
+	const guarded: ExecuteFn = streams
+		? executor
+		: (a) => {
+				if (!wouldBeIncremental(a)) return executor(a);
+				return incrementalRefusal(rt).result;
+			};
+	const run = await runExecutionStage(rt, call, args, 'onExecute', guarded);
 	if ('outcome' in run) return run.outcome;
 	const { result } = run;
 	if (isSingleResult(result))
 		return { kind: 'result', result, scope: stream.scope };
-	if (
-		rt.options.incremental !== false &&
-		stream.allowed &&
-		isIncremental(result)
-	)
+	if (streams && isIncremental(result))
 		return {
 			kind: 'stream',
 			subscription: false,
@@ -97,6 +102,11 @@ export async function execution(
 			scope: stream.scope,
 		};
 	await release(result);
+	return incrementalRefusal(rt);
+}
+
+/** The answer for an incremental operation the request cannot stream. */
+function incrementalRefusal(rt: Runtime): Extract<Outcome, { kind: 'result' }> {
 	return failure(
 		rt.options.incremental === false
 			? 'Incremental delivery (@defer, @stream) is disabled (incremental is false).'

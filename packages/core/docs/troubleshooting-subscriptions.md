@@ -168,11 +168,13 @@ A query with `@defer` or `@stream` came with a JSON `Accept` (or none): a single
 the later payloads. The error has `extensions.code: "INCREMENTAL_NOT_SUPPORTED"`. Send
 `Accept: multipart/mixed;deferSpec=20220824, application/json` (Apollo Client does) or
 `Accept: text/event-stream`. `graxia.execute` and the test client always answer it: use `fetch`.
+The operation did not run: no resolver ran and a mutation changed nothing, so it is safe to resend with that `Accept`.
 
 ## Incremental delivery (@defer, @stream) is disabled (incremental is false).
 
 The instance was created with `incremental: false`. Remove the option (or pass `true`), or drop
-`@defer` / `@stream` from the query.
+`@defer` / `@stream` from the query. The operation did not run: no resolver ran and a mutation changed
+nothing, so it is safe to resend without them.
 
 ## incremental.format must be "graphql17" or "legacy"
 

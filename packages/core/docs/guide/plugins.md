@@ -145,6 +145,8 @@ const gate = definePlugin({
 | `onResultChunk`            | `setChunk(chunk)`                                                                                                                                                                     |
 | `onResponse`               | `setResponse(response)`                                                                                                                                                               |
 
+Over a transport that cannot stream (or with `incremental: false`), graxia's own executor, the one at the end of the `setExecuteFn` chain, refuses a document that still holds an active `@defer` or `@stream` when your wrapper calls it (see [`@defer` and `@stream`](./incremental.md)).
+
 Only `respond`, `refuse` in `onValidate` and `refuse` in `onConnect` stop a stage. The other setters (`setParams`,
 `setDocument`, `setParseFn`, `setValidationFn`, `setResult`, `setChunk`, `setResponse`) leave later
 hooks running: the last write wins, and the caller skips the step when `out.document`, `out.errors` or

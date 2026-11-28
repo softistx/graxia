@@ -275,12 +275,32 @@ describe('@defer asked without an incremental Accept', () => {
 		const response = await ask(QUERY, 'application/json');
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual(refusal);
+		expect(fx.calls).toHaveLength(0);
 	});
 
 	test('an entity @defer under application/graphql-response+json is refused with 400', async () => {
 		const response = await ask(QUERY, 'application/graphql-response+json');
 		expect(response.status).toBe(400);
 		expect(await response.json()).toEqual(refusal);
+		expect(fx.calls).toHaveLength(0);
+	});
+
+	test('an entity @defer(if: false) answers complete data, with its subgraph fetches', async () => {
+		const response = await ask(
+			'{ latestReview { body author { id ... @defer(if: false) { name } } } }',
+			'application/json',
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			data: {
+				latestReview: {
+					body: 'review r1',
+					author: { id: 'u1', name: expect.any(String) },
+				},
+			},
+		});
+		expect(fx.calls.length).toBeGreaterThan(1);
+		expect(entityFetch()).toBeGreaterThan(-1);
 	});
 
 	test('a @defer on value types only answers one complete payload with the real values', async () => {
@@ -295,5 +315,6 @@ describe('@defer asked without an incremental Accept', () => {
 		expect(await response.json()).toEqual({
 			data: { latestReview: { id: 'r1', body: 'review r1' } },
 		});
+		expect(fx.calls.length).toBeGreaterThan(0);
 	});
 });

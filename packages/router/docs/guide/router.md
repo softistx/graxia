@@ -373,7 +373,8 @@ fetch.
 - Hooks, masking, limits and the router plugin phases apply as for any operation; a subgraph error in a
   deferred part is masked like one in the initial payload.
 - An operation with `@defer` and an `Accept` that names neither format is refused with
-  `INCREMENTAL_NOT_SUPPORTED`, as core does.
+  `INCREMENTAL_NOT_SUPPORTED` before any subgraph call, as core does; a `@defer` the router removes (a value
+  type) does not count.
 
 ## Testing
 

@@ -510,7 +510,7 @@ See [Subscriptions over WebSocket](./docs/guide/websocket.md): auth, close codes
 
 Queries and mutations with `@defer` or `@stream` are delivered incrementally to a client that sends
 `Accept: multipart/mixed` (or `text/event-stream`), on by default; any other `Accept` gets
-`INCREMENTAL_NOT_SUPPORTED` (HTTP 400 under `application/graphql-response+json`, 200 under `application/json`). `incremental: { format: 'legacy' }` speaks the 2022-08 format older
+`INCREMENTAL_NOT_SUPPORTED`, refused before any resolver runs (see [When it is refused](./docs/guide/incremental.md#when-it-is-refused)) (HTTP 400 under `application/graphql-response+json`, 200 under `application/json`). `incremental: { format: 'legacy' }` speaks the 2022-08 format older
 clients read, `incremental: false` turns it off.
 
 A client example with `meros` is in the [guide](./docs/guide/incremental.md#a-client).

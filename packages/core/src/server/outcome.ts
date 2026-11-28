@@ -42,7 +42,7 @@ export function failure(
 		/** What the client changes to fix the error; always set. */
 		fix: string;
 	},
-): Outcome {
+): Extract<Outcome, { kind: 'result' }> {
 	return {
 		kind: 'result',
 		result: {
