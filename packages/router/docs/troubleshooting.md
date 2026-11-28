@@ -800,10 +800,16 @@ A subscription is forwarded to one subgraph and has no steps. Explain the query 
 
 ### supergraph must be the SDL as a string, { file } or { url }: exactly one of file and url.
 
-Also: `supergraph.file must be the path of the SDL file`, `supergraph.url must be an absolute http or
-https url`, and `supergraph.watch.debounceMs`, `supergraph.pollMs` or `reload.drainMs` must be a whole number of milliseconds (for example
-`supergraph.pollMs must be a whole number of milliseconds from 0 to 2147483647; got 1.5.`; the minimum is 0
-for all three) and `supergraph.headers must be an object of header names and string values`. The option has a shape or a value the router cannot use. Give one source:
+Also, each a variant of the same refusal:
+
+- `supergraph.file must be the path of the SDL file`
+- `supergraph.url must be an absolute http or https url`
+- `supergraph.watch.debounceMs`, `supergraph.pollMs` or `reload.drainMs` must be a whole number of milliseconds (for example
+  `supergraph.pollMs must be a whole number of milliseconds from 0 to 2147483647; got 1.5.`; the minimum is 0 for all three)
+- `supergraph.headers must be an object of header names and string values`
+- `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`
+
+The option has a shape or a value the router cannot use. Give one source:
 
 ```ts
 import { createRouter } from '@softistx/graxia-router';
@@ -848,8 +854,6 @@ createRouter({
 	},
 });
 ```
-
-Also `supergraph.maxBytes must be a whole number of bytes from 1` and `supergraph.allowInsecure must be true or false`.
 
 ### The router could not read the supergraph url "…": it redirected more than 5 times
 

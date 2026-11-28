@@ -21,6 +21,8 @@ export function websocketOf<HostCtx extends object>(
  * `upgrade` on the generation that serves. The socket counts on that
  * generation's drain from now, not from its `open`: a swap between the two
  * cannot dispose of it before it opens. A refused upgrade ends the count.
+ * An upgrade that succeeds but whose socket never opens keeps the count
+ * until the generation's `drainMs`, which bounds it.
  */
 export function upgradeOf<HostCtx extends object>(
 	state: SwapState<HostCtx>,
@@ -85,10 +87,11 @@ export function serveOf<HostCtx extends object>(
 				if (probe) return probe;
 				const current = state.active;
 				if (!current) return new Response(null, { status: 503 });
-				const context = { ...serverContext, server: bun };
+				// The cast, once: the context argument of `fetch` and `upgrade` is a tuple that depends on `HostCtx` (required when the host context has required keys), which TypeScript cannot resolve for a generic `HostCtx`.
+				const context = [{ ...serverContext, server: bun }] as never;
 				return current.graxia.isUpgrade(request)
-					? upgrade(request, bun, context as never)
-					: current.fetch(request, context as never);
+					? upgrade(request, bun, ...context)
+					: current.fetch(request, ...context);
 			},
 		} as Bun.Serve.Options<GraxiaSocketData>);
 		state.servers.add(server);
