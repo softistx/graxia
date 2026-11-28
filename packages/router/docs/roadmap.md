@@ -17,6 +17,7 @@ Where `@softistx/graxia-router` is going, as what you get. A direction, not a co
 
 ## Shipped
 
+- **Signed headers** — the router signs a v2 token that covers the headers of each call, and of a WebSocket's upgrade request (`signing.version`, default 2), `signing.skipHeaders` leaves out the ones a proxy changes, and the 32-name cap is checked at start. See [router security](./guide/router-security.md#signed-calls-keys-and-signing).
 - **Query-planner failures are masked and reported** — an error the planner itself raises (`Was not able to find any options for …`, `Failed to create a gateway request. …`) is the router-coded `SUBGRAPH_PLAN_FAILED` with a `fix`, also when it comes from an entity step. On a masked router the client reads `Unexpected error.` and `onUnexpected` gets a `PlanFailedError` (new export); the response stays `data: null`, without the internal `CRITICAL_ERROR` mark. See [errors and masking](./guide/errors.md#planner-failures).
 
 - **A signed `sse` subscription is reopened at its subgraph's age limit** — a subgraph's `subgraphAuth` ends a

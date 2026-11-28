@@ -365,9 +365,10 @@ subgraphAuth({
   refused with `SUBGRAPH_TOKEN_INVALID`, and the `fix` names the header. A request without the header is
   not affected. Names in any case.
 - `minTokenVersion: 2` refuses every v1 token, `signedHeaders` or not.
-- Neither is read from a WebSocket's upgrade request: the token of a socket is checked at
-  `connection_init` and covers the connection, so a v2 socket token has an empty list and `signedHeaders`
-  does not apply to it (`minTokenVersion` does). The HTTP layer checks the upgrade headers.
+- Both apply to a WebSocket too: the token of a socket is checked at `connection_init` against the headers
+  of its upgrade request (`signedHeaders` and the covered list, as for a request), and `minTokenVersion: 2`
+  refuses a v1 socket token with `4401`. A forged `x-user-id` on the upgrade does not match the headers the
+  token covers and closes the socket. See [WebSocket](#websocket).
 
 **Rollout, in this order**: 1. upgrade the subgraphs (they accept v1 and v2); 2. upgrade the routers
 (they sign v2); 3. set `signedHeaders` and `minTokenVersion: 2` on the subgraphs. A router can stay on v1
@@ -376,7 +377,8 @@ meanwhile with `signing: { version: 1 }`.
 ## WebSocket
 
 A socket has no body when it opens. The router signs `ws: true` and sends the token in the
-`connection_init` payload:
+`connection_init` payload. A v2 token covers the headers of the upgrade request (`headers`,
+`coverHeaders`), and the subgraph checks them against the headers it received on the upgrade:
 
 ```ts
 import {
@@ -390,7 +392,14 @@ const socket = new WebSocket(
 	'graphql-transport-ws',
 );
 
-const token = await signSubgraphToken({ name: 'products', key, ws: true });
+const upgrade = new Headers({ authorization: 'Bearer …', 'x-user-id': 'u1' }); // the headers the upgrade sends
+const token = await signSubgraphToken({
+	name: 'products',
+	key,
+	ws: true,
+	headers: upgrade,
+	coverHeaders: ['authorization', 'x-user-id'],
+});
 await new Promise((resolve) => socket.addEventListener('open', resolve));
 socket.send(
 	JSON.stringify({
@@ -423,6 +432,8 @@ socket.send(
 - With `protect: 'federation'` a socket with no token still opens and only its operations asking `_entities`
   or `_service` are refused with an `error` message carrying `SUBGRAPH_TOKEN_REQUIRED`; a token that is sent
   and wrong closes the socket with `4401` in both modes.
+- A socket whose upgrade carries a header listed in `signedHeaders` needs a v2 token that covers it, and the
+  value must be the one the token signed: otherwise it closes with `4401` and the `fix` names the header.
 - A token signed for a body does not open a socket, and a socket token does not sign a request.
 - With `nonces`, one token opens one socket.
 

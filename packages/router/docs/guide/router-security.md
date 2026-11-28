@@ -168,8 +168,18 @@ carries `x-graxia-subgraph-token`:
   plugin set) but the hop-by-hop ones, `host`, `content-length`, `accept-encoding` and the token itself. A
   captured call replayed with another `authorization` or `x-user-id`, or without one, is refused by a
   subgraph that takes v2 (a subgraph on an older federation package refuses a v2 token: upgrade the subgraphs first, see
-  [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the connection and no header. `signing: { version: 1 }` signs the body only,
+  [Rollout](#rollout-of-signed-headers)). A WebSocket token covers the headers of the upgrade request, the ones the subgraph sees
+  (without `content-type`, `accept` and the token). `signing: { version: 1 }` signs the body only,
   for a rollout where the subgraphs are not upgraded yet.
+- **Headers a proxy changes: `signing.skipHeaders`.** A header that a proxy between the router and a
+  subgraph rewrites or adds (a `x-forwarded-for`, a `via`) would break the signature of a v2 token. List its
+  name in `signing: { skipHeaders: ['x-forwarded-for'] }` and the token does not cover it (default: nothing is
+  skipped; names in any case, at most 32). The built-ins `content-type`, `accept`, `x-request-id` and
+  `traceparent` are covered unless listed there.
+- **The count is checked at start.** A token covers at most 32 headers of at most 128 characters each.
+  `createRouter` counts the headers it propagates, plus the four built-ins, minus `skipHeaders`, and throws a
+  `GraxiaConfigError` when a call (or a subgraph with its own `perSubgraph` list) is over: see
+  [the troubleshooting entry](../troubleshooting.md#the-calls-to-a-subgraph-would-be-signed-over-33-headers-a-v2-token-covers-at-most-32).
 - **A nonce in each token.** Every token has its own random nonce, so a subgraph whose `subgraphAuth` has
   `nonces` (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#replay`) accepts each token once, and a
   captured call cannot be sent again. A subgraph without `nonces` accepts the same tokens.
@@ -311,11 +321,14 @@ See [supergraph and hot reload](./supergraph-and-hot-reload.md).
 ## Rollout of signed headers
 
 1. Upgrade the subgraphs to a `@softistx/graxia-federation` that takes v2: they accept v1 and v2 tokens.
-2. Upgrade the routers: they sign v2 (`signing.version` 2 is the default). Until the subgraphs are upgraded,
-   keep `signing: { version: 1 }`.
+2. Upgrade the routers: they sign v2 (`signing.version` 2 is the default). Keep `signing: { version: 1 }`
+   until every subgraph runs this release: a subgraph on an older federation package refuses a v2 token.
+   Behind a proxy that changes a header, add it to `signing.skipHeaders` first.
 3. On each subgraph set `signedHeaders: ['authorization', 'x-user-id']` (the headers it trusts) and
    `minTokenVersion: 2`
    (`node_modules/@softistx/graxia-federation/docs/guide/securing-a-subgraph.md#signed-headers-v2`).
+   A replay with a forged header is refused only from this step: a subgraph without `signedHeaders` accepts
+   it, v2 token or not.
 
 ## Limits
 
