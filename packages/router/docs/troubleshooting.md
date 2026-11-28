@@ -245,6 +245,24 @@ createRouter({
 
 `maxResponseBytes` and `subgraphMaxResponseBytes` are a whole number of bytes, at least 1; anything else is a `GraxiaConfigError`.
 
+### The users subgraph sent a subscription event over maxResponseBytes (10485760 bytes) (`SUBGRAPH_BAD_RESPONSE`)
+
+A subscription event (`sse`) or message (`ws`) was larger than `maxResponseBytes`, the cap one HTTP response
+body has (10 MiB by default), counted in bytes. For `sse` one event is its lines until a blank line, so
+the error also comes from a subgraph that never sends the blank line, or a single huge `data:` line. A
+`ws` message over the cap says "subscription message" in place of "event". Nothing of it is echoed. Fix
+the subgraph so each event stays small (one result per event, a blank line after it), or raise the cap
+if the events are large by design:
+
+```ts
+createRouter({
+	supergraph,
+	subgraphs: {
+		feed: { subscriptions: 'sse', maxResponseBytes: 50 * 1024 * 1024 },
+	},
+});
+```
+
 ### The users subgraph answered 307, a redirect, which the router does not follow (`SUBGRAPH_BAD_RESPONSE`)
 
 The subgraph, or a proxy in front of it, answered a 3xx. The router never follows a redirect: its request

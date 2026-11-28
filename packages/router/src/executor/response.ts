@@ -52,6 +52,25 @@ export function bodyTooBig(
 	);
 }
 
+/**
+ * The refusal of one event or message of a stream over the cap: the cap, never
+ * the content. `what` is `event` (server-sent events) or `message` (a socket).
+ */
+export function messageTooBig(
+	subgraph: string,
+	what: 'event' | 'message',
+	max: number,
+): SubgraphError {
+	return new SubgraphError(
+		'SUBGRAPH_BAD_RESPONSE',
+		subgraph,
+		`The ${subgraph} subgraph sent a subscription ${what} over maxResponseBytes (${max} bytes).`,
+		{
+			fix: `Raise maxResponseBytes on subgraphs.${subgraph} in createRouter (or subgraphMaxResponseBytes), or bound what the subgraph sends in one ${what}.`,
+		},
+	);
+}
+
 /** Reads the body as a GraphQL response, or throws the {@link SubgraphError} that says why it is not one. */
 export async function readResult(
 	response: Response,
