@@ -62,7 +62,7 @@ Run Envelop plugins inside graxia with one adapter (0.2.5)
 
 ## @softistx/graxia-federation
 
-Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph (0.5.2)
+Apollo Federation v2 subgraphs on graxia: createSubgraphSchema, the federation directives of each @link version, _service { sdl }, _entities with batched reference resolvers, subgraphAuth for calls signed by the router, composeSupergraph with errors that name the subgraph, the file and line, and the fix, and checkSupergraph for the changes that break the clients of the previous supergraph (0.6.0)
 
 - Install: `bun add @softistx/graxia-federation @softistx/graxia graphql`
 - Peers: `@softistx/graxia` `^0.20.0`, `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
@@ -126,7 +126,7 @@ Redis PubSub, cache and field rate limit adapters for graxia, on @softistx/redis
 
 ## @softistx/graxia-router
 
-Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (0.8.0)
+Federation router on graxia: a supergraph served through graxia's own lifecycle, subgraph transports, router plugin phases, hot reload (0.9.0)
 
 - Install: `bun add @softistx/graxia-router @softistx/graxia graphql`
 - Peers: `@softistx/graxia` `^0.20.0`, `@softistx/graxia-mcp` `^0.2.5` (optional), `@softistx/telemetry` `^0.5.0` (optional), `@theguild/federation-composition` `^0.27.2` (optional), `graphql` `^17.1.0`, `typescript` `^6.0.3 || ^7.0.0` (optional)
