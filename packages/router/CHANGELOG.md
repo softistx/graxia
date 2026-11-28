@@ -1,5 +1,16 @@
 # @softistx/graxia-router
 
+## 0.10.0
+
+### Minor Changes
+
+- 3195fbf: The config loader moves to a `@softistx/graxia-router/config` subpath, so the main entry no longer loads `zod`. Migration: import `parseRouterConfig` and `loadRouterConfig` from `@softistx/graxia-router/config` instead of `@softistx/graxia-router`. `defineRouterConfig` and the `RouterConfig` and `ServerConfig` types stay exported from the main entry (and from `./config`).
+
+### Patch Changes
+
+- 880179d: The plan cache's review follow-ups: the hot list written to the shared store skips documents longer than the length cap, as the one read from it does, and a plan the store answers after execution has started no longer changes the plan record or the `graxia.plan.cache` span attribute.
+- c60874f: A `ws` subscription's buffer is bounded by bytes as well as by count: past 8 MiB (8388608 bytes) of results not yet read by the client, the subscription fails with `SUBGRAPH_UNAVAILABLE` ("more than 8388608 bytes ahead of its client"), as it does past 1000 results. The `signal` that `onSubgraphRequest` hooks receive for a subscription is now also aborted when the opening times out or the upstream closes, as on the HTTP path.
+
 ## 0.9.1
 
 ### Patch Changes
