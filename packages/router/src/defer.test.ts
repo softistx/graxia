@@ -202,6 +202,101 @@ test('@stream on a root field is refused by the router before any subgraph call'
 	expect(fx.calls).toHaveLength(0);
 });
 
+describe('@stream on a root field is refused only when it is active in the selected operation', () => {
+	const ask = async (
+		query: string,
+		variables?: Record<string, unknown>,
+		operationName?: string,
+	) => {
+		const response = await router.fetch(
+			new Request('http://router.test/graphql', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					accept: 'multipart/mixed; deferSpec=20220824, application/json',
+				},
+				body: JSON.stringify({ query, variables, operationName }),
+			}),
+		);
+		return readPayloads(response, 'multipart');
+	};
+	const code = (payloads: Payload[]) =>
+		(
+			payloads[0]?.body['errors'] as
+				| { extensions: { code: string } }[]
+				| undefined
+		)?.[0]?.extensions.code;
+	const REFUSED = 'STREAM_ON_ROOT_FIELD_NOT_SUPPORTED';
+
+	test('`if: false` answers', async () => {
+		const payloads = await ask('{ products @stream(if: false) { id } }');
+		expect(code(payloads)).toBeUndefined();
+		expect(payloads[0]?.body['data'].products.length).toBeGreaterThan(0);
+	});
+
+	test('`if: $s` answers when s is false and is refused when s is true', async () => {
+		const query = 'query($s: Boolean!) { products @stream(if: $s) { id } }';
+		expect(code(await ask(query, { s: false }))).toBeUndefined();
+		expect(code(await ask(query, { s: true }))).toBe(REFUSED);
+	});
+
+	test('a variable default decides when no value is given', async () => {
+		expect(
+			code(
+				await ask(
+					'query($s: Boolean = true) { products @stream(if: $s) { id } }',
+				),
+			),
+		).toBe(REFUSED);
+		expect(
+			code(
+				await ask(
+					'query($s: Boolean = false) { products @stream(if: $s) { id } }',
+				),
+			),
+		).toBeUndefined();
+	});
+
+	test('a `@skip(if: true)` root field answers, a `@include(if: false)` too', async () => {
+		for (const directive of ['@skip(if: true)', '@include(if: false)']) {
+			const payloads = await ask(
+				`{ latestReview { body } products @stream(initialCount: 1) ${directive} { id } }`,
+			);
+			expect(code(payloads)).toBeUndefined();
+		}
+	});
+
+	test('a stream in an operation that is not selected is ignored', async () => {
+		const query =
+			'query A { products @stream(initialCount: 1) { id } } query B { latestReview { body } }';
+		expect(code(await ask(query, undefined, 'B'))).toBeUndefined();
+		expect(code(await ask(query, undefined, 'A'))).toBe(REFUSED);
+	});
+
+	test('a root `@stream` through an inline fragment or a named fragment is refused', async () => {
+		expect(
+			code(await ask('{ ... { products @stream(initialCount: 1) { id } } }')),
+		).toBe(REFUSED);
+		expect(
+			code(
+				await ask(
+					'{ ...F } fragment F on Query { products @stream(initialCount: 1) { id } }',
+				),
+			),
+		).toBe(REFUSED);
+	});
+
+	test('a skipped fragment spread hides its root `@stream`', async () => {
+		expect(
+			code(
+				await ask(
+					'{ latestReview { body } ...F @skip(if: true) } fragment F on Query { products @stream(initialCount: 1) { id } }',
+				),
+			),
+		).toBeUndefined();
+	});
+});
+
 test('@stream on a root field answers 400 under application/graphql-response+json', async () => {
 	const response = await router.fetch(
 		new Request('http://router.test/graphql', {

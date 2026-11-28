@@ -5,11 +5,16 @@ import {
 } from '@softistx/graxia';
 import {
 	type ASTNode,
+	type DirectiveNode,
 	type DocumentNode,
+	type ExecutionArgs,
 	type GraphQLSchema,
 	getNamedType,
+	getOperationAST,
 	isCompositeType,
 	Kind,
+	type OperationDefinitionNode,
+	type SelectionSetNode,
 	TypeInfo,
 	visit,
 	visitWithTypeInfo,
@@ -108,15 +113,92 @@ export function scopeDefer(
 	);
 }
 
-/** The root field nodes' names carrying `@stream`, when the operation has any. */
-function rootStream(document: DocumentNode): string | undefined {
-	for (const definition of document.definitions) {
-		if (definition.kind !== Kind.OPERATION_DEFINITION) continue;
-		for (const selection of definition.selectionSet.selections)
-			if (selection.kind === Kind.FIELD && hasDirective(selection, 'stream'))
-				return selection.name.value;
+type Variables = ExecutionArgs['variableValues'];
+
+/**
+ * The boolean `if` of a directive, tri-state: `undefined` when the document
+ * and the variables do not settle it. Mirrors core's `would-be-incremental.ts`
+ * (core keeps it internal): change one, check the other.
+ */
+function ifOf(
+	directive: DirectiveNode,
+	operation: OperationDefinitionNode,
+	variables: Variables,
+	whenAbsent: boolean,
+): boolean | undefined {
+	const arg = directive.arguments?.find((a) => a.name.value === 'if');
+	if (!arg) return whenAbsent;
+	const { value } = arg;
+	if (value.kind === Kind.BOOLEAN) return value.value;
+	if (value.kind !== Kind.VARIABLE) return undefined;
+	const name = value.name.value;
+	if (variables && Object.hasOwn(variables, name)) {
+		const given = variables[name];
+		return typeof given === 'boolean' ? given : undefined;
 	}
-	return undefined;
+	const fallback = operation.variableDefinitions?.find(
+		(d) => d.variable.name.value === name,
+	)?.defaultValue;
+	if (!fallback) return whenAbsent;
+	return fallback.kind === Kind.BOOLEAN ? fallback.value : undefined;
+}
+
+/** Whether `@skip` / `@include` provably leave the selection out of the answer. */
+function provablyExcluded(
+	directives: readonly DirectiveNode[] | undefined,
+	operation: OperationDefinitionNode,
+	variables: Variables,
+): boolean {
+	return (directives ?? []).some(
+		(d) =>
+			(d.name.value === 'skip' &&
+				ifOf(d, operation, variables, true) === true) ||
+			(d.name.value === 'include' &&
+				ifOf(d, operation, variables, false) === false),
+	);
+}
+
+/**
+ * The name of the first root field of the selected operation that carries a
+ * `@stream` that is not provably off, through fragment spreads and inline
+ * fragments on the root. A selection provably skipped is not looked at.
+ *
+ * The router never streams a root field, so what the document and variables
+ * leave uncertain (a non-boolean `if`) counts as active: refusing is the safe
+ * side, and such a document is invalid anyway (`if` is `Boolean!`).
+ */
+function rootStream(args: ExecutionArgs): string | undefined {
+	const { document, operationName, variableValues } = args;
+	const operation = getOperationAST(document, operationName);
+	if (!operation) return undefined;
+	const fragments = new Map(
+		document.definitions.flatMap((d) =>
+			d.kind === Kind.FRAGMENT_DEFINITION ? [[d.name.value, d] as const] : [],
+		),
+	);
+	const seen = new Set<string>();
+	const walk = (set: SelectionSetNode): string | undefined => {
+		for (const sel of set.selections) {
+			if (provablyExcluded(sel.directives, operation, variableValues)) continue;
+			if (sel.kind === Kind.FIELD) {
+				const stream = sel.directives?.find((d) => d.name.value === 'stream');
+				if (stream && ifOf(stream, operation, variableValues, true) !== false)
+					return sel.name.value;
+			} else if (sel.kind === Kind.INLINE_FRAGMENT) {
+				const found = walk(sel.selectionSet);
+				if (found) return found;
+			} else {
+				const name = sel.name.value;
+				if (seen.has(name)) continue;
+				seen.add(name);
+				const fragment = fragments.get(name);
+				const found = fragment && walk(fragment.selectionSet);
+				if (found) return found;
+			}
+		}
+		return undefined;
+	};
+	return walk(operation.selectionSet);
 }
 
 /**
@@ -127,7 +209,7 @@ function rootStream(document: DocumentNode): string | undefined {
 export const deferScope = definePlugin({
 	name: 'router:defer-scope',
 	onExecute({ args, executeFn, setExecuteFn, setResult }) {
-		const field = rootStream(args.document);
+		const field = rootStream(args);
 		if (field)
 			return setResult({
 				errors: [
