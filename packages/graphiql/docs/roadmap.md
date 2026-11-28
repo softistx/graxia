@@ -4,8 +4,6 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ## Now
 
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-graphiql` (it was `@graxia/graphiql`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
-
 - **Explain tab and composition error overlay** — `explain` adds an Explain tab with the router's query plan (subgraph per field, fetch order, durations); `devEvents` shows composition errors from the dev event stream as a dismissable overlay. Both off by default, on under `graxia-router dev`; the CSP is unchanged. See [the guide](./guide/graphiql.md#explain-tab-and-error-overlay).
 
 ## Not planned
@@ -14,7 +12,9 @@ Where `@softistx/graxia-graphiql` is going, as what you get. A direction, not a 
 
 ## Shipped
 
-### Next patch
+- **Now on the `@softistx` scope** — the package is now `@softistx/graxia-graphiql` (it was `@graxia/graphiql`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
+
+### 0.5.1
 
 - **GraphiQL `transport` API** — the page no longer uses the deprecated `fetcher`: the response pane shows status, time and size, no `OPTIONS` request is sent (`POST` only), SSE subscriptions keep the editor's headers and stop cleanly, and with subscriptions off a subscription says so (`graxia: this endpoint has no subscription transport`). The Explain tab now shows the plan of the operation you run, taken from its single response; a subscription, a stream, a batch or a failed run shows none. The CSP is unchanged (graxia#347).
 

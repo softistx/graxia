@@ -2,20 +2,16 @@
 
 Where `@softistx/graxia-mcp` is going, as what you get. A direction, not a commitment.
 
-## Now
-
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-mcp` (it was `@graxia/mcp`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
-- **Follow-ups from the first release** — sharper refusals: a nesting overflow answers with the fix
-  to flatten the query (graxia#90), and `allowedHosts`
-  entries are normalised at boot as a request's host is
-  (graxia#93).
-
 ## Not planned
 
 - Stateful sessions and a server-to-client stream.
 - Subscriptions over MCP.
 
 ## Shipped
+
+- **Now on the `@softistx` scope** — the package is now `@softistx/graxia-mcp` (it was `@graxia/mcp`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
+- **Sharper refusals** — a nesting overflow answers with the fix to flatten the query (graxia#90), and `allowedHosts`
+  entries are normalised at boot as a request's host is (graxia#93).
 
 ### 0.1.0
 

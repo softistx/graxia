@@ -2,10 +2,6 @@
 
 Where `@softistx/graxia-redis` is going, as what you get. A direction, not a commitment.
 
-## Now
-
-- **Moving to the `@softistx` scope** — the package is now `@softistx/graxia-redis` (it was `@graxia/redis`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
-
 ## Next
 
 - Redis Streams based delivery for at-least-once subscriptions, if there is demand.
@@ -19,6 +15,8 @@ Where `@softistx/graxia-redis` is going, as what you get. A direction, not a com
 - ioredis or node-redis adapters; the package is Bun only.
 
 ## Shipped
+
+- **Now on the `@softistx` scope** — the package is now `@softistx/graxia-redis` (it was `@graxia/redis`). Same code and API; replace the dependency and the imports (migration guide: `node_modules/@softistx/graxia/docs/guide/migrating-from-graxia-scope.md`). The old name is deprecated.
 
 ### 0.2.0
 
