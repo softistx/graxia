@@ -42,7 +42,7 @@ and the types `SupergraphSubgraph`, `SupergraphResult`, `SupergraphSuccess`, `Su
 `SupergraphCheckError`, `SupergraphChange`, `SupergraphChangeSeverity`, `ApiSchemaResult`, `ApiSchemaError`.
 
 Exports of `./token` (a v2 verdict carries `version` and `headers`; `HeaderSource` types the `headers` option): `signSubgraphToken`, `verifySubgraphToken`, `assertSigningKey`, `SUBGRAPH_TOKEN_HEADER`,
-`SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS`, `MAX_TOKEN_LENGTH`, `MAX_COVERED_HEADERS`, `MAX_HEADER_NAME_LENGTH` and the types
+`SUBGRAPH_TOKEN_PARAM`, `FEDERATION_ERROR_CODES`, `DEFAULT_TOKEN_TTL_SECONDS`, `DEFAULT_SKEW_SECONDS`, `DEFAULT_MAX_TTL_SECONDS`, `MAX_TOKEN_LENGTH`, `isHeaderName`, `MAX_COVERED_HEADERS`, `MAX_HEADER_NAME_LENGTH` and the types
 `SignSubgraphTokenOptions`, `VerifySubgraphTokenOptions`, `SubgraphTokenVerdict`, `SubgraphTokenSubject`,
 `SubgraphTokenRefusalCode`, `FederationErrorCode`, `HeaderSource`, `TokenVersion`, `SubgraphKey`, `SubgraphKeySet`, `SubgraphKeys`.
 

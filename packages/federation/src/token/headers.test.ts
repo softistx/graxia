@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { GraxiaConfigError } from '@softistx/graxia';
 import {
+	isHeaderName,
 	type SubgraphKey,
 	signSubgraphToken,
 	verifySubgraphToken,
@@ -54,6 +55,35 @@ describe('v2 token', () => {
 		expect(await verify(token, { 'X-USER-ID': ' 1' })).toMatchObject({
 			ok: true,
 		});
+	});
+
+	test('a header record the platform cannot read is refused, not thrown', async () => {
+		const token = await sign({ 'x-user-id': '1' }, ['x-user-id']);
+		const verdict = await verify(token, { 'x-user-id': 'a\r\nb' });
+		expect(verdict).toMatchObject({
+			ok: false,
+			code: 'SUBGRAPH_TOKEN_INVALID',
+		});
+		expect((verdict as { reason: string }).reason).toBe(
+			'the headers cannot be read: a value or a name is not valid in an HTTP header',
+		);
+		await expect(
+			sign({ 'x-user-id': 'a\r\nb' }, ['x-user-id']),
+		).rejects.toThrow(
+			new GraxiaConfigError(
+				'"headers" cannot be read: a value or a name is not valid in an HTTP header.',
+			),
+		);
+		await expect(
+			sign({ 'bad name': '1' }, ['x-user-id']),
+		).rejects.toBeInstanceOf(GraxiaConfigError);
+	});
+
+	test('isHeaderName tells a header name from a string that is not one', () => {
+		expect(isHeaderName('x-user-id')).toBe(true);
+		expect(isHeaderName('X_Tenant')).toBe(true);
+		for (const bad of ['', 'x tenant', 'a:b', 'a/b', 1, undefined])
+			expect(isHeaderName(bad)).toBe(false);
 	});
 
 	test('v1 stays v1 without coverHeaders, and says so in its verdict', async () => {

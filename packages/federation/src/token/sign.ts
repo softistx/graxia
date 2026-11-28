@@ -1,6 +1,11 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import { BASE64URL, toBase64Url, toBytes } from './encoding';
-import { canonicalNames, encodeNames, type HeaderSource } from './headers';
+import {
+	canonicalNames,
+	encodeNames,
+	type HeaderSource,
+	UNREADABLE_HEADERS,
+} from './headers';
 import { hmacKey, type SubgraphKey, type SubgraphKeySet } from './keys';
 import {
 	assertName,
@@ -123,15 +128,19 @@ export async function signSubgraphToken(
 			'"coverHeaders" needs "headers": the values of the covered headers are read from them.',
 		);
 	}
-	const signature = await crypto.subtle.sign(
-		'HMAC',
-		secret,
-		await signedBytes(
-			{ kid: key.kid, name, exp, nonce, headers: covered },
-			subject,
-			options.headers,
-		),
-	);
+	const bytes = await signedBytes(
+		{ kid: key.kid, name, exp, nonce, headers: covered },
+		subject,
+		options.headers,
+	).catch((error: unknown) => {
+		if (error instanceof Error && error.message === UNREADABLE_HEADERS) {
+			throw new GraxiaConfigError(
+				'"headers" cannot be read: a value or a name is not valid in an HTTP header.',
+			);
+		}
+		throw error;
+	});
+	const signature = await crypto.subtle.sign('HMAC', secret, bytes);
 	return [
 		covered === undefined ? TOKEN_VERSION : TOKEN_VERSION_2,
 		toBase64Url(toBytes(key.kid)),

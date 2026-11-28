@@ -1,6 +1,7 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import {
 	assertSigningKey,
+	isHeaderName,
 	MAX_COVERED_HEADERS,
 	MAX_HEADER_NAME_LENGTH,
 	SUBGRAPH_TOKEN_HEADER,
@@ -75,9 +76,6 @@ export function signedNames(
 	return [...names];
 }
 
-/** An HTTP header name: a token of RFC 9110. */
-const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-
 /** `signing.skipHeaders`, checked: lower case names. */
 function skipOf(value: unknown): Set<string> {
 	if (value === undefined) return new Set();
@@ -87,7 +85,7 @@ function skipOf(value: unknown): Set<string> {
 		);
 	const skip = new Set<string>();
 	for (const entry of value) {
-		if (typeof entry !== 'string' || !HEADER_NAME.test(entry))
+		if (!isHeaderName(entry))
 			throw new GraxiaConfigError(
 				`signing.skipHeaders holds ${JSON.stringify(entry)}, which is not a header name.`,
 			);

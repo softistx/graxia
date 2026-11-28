@@ -1,7 +1,11 @@
 export type { FederationErrorCode, SubgraphTokenRefusalCode } from './codes';
 export { FEDERATION_ERROR_CODES } from './codes';
 export type { HeaderSource } from './headers';
-export { MAX_COVERED_HEADERS, MAX_HEADER_NAME_LENGTH } from './headers';
+export {
+	isHeaderName,
+	MAX_COVERED_HEADERS,
+	MAX_HEADER_NAME_LENGTH,
+} from './headers';
 export type { SubgraphKey, SubgraphKeySet, SubgraphKeys } from './keys';
 export { assertSigningKey } from './keys';
 export { MAX_TOKEN_LENGTH } from './parse';

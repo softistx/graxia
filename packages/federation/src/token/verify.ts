@@ -1,6 +1,6 @@
 import { GraxiaConfigError } from '@softistx/graxia';
 import type { SubgraphTokenRefusalCode } from './codes';
-import type { HeaderSource } from './headers';
+import { type HeaderSource, UNREADABLE_HEADERS } from './headers';
 import { hmacKey, listKeys, type SubgraphKey, type SubgraphKeys } from './keys';
 import { type Parsed, parseToken } from './parse';
 import {
@@ -140,11 +140,9 @@ export async function checkOpenedToken(
 	headers?: HeaderSource,
 ): Promise<SubgraphTokenVerdict> {
 	const { kid, exp, nonce, signature, version } = parsed;
-	const matches = await crypto.subtle.verify(
-		'HMAC',
-		await hmacKey(key),
-		signature,
-		await signedBytes(
+	let bytes: Uint8Array<ArrayBuffer>;
+	try {
+		bytes = await signedBytes(
 			{
 				kid,
 				name,
@@ -154,7 +152,18 @@ export async function checkOpenedToken(
 			},
 			subject,
 			headers,
-		),
+		);
+	} catch (error) {
+		if (error instanceof Error && error.message === UNREADABLE_HEADERS) {
+			return invalid(UNREADABLE_HEADERS);
+		}
+		throw error;
+	}
+	const matches = await crypto.subtle.verify(
+		'HMAC',
+		await hmacKey(key),
+		signature,
+		bytes,
 	);
 	if (!matches) {
 		return invalid(

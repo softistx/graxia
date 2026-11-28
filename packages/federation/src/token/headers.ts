@@ -16,6 +16,15 @@ export const NO_HEADERS = '-';
 /** An HTTP header name: a token of RFC 9110. */
 const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
+/** Whether `name` is an HTTP header name (a token of RFC 9110), whatever its length. */
+export function isHeaderName(name: unknown): name is string {
+	return typeof name === 'string' && HEADER_NAME.test(name);
+}
+
+/** The headers given cannot be built into a `Headers` (a CR or LF in a value, a bad name). */
+export const UNREADABLE_HEADERS =
+	'the headers cannot be read: a value or a name is not valid in an HTTP header';
+
 /** What the digest holds for a covered header the request does not carry: stripping one breaks the signature too. */
 const ABSENT = '\u0000absent';
 
@@ -26,7 +35,7 @@ function problemOf(name: unknown): string | undefined {
 	if (typeof name !== 'string') return 'is not a string';
 	if (name.length === 0 || name.length > MAX_HEADER_NAME_LENGTH)
 		return `is not 1 to ${MAX_HEADER_NAME_LENGTH} characters`;
-	if (!HEADER_NAME.test(name)) return 'is not an HTTP header name';
+	if (!isHeaderName(name)) return 'is not an HTTP header name';
 	return undefined;
 }
 
@@ -106,10 +115,15 @@ export function headerDigest(
 	source: HeaderSource | undefined,
 ): Promise<string> {
 	// A record is read as fetch reads it: names in any case, values trimmed.
-	const headers =
-		source === undefined || source instanceof Headers
-			? source
-			: new Headers(source);
+	let headers: Headers | undefined;
+	try {
+		headers =
+			source === undefined || source instanceof Headers
+				? source
+				: new Headers(source);
+	} catch {
+		return Promise.reject(new Error(UNREADABLE_HEADERS));
+	}
 	return bodyHash(
 		names.map((name) => `${name}:${headers?.get(name) ?? ABSENT}\n`).join(''),
 	);

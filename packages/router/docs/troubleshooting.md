@@ -619,7 +619,7 @@ signing: { skipHeaders: ['x-forwarded-for'] },
 
 ### signing.skipHeaders holds "x tenant", which is not a header name.
 
-An entry is not a string, is empty, or has a character a header name cannot have (a space, a colon, a `*`).
+An entry is not a string, is empty, or has a character a header name cannot have (a space, a colon, a slash).
 There is no wildcard: name each header.
 
 ### signing.skipHeaders names 33 headers; at most 32.
@@ -659,7 +659,7 @@ subgraphs: see [the rollout](./guide/router-security.md#rollout-of-signed-header
 - `propagate.headers must be an array of header names, such as ['authorization'].`: the list is a bare
   string or another value.
 - `propagate.headers holds "x tenant", which is not a header name.`: an entry is not a string, is empty,
-  or has a character a header name cannot have (a space, a colon, a `*`). There is no wildcard: name each
+  or has a character a header name cannot have (a space, a colon, a slash). There is no wildcard: name each
   header.
 
 ```ts

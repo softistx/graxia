@@ -369,6 +369,20 @@ A `401` with the code `SUBGRAPH_TOKEN_INVALID`: the subgraph has `minTokenVersio
 Upgrade the router that signs it (`@softistx/graxia-router` signs v2 by default; a `signing: { version: 1 }`
 keeps v1), or give your own caller `coverHeaders`. Lower `minTokenVersion` to 1 while a router is still on v1.
 
+## The headers cannot be read: a value or a name is not valid in an HTTP header
+
+Two forms of one fault: the `headers` record holds a value with a CR or LF, or a name that is not an HTTP
+header name, so the platform cannot build a `Headers` from it.
+
+- On verify, `verifySubgraphToken` returns `{ ok: false, code: 'SUBGRAPH_TOKEN_INVALID', reason: 'the headers cannot be read: a value or a name is not valid in an HTTP header' }` (it never throws for a bad
+  input), and `subgraphAuth` answers a `401`. Pass the `Headers` the server received, not a record you built.
+- On sign, `signSubgraphToken` throws `GraxiaConfigError: "headers" cannot be read: a value or a name is not valid in an HTTP header.`
+  Strip the line break from the value, or fix the name, before signing:
+
+```ts
+const headers = { 'x-user-id': userId.replace(/[\r\n]/g, '') };
+```
+
 ## subgraphAuth: "signedHeaders" must be an array of header names, such as ['authorization'].
 
 A `GraxiaConfigError` from `subgraphAuth`: `signedHeaders` is a string or an object. Other forms of the same
