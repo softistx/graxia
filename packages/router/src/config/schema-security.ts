@@ -76,8 +76,9 @@ export const SIGNING = shape(
 			(value) => value === 1 || value === 2,
 			'1 or 2',
 		).optional(),
+		skipHeaders: HEADER_NAMES.optional(),
 	},
-	'{ ttlSeconds: 30, version: 2 }',
+	'{ ttlSeconds: 30, version: 2, skipHeaders: ["x-request-id"] }',
 );
 
 const STORE = must<object>(

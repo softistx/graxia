@@ -16,6 +16,7 @@ export interface Seen {
 export async function subscribeSse(
 	router: { fetch(request: Request): Response | Promise<Response> },
 	query: string,
+	headers: Record<string, string> = {},
 ): Promise<Seen> {
 	const response = await router.fetch(
 		new Request('http://router.local/graphql', {
@@ -23,6 +24,7 @@ export async function subscribeSse(
 			headers: {
 				'content-type': 'application/json',
 				accept: 'text/event-stream',
+				...headers,
 			},
 			body: JSON.stringify({ query }),
 		}),
