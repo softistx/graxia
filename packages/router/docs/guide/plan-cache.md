@@ -26,7 +26,7 @@ A `PlanRecord` is the plan of one operation and, for a real request, the trace o
 | `cache`         | `'hit'`, `'miss'`, or `'off'` (the plan cache is disabled, or an explain with variables of its own)                      |
 | `steps`         | the steps met so far: `index`, `kind` (`'root'` or `'entity'`), `typeName`, `subgraph`, `fields`, `fetches`, `dependsOn` |
 | `fetches`       | the calls made so far, in the order they started: `subgraph`, `transport`, `startedAt`, `durationMs`, `status`, `error?` |
-| `planned`       | on a cache hit, the whole plan, known before the first call (see the limit below)                                        |
+| `planned`       | on a cache hit, the whole plan, known before the first call (a store's late answer is ignored once it started)           |
 
 A step has the meaning of [`onPlan`](./router-plugins.md#onplan): a root step fetches root fields from one
 subgraph, an entity step completes the objects one subgraph returned with fields of others. `dependsOn`
@@ -109,8 +109,9 @@ Each request is looked up in the plan cache before it runs; its `PlanRecord` the
 the whole plan in `planned`. A miss runs as it always did. The router counts each document it serves and, once
 a document has been seen twice, plans it in the background, one plan at a time, so the next request hits.
 At most 20 plans wait at once: a flood of different documents is not planned. A request never waits for a plan
-nor for the store: it reads the memory cache only, and when the shared store answers later the record is
-updated with the plan it found.
+nor for the store: it reads the memory cache only. When the shared store answers before the operation starts
+executing, the record is updated with the plan it found; an answer that comes later is ignored, so `cache` and
+`planned` (and the `graxia.plan.cache` span attribute) do not change once the first call has begun.
 
 The key holds the supergraph's identity, the hash of the document and the operation name:
 

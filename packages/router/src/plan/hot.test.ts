@@ -95,6 +95,18 @@ describe('the hot tracker', () => {
 		expect(list.map((e: { text: string }) => e.text)).toEqual(['{ shared }']);
 	});
 
+	test('never writes a document longer than the cap to the store', async () => {
+		const { hot, map } = tracked();
+		const long = `{ ${'x'.repeat(MAX_TEXT_LENGTH)} }`;
+		for (let i = 0; i < 2; i++) {
+			hot.touch(long, null, true);
+			hot.touch('{ short }', null, true);
+		}
+		await hot.flush();
+		const list = JSON.parse(map.get('graxia:plan:hot') ?? '[]');
+		expect(list.map((e: { text: string }) => e.text)).toEqual(['{ short }']);
+	});
+
 	test('writes nothing when no document was seen twice', async () => {
 		const { hot, writes } = tracked();
 		hot.touch('{ once }', null, true);

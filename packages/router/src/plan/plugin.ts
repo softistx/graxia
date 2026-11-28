@@ -29,6 +29,7 @@ export function planPlugin(
 					...(operationName ? { [ATTR.operationName]: operationName } : {}),
 				},
 			});
+			let started = false;
 			if (runtime.cache) {
 				const found = await runtime.lookup(
 					target,
@@ -38,17 +39,20 @@ export function planPlugin(
 				recorder.cache = found.steps ? 'hit' : 'miss';
 				recorder.planned = found.steps;
 				// The store answers in the background: the request does not wait for it.
+				// An answer that comes once execution has started is not written: the
+				// record and the span keep what the first call saw.
 				void found.shared?.then((steps) => {
-					if (!steps) return;
+					if (!steps || started) return;
 					recorder.cache = 'hit';
 					recorder.planned = steps;
 					span?.attribute(ATTR.planCache, 'hit');
 				});
 			}
 			span?.attribute(ATTR.planCache, recorder.cache);
-			if (!span) return;
-			state.set(PLAN_SPAN, span);
+			if (span) state.set(PLAN_SPAN, span);
 			setExecuteFn(async (execArgs) => {
+				started = true;
+				if (!span) return executeFn(execArgs);
 				try {
 					return await span.run(() => executeFn(execArgs));
 				} catch (error) {

@@ -38,6 +38,18 @@ export interface HotTracker {
 const idOf = (text: string, operationName: string | null) =>
 	`${operationName ?? ''}\n${text}`;
 
+/** Whether a document may go to the store: shareable, and not over the length cap. */
+const storable = (entry: HotEntry) =>
+	entry.shareable && entry.text.length <= MAX_TEXT_LENGTH;
+
+/** Drops the least used document. */
+function evictColdest(entries: Map<string, HotEntry>): void {
+	let coldest: [string, HotEntry] | undefined;
+	for (const entry of entries)
+		if (!coldest || entry[1].hits < coldest[1].hits) coldest = entry;
+	if (coldest) entries.delete(coldest[0]);
+}
+
 /** Creates the tracker; with a store, its hot list is written back at most every 30 seconds. */
 export function createHotTracker(
 	cache: PlanCache,
@@ -51,17 +63,9 @@ export function createHotTracker(
 			.filter((entry) => entry.hits >= MIN_SEEN)
 			.sort((a, b) => b.hits - a.hits)
 			.slice(0, n);
-	const evict = () => {
-		let coldest: [string, HotEntry] | undefined;
-		for (const entry of entries)
-			if (!coldest || entry[1].hits < coldest[1].hits) coldest = entry;
-		if (coldest) entries.delete(coldest[0]);
-	};
 	const flush = async () => {
 		flushed = now();
-		const list = top(entries.size)
-			.filter((entry) => entry.shareable)
-			.slice(0, MAX_STORED);
+		const list = top(entries.size).filter(storable).slice(0, MAX_STORED);
 		if (list.length === 0) return;
 		const body = JSON.stringify(list);
 		await cache.bounded((store) =>
@@ -75,7 +79,7 @@ export function createHotTracker(
 			let hits = 1;
 			if (entry) hits = entry.hits += 1;
 			else {
-				if (entries.size >= MAX_TRACKED) evict();
+				if (entries.size >= MAX_TRACKED) evictColdest(entries);
 				entries.set(id, { text, operationName, hits, shareable });
 			}
 			if (cache.store && now() - flushed >= FLUSH_EVERY_MS) void flush();

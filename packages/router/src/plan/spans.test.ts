@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { definePlugin } from '@softistx/graxia';
 import { createTelemetry, memoryExporter } from '@softistx/telemetry';
 import { phaseHarness } from '../plugins/harness.test-util';
 import { until } from '../supergraph/versions.test-util';
 import { createRouterTelemetry } from '../telemetry';
+import { type PlanRecord, planRecordOf } from './record';
 
 const { fx, routerWith, stop } = phaseHarness();
 beforeEach(() => fx.reset());
@@ -161,5 +163,55 @@ describe('createRouterTelemetry', () => {
 
 	test('is undefined for false, even when the peer is installed', () => {
 		expect(createRouterTelemetry(false)).toBeUndefined();
+	});
+});
+
+describe('a plan the shared store answers late', () => {
+	test('leaves the plan span and the record as they were once execution has started', async () => {
+		const map = new Map<string, string>();
+		let gate: (() => void) | undefined;
+		let hold = false;
+		const store = {
+			async get(key: string) {
+				if (hold) await new Promise<void>((resolve) => (gate = resolve));
+				return map.get(key);
+			},
+			async set(key: string, value: string) {
+				map.set(key, value);
+			},
+			async delete(key: string) {
+				return map.delete(key);
+			},
+		};
+		// A first router plans the document and shares it through the store.
+		await using writer = await routerWith([], { planCache: { store } });
+		await writer.execute({ document: CROSS });
+		await writer.execute({ document: CROSS });
+		await until(() => [...map.keys()].some((k) => !k.endsWith('hot')));
+		// A second router starts cold: its request misses memory, the store answers late.
+		const t = traced();
+		let state: Parameters<typeof planRecordOf>[0] | undefined;
+		const spy = definePlugin({
+			name: 'spy',
+			onExecute: ({ state: s }) => {
+				state = s;
+			},
+		});
+		await using reader = await routerWith([spy], {
+			planCache: { store },
+			telemetry: { instance: t.instance },
+		});
+		hold = true;
+		const result = await reader.execute({ document: CROSS });
+		expect(result.errors).toBeUndefined();
+		await until(() => gate !== undefined);
+		gate?.();
+		await Bun.sleep(20);
+		await t.instance.flush();
+		const [plan] = t.named('graphql.router.plan');
+		expect(plan?.attributes['graxia.plan.cache']).toBe('miss');
+		const record: PlanRecord | undefined = state && planRecordOf(state);
+		expect(record?.cache).toBe('miss');
+		expect(record?.planned).toBeUndefined();
 	});
 });
