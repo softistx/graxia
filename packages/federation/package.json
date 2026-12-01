@@ -46,7 +46,7 @@
 		"directory": "packages/federation"
 	},
 	"publishConfig": {
-		"access": "restricted"
+		"access": "public"
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",

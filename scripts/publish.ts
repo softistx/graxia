@@ -173,7 +173,7 @@ async function main(): Promise<void> {
 					? ['--provenance']
 					: [];
 			const result =
-				await $`npm publish ${join(dest, tgz)} --access restricted ${provenance}`
+				await $`npm publish ${join(dest, tgz)} --access public ${provenance}`
 					.quiet()
 					.nothrow();
 			process.stdout.write(result.stdout);
