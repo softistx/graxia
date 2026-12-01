@@ -2,6 +2,14 @@
 
 > Released as `@graxia/graphiql` up to the last version below; the package moved to `@softistx/graxia-graphiql` in the next minor.
 
+## 0.5.2
+
+### Patch Changes
+
+- 31b4452: publish publicly on npmjs
+- Updated dependencies [31b4452]
+  - @softistx/graxia@0.20.2
+
 ## 0.5.1
 
 ### Patch Changes

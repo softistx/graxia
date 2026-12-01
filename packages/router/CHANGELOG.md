@@ -1,5 +1,15 @@
 # @softistx/graxia-router
 
+## 0.11.1
+
+### Patch Changes
+
+- 31b4452: publish publicly on npmjs
+- Updated dependencies [31b4452]
+  - @softistx/graxia@0.20.2
+  - @softistx/graxia-federation@0.7.1
+  - @softistx/graxia-mcp@0.2.6
+
 ## 0.11.0
 
 ### Minor Changes

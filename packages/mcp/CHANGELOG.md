@@ -2,6 +2,14 @@
 
 > Released as `@graxia/mcp` up to the last version below; the package moved to `@softistx/graxia-mcp` in the next minor.
 
+## 0.2.6
+
+### Patch Changes
+
+- 31b4452: publish publicly on npmjs
+- Updated dependencies [31b4452]
+  - @softistx/graxia@0.20.2
+
 ## 0.2.5
 
 ### Patch Changes
