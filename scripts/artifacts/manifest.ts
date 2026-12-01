@@ -43,8 +43,8 @@ import { type Tarball, tarballProblems } from './tarball';
  *     bundler inlined a whole `package.json` into a built bin once
  *     (`contents.ts`; `CHANGELOG.md` and the `repository`, `bugs` and
  *     `homepage` fields are exempt).
- *   - a **package not published as restricted to npmjs**: its `publishConfig`
- *     must be `{ "access": "restricted" }` (the org is on npm Teams).
+ *   - a **package not published as public to npmjs**: its `publishConfig`
+ *     must be `{ "access": "public" }` (the org is on npm Teams).
  */
 export async function manifestProblems(
 	tarballs: readonly Tarball[],
@@ -82,8 +82,8 @@ export async function manifestProblems(
 }
 
 /**
- * A package that does not publish as restricted to npmjs: `publishConfig`
- * must be `{ "access": "restricted" }` (a `registry` is accepted only when it
+ * A package that does not publish as public to npmjs: `publishConfig`
+ * must be `{ "access": "public" }` (a `registry` is accepted only when it
  * is npmjs). `changeset publish` reads the manifest, so the access is stated
  * there rather than left to npm's defaults.
  */
@@ -91,10 +91,10 @@ export function accessProblems(manifest: Record<string, unknown>): string[] {
 	const name = manifest.name as string;
 	const config = manifest.publishConfig as Record<string, unknown> | undefined;
 	const registry = config?.registry;
-	return config?.access === 'restricted' &&
+	return config?.access === 'public' &&
 		(registry === undefined || registry === 'https://registry.npmjs.org')
 		? []
-		: [`${name}: publishConfig must be { access: "restricted" } (npmjs)`];
+		: [`${name}: publishConfig must be { access: "public" } (npmjs)`];
 }
 
 /**

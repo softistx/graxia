@@ -67,7 +67,7 @@ stale specs fail. `llms.ts` writes two files, `llms.txt` and `llms-full.txt`. `b
 runs `plugin-index.spec.ts`, `llms.spec.ts`, `codegen-fixtures.spec.ts`, `plugin-manifests.spec.ts` and `private-links.spec.ts`. The index reads the
 public names from the source of each `exports` entry; the roadmap pages are not in `llms*.txt`.
 
-The repository and the packages are private, so a shipped file (README, `docs/`, the plugin, `llms*.txt`, a changeset) never links to
+The repository and the packages were private and are public since 2026-12-01; the rule stays: a shipped file (README, `docs/`, the plugin, `llms*.txt`, a changeset) never links to
 `github.com/softistx/graxia`: a link inside one package stays relative, one across packages is the path
 `node_modules/@softistx/<pkg>/docs/...`, an issue or a pull request is plain text ("graxia#225"), and `examples/` or `src/` is inlined or described.
 `scripts/private-links.ts` (`bun run links`, and its spec) refuses it; `CHANGELOG.md` (its history) and `package.json` are exempt. New changelog entries are plain (`.changeset/config.json` uses the built-in `@changesets/cli/changelog`, not `@changesets/changelog-github`) because the generated entries ship in every tarball and a github.com link would 404 once the repository is private.
@@ -149,7 +149,7 @@ Skeleton copied from nxgt-data (`lay-out-a-library-monorepo`); declared differen
   or a package is 0.0.0, and it never tags: after the Version PR merges, from an
   up-to-date `develop`, run `bunx changeset git-tag && git push --follow-tags`.
   `bun run publish:dry-run` packs and asserts only. `publishConfig` is
-  `{ "access": "restricted" }` (the org is on npm Teams; `npm publish --access restricted`), and `scripts/artifacts/manifest.ts` `accessProblems` checks
+  `{ "access": "public" }` (the org is on npm Teams; `npm publish --access public`), and `scripts/artifacts/manifest.ts` `accessProblems` checks
   that; `verify:artifacts` also fails on a
   `workspace:` range in any packed manifest.
 - **`publish.yml` instead of `release.yml`**: runs `scripts/publish.ts` on tags `v*` and `**@*` (also `release: published` and

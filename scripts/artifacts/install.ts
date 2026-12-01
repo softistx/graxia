@@ -6,8 +6,8 @@ import { readTarball, type Tarball } from './tarball';
 
 /**
  * Copies the repository's bunfig.toml into `workdir`. The probe sits outside
- * the repository, so without it the restricted @softistx scope is read
- * anonymously and 404s (a laptop hides this through ~/.bunfig.toml; CI does not).
+ * the repository, so without it the registry is read
+ * anonymously (a laptop reads the token through ~/.bunfig.toml; CI does not).
  */
 export async function writeProbeBunfig(
 	workdir: string,

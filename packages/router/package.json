@@ -47,7 +47,7 @@
 		"directory": "packages/router"
 	},
 	"publishConfig": {
-		"access": "restricted"
+		"access": "public"
 	},
 	"scripts": {
 		"build": "bun run ../../build.ts",
