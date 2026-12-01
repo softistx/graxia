@@ -2,6 +2,12 @@
 
 > Released as `@graxia/core` up to the last version below; the package moved to `@softistx/graxia` in the next minor.
 
+## 0.20.2
+
+### Patch Changes
+
+- 31b4452: publish publicly on npmjs
+
 ## 0.20.1
 
 ### Patch Changes

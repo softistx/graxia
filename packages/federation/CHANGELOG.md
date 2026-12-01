@@ -1,5 +1,13 @@
 # @softistx/graxia-federation
 
+## 0.7.1
+
+### Patch Changes
+
+- 31b4452: publish publicly on npmjs
+- Updated dependencies [31b4452]
+  - @softistx/graxia@0.20.2
+
 ## 0.7.0
 
 ### Minor Changes

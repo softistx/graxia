@@ -1,6 +1,6 @@
 {
 	"name": "@softistx/graxia-graphiql",
-	"version": "0.5.1",
+	"version": "0.5.2",
 	"description": "GraphiQL 6 for graxia, bundled for a strict CSP (no CDN, no external URL)",
 	"license": "MIT",
 	"type": "module",
