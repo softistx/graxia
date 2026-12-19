@@ -4,8 +4,7 @@ import type { DocumentCacheOptions } from './types';
 
 /** A parse outcome as cached: the document, or the failure. */
 export type ParseResult =
-	| { document: DocumentNode }
-	| { errors: readonly GraphQLError[] };
+	{ document: DocumentNode } | { errors: readonly GraphQLError[] };
 
 const DEFAULTS = {
 	maxBytes: 64 * 1024 * 1024,

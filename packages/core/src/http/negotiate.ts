@@ -1,7 +1,6 @@
 /** The two response encodings of a GraphQL result over HTTP. */
 export type MediaType =
-	| 'application/graphql-response+json'
-	| 'application/json';
+	'application/graphql-response+json' | 'application/json';
 
 interface Range {
 	type: string;

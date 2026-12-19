@@ -32,8 +32,7 @@ const WS_SUBJECT = 'ws';
  * connection (`ws: true`), which has no body when it opens.
  */
 export type SubgraphTokenSubject =
-	| { body: string | Uint8Array; ws?: never }
-	| { ws: true; body?: never };
+	{ body: string | Uint8Array; ws?: never } | { ws: true; body?: never };
 
 /** @throws {GraxiaConfigError} when the subgraph name cannot be signed. */
 export function assertName(name: unknown): asserts name is string {

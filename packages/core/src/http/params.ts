@@ -3,8 +3,7 @@ import { isRecord } from './record';
 
 /** A parsed set of parameters, or the reason the request is malformed (a 400). */
 export type ParamsResult =
-	| { ok: true; params: GraphQLParams }
-	| { ok: false; message: string };
+	{ ok: true; params: GraphQLParams } | { ok: false; message: string };
 
 const fail = (message: string): ParamsResult => ({ ok: false, message });
 

@@ -11,8 +11,7 @@ export type ExecutionStage = 'onExecute' | 'onSubscribe';
 
 /** What a stage run produced, before the caller decides what to do with it. */
 export type StageRun =
-	| { outcome: Outcome }
-	| { result: ExecutionOutput | undefined };
+	{ outcome: Outcome } | { result: ExecutionOutput | undefined };
 
 /** Ends a stream a custom executor returned, so its source is released. */
 export async function release(
