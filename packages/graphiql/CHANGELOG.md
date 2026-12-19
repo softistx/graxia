@@ -2,6 +2,12 @@
 
 > Released as `@graxia/graphiql` up to the last version below; the package moved to `@softistx/graxia-graphiql` in the next minor.
 
+## 0.5.3
+
+### Patch Changes
+
+- 8bca138: Bump `@modelcontextprotocol/server` to `~2.6.0`, and rebuild the GraphiQL bundle on graphiql 6.1.1 and `@graphiql/toolkit` 1.1.0.
+
 ## 0.5.2
 
 ### Patch Changes
