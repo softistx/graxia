@@ -3,9 +3,7 @@ import { GraxiaConfigError } from '../errors/config-error';
 
 /** SDL source: a string, a parsed document, or an array of both. */
 export type TypeDefs =
-	| string
-	| DocumentNode
-	| readonly (string | DocumentNode)[];
+	string | DocumentNode | readonly (string | DocumentNode)[];
 
 /** Parses and concatenates every entry into one document. Invalid SDL throws a `GraxiaConfigError` with the `GraphQLError` as `cause`. */
 export function toDocument(typeDefs: TypeDefs): DocumentNode {

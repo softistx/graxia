@@ -47,9 +47,9 @@
 		]
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.5",
+		"@types/bun": "^1.5.0",
 		"@softistx/graxia": "workspace:^",
-		"@modelcontextprotocol/client": "~2.4.0",
+		"@modelcontextprotocol/client": "~2.6.0",
 		"graphql": "^17.1.0"
 	},
 	"peerDependencies": {
@@ -58,7 +58,7 @@
 		"graphql": "^17.1.0"
 	},
 	"dependencies": {
-		"@modelcontextprotocol/server": "~2.4.0",
+		"@modelcontextprotocol/server": "~2.6.0",
 		"zod": "^4.2.0"
 	},
 	"sideEffects": false,

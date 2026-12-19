@@ -42,9 +42,7 @@ export interface AgentExtensions {
 
 /** What `@needs` applies to: a field, an object or an interface. */
 export type NeedsTarget =
-	| GraphQLField<any, any>
-	| GraphQLObjectType
-	| GraphQLInterfaceType;
+	GraphQLField<any, any> | GraphQLObjectType | GraphQLInterfaceType;
 /** What `@constraint` applies to: an argument or an input field. */
 export type ConstraintTarget = GraphQLArgument | GraphQLInputField;
 

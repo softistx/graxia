@@ -114,7 +114,7 @@ describe('uploads: the happy path', () => {
 		const response = await post(on, single());
 		expect(response.status).toBe(200);
 		expect(await json(response)).toEqual({
-			data: { upload: 'a.txt|text/plain;charset=utf-8|5|hello' },
+			data: { upload: 'a.txt|image/png|5|hello' },
 		});
 	});
 	test('one file for two paths, files in a list and nested inputs', async () => {
@@ -152,9 +152,7 @@ describe('uploads: the happy path', () => {
 			accept: 'text/event-stream',
 		});
 		expect(response.headers.get('content-type')).toContain('text/event-stream');
-		expect(await response.text()).toContain(
-			'a.txt|text/plain;charset=utf-8|5|hello',
-		);
+		expect(await response.text()).toContain('a.txt|image/png|5|hello');
 	});
 	test('a real server: curl-style multipart over Bun.serve', async () => {
 		const server = on.serve({ port: 0 });
@@ -180,8 +178,8 @@ describe('uploads: the happy path', () => {
 			files: { '0': new File(['a'], 'a'), '1': new File(['b'], 'b') },
 		});
 		expect((await json(ok)).map((r: any) => r.data.upload)).toEqual([
-			'a||1|a',
-			'b||1|b',
+			'a|application/octet-stream|1|a',
+			'b|application/octet-stream|1|b',
 		]);
 		const refused = await post(strictless(), {
 			operations,

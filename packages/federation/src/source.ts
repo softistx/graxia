@@ -14,10 +14,7 @@ import {
  * for error messages), a parsed document, or an array of them.
  */
 export type SubgraphTypeDefs =
-	| string
-	| Source
-	| DocumentNode
-	| readonly (string | Source | DocumentNode)[];
+	string | Source | DocumentNode | readonly (string | Source | DocumentNode)[];
 
 /** A position in a source: its name and a 1-based line and column. */
 export interface SourcePlace {

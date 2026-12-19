@@ -45,9 +45,7 @@ type LooseSubgraphResolvers<Ctx> = {
  * resolves to, or an `Error` for an item that failed, or a promise of either.
  */
 export type ReferenceResult<Result> =
-	| Result
-	| Error
-	| PromiseLike<Result | Error>;
+	Result | Error | PromiseLike<Result | Error>;
 
 /** The batched resolver that matches a typed `__resolveReference`: same reference, same result, per item. */
 type BatchedResolver<Ctx, One> = One extends (

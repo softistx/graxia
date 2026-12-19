@@ -52,5 +52,4 @@ export interface SupergraphCheckFailure {
 
 /** What `checkSupergraph` returns. */
 export type SupergraphCheckResult =
-	| SupergraphCheckSuccess
-	| SupergraphCheckFailure;
+	SupergraphCheckSuccess | SupergraphCheckFailure;

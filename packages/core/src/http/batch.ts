@@ -12,9 +12,7 @@ export const DEFAULT_BATCH_LIMIT = 10;
 
 /** The code of a refused batch. */
 export type BatchCode =
-	| 'BATCHING_DISABLED'
-	| 'BATCH_TOO_LARGE'
-	| 'BATCH_INVALID';
+	'BATCHING_DISABLED' | 'BATCH_TOO_LARGE' | 'BATCH_INVALID';
 
 /** The entries of a batch, or the reason the batch is refused (a 400). */
 export type BatchResult =
