@@ -48,7 +48,7 @@
 	},
 	"devDependencies": {
 		"@softistx/graxia": "workspace:^",
-		"@softistx/redis": "^0.24.2",
+		"@softistx/redis": "^0.24.4",
 		"@types/bun": "^1.5.0"
 	},
 	"peerDependencies": {
