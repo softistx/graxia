@@ -2,6 +2,12 @@
 
 > Released as `@graxia/graphiql` up to the last version below; the package moved to `@softistx/graxia-graphiql` in the next minor.
 
+## 0.5.4
+
+### Patch Changes
+
+- 15433b2: The bundled GraphiQL is 6.1.2, with `@graphiql/toolkit` 1.2.0.
+
 ## 0.5.3
 
 ### Patch Changes

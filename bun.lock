@@ -105,7 +105,7 @@
     },
     "packages/graphiql": {
       "name": "@softistx/graxia-graphiql",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "devDependencies": {
         "@graphiql/toolkit": "^1.2.0",
         "@softistx/graxia": "workspace:^",
