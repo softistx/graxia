@@ -85,7 +85,7 @@ describe('render', () => {
 });
 
 describe('readIndex on a fixture workspace', () => {
-	test('skips private packages and reads exported names from the source', () => {
+	test('skips private packages and reads exported names from the source', async () => {
 		const root = mkdtempSync(join(tmpdir(), 'graxia-index-'));
 		try {
 			const pkg = (folder: string, extra: object) => {
@@ -110,7 +110,7 @@ describe('readIndex on a fixture workspace', () => {
 			};
 			pkg('pub', {});
 			pkg('priv', { private: true });
-			const entries = readIndex(root);
+			const entries = await readIndex(root);
 			expect(entries.map((e) => e.name)).toEqual(['@x/pub']);
 			expect(entries[0]?.subpaths).toEqual([
 				{ path: '@x/pub', names: ['Alpha', 'zed'] },
@@ -123,7 +123,7 @@ describe('readIndex on a fixture workspace', () => {
 });
 
 describe('readIndex failures', () => {
-	test('throws, naming package, subpath and path, when a source is missing', () => {
+	test('throws, naming package, subpath and path, when a source is missing', async () => {
 		const root = mkdtempSync(join(tmpdir(), 'graxia-index-'));
 		try {
 			mkdirSync(join(root, 'packages', 'p', 'src'), { recursive: true });
@@ -135,7 +135,7 @@ describe('readIndex failures', () => {
 					exports: { './sub': { types: './dist/sub.d.ts' } },
 				}),
 			);
-			expect(() => readIndex(root)).toThrow(
+			await expect(readIndex(root)).rejects.toThrow(
 				/@x\/p exports "\.\/sub".*dist\/sub\.d\.ts/,
 			);
 		} finally {
@@ -147,8 +147,9 @@ describe('readIndex failures', () => {
 describe('the committed index', () => {
 	test(`equals what plugin-index.ts generates now (${FIX})`, async () => {
 		const committed = await Bun.file(join(ROOT, INDEX_PATH)).text();
-		expect(committed === buildIndex(), `${INDEX_PATH} is stale: ${FIX}`).toBe(
-			true,
-		);
+		expect(
+			committed === (await buildIndex()),
+			`${INDEX_PATH} is stale: ${FIX}`,
+		).toBe(true);
 	});
 });

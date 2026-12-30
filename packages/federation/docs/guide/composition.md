@@ -303,7 +303,8 @@ Pass a graphql `Source` to name the file: `checkSupergraph(new Source(text, 'sup
 ## Federation versions
 
 The composer accepts a federation `@link` from v2.0 to v2.9, the versions `createSubgraphSchema` builds.
-Subgraphs on different versions compose together.
+Subgraphs on different versions compose together. A newer composer in the peer range (0.30) also composes
+subgraphs written elsewhere that link a federation version past v2.9.
 
 ## `@cost` and `@listSize`
 

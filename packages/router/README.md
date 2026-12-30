@@ -292,9 +292,9 @@ An AI agent reads the supergraph's public schema (never an `@inaccessible` field
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
 
-| suite                   | cases failing | why                                                                                                                                                                    |
-| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into (graxia#222) |
+| suite                   | cases failing | why                                                                                                                                                                                                                   |
+| ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; `@graphql-tools/federation`, which stitches the supergraph, keeps it that way (graxia#222) |
 
 When a field cannot be planned at all (the supergraph gives no subgraph that can resolve it), the router answers `data: null` for the whole response, with the error, as the audit expects: see [errors that null the whole response](./docs/guide/errors.md#errors-that-null-the-whole-response).
 

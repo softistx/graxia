@@ -138,12 +138,13 @@ describe('a document that went through JSON', () => {
 	});
 
 	test('a link graxia refuses is still the composer to report', async () => {
+		// Past every composer in the peer range, which knows more than graxia does.
 		const result = await composeSupergraph([
 			{
 				name: 'products',
 				url: 'http://products',
 				typeDefs: jsonOf(
-					`${link('"@key"', 'v2.10')} type Query { ok: Boolean }`,
+					`${link('"@key"', 'v2.99')} type Query { ok: Boolean }`,
 				),
 			},
 		]);

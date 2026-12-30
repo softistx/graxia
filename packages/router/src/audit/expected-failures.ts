@@ -14,7 +14,7 @@ export interface ExpectedFailure {
 }
 
 const PARTIAL_UNION =
-	'upstream: @graphql-tools/federation keeps partial union members below a shareable field (graphql-hive/gateway#2788)';
+	'upstream: @graphql-tools/federation keeps partial union members below a shareable field (graphql-hive/gateway#2788, closed as intended in ardatan/graphql-mesh#9900)';
 
 const label = 'common label';
 
