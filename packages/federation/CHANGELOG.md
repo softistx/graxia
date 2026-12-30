@@ -1,5 +1,11 @@
 # @softistx/graxia-federation
 
+## 0.7.2
+
+### Patch Changes
+
+- c270c12: The optional peer `@theguild/federation-composition` also accepts `^0.30.0`.
+
 ## 0.7.1
 
 ### Patch Changes
