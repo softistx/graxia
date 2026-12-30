@@ -1,5 +1,14 @@
 # @softistx/graxia-router
 
+## 0.11.2
+
+### Patch Changes
+
+- c270c12: The optional peer `@theguild/federation-composition` also accepts `^0.30.0`.
+- c270c12: Docs: the cause of the two `partial-union-complex` audit cases is known.
+- Updated dependencies [c270c12]
+  - @softistx/graxia-federation@0.7.2
+
 ## 0.11.1
 
 ### Patch Changes
