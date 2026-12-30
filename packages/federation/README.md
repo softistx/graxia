@@ -17,7 +17,7 @@ replaces for breaking changes.
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
-- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `composeSupergraph` only:
+- `@theguild/federation-composition` `^0.27.2 || ^0.30.0` (MIT) is an optional peer, needed by `composeSupergraph` only:
   `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
@@ -299,7 +299,7 @@ products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
   Fix: Add @shareable to the field in every subgraph that resolves it, or keep it in one subgraph and mark it @external in the others. To move the field, use @override(from: "<subgraph>") in its new subgraph.
 ```
 
-The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
+graxia builds federation v2.0 to v2.9, which the composer accepts. See the [composition guide](./docs/guide/composition.md) for
 the error fields, how positions are found and the frequent codes.
 
 ### Check for breaking changes

@@ -436,7 +436,8 @@ The cases the router does not pass:
 
 - **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
   share, the router returns the field of a member that only one of them knows, where the audit expects
-  `null`. The cause is being looked into (graxia#222).
+  `null`. This is how `@graphql-tools/federation`, which stitches the supergraph, resolves it, and its
+  maintainers keep it that way (graxia#222).
 
 ## Subscriptions
 

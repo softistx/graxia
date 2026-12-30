@@ -93,7 +93,7 @@ describe('a supergraph', () => {
 			{
 				name: 'products',
 				url: 'http://products.internal/graphql',
-				typeDefs: `${link('"@key"', 'v2.10')}\ntype Query { ok: Boolean }`,
+				typeDefs: `${link('"@key"', 'v2.99')}\ntype Query { ok: Boolean }`,
 			},
 		]);
 		expect(errors[0]).toMatchObject({

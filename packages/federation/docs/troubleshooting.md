@@ -720,7 +720,7 @@ subgraphs may differ only in nullability and list wrapping.
 
 ### Invalid version v2.10 for the federation feature in @link directive on schema
 
-`UNKNOWN_FEDERATION_LINK_VERSION`. The composer knows federation v2.0 to v2.9. Lower the version in the
+`UNKNOWN_FEDERATION_LINK_VERSION`, on composer 0.27, which knows federation v2.0 to v2.9. Lower the version in the
 `@link` url; `createSubgraphSchema` builds the same range.
 
 ### Unknown directive "@tag". If you meant the "@tag" federation directive, you should use fully-qualified name "@federation__tag" or add "@tag" to the `import` argument of the @link to the federation specification.
@@ -751,7 +751,7 @@ hand.
 
 `COMPOSITION_ERROR`. The composer answered with no supergraph SDL and no error. `composeSupergraph` never
 resolves to an empty supergraph, so it reports this instead. Check that the installed
-`@theguild/federation-composition` is in the range the package asks for (`^0.27.2`).
+`@theguild/federation-composition` is in the range the package asks for (`^0.27.2 || ^0.30.0`).
 
 ### A composition error has a `subgraph` and no `line`
 

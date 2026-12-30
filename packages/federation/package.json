@@ -69,13 +69,13 @@
 		"@graphql-codegen/typescript-resolvers": "^7.0.1",
 		"@graphql-tools/federation": "5.0.0",
 		"@softistx/graxia": "workspace:^",
-		"@theguild/federation-composition": "0.27.3",
+		"@theguild/federation-composition": "0.30.0",
 		"@types/bun": "^1.5.0",
 		"graphql": "17.1.0"
 	},
 	"peerDependencies": {
 		"@softistx/graxia": "workspace:^",
-		"@theguild/federation-composition": "^0.27.2",
+		"@theguild/federation-composition": "^0.27.2 || ^0.30.0",
 		"graphql": "^17.1.0",
 		"typescript": "^6.0.3 || ^7.0.0"
 	},

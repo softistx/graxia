@@ -11,8 +11,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-// TypeScript 7 ships no stable compiler API yet; drop this alias once it does (#119).
-import ts from 'typescript-6';
+import { API } from 'typescript/async';
 import {
 	byCodePoint,
 	type Manifest,
@@ -118,75 +117,91 @@ export function typesPathOf(target: unknown): string | undefined {
 }
 
 /** The names a source module exports, sorted, as the checker resolves them. */
-export function exportedNames(files: string[]): Map<string, string[]> {
-	const program = ts.createProgram(files, {
-		module: ts.ModuleKind.ESNext,
-		moduleResolution: ts.ModuleResolutionKind.Bundler,
-		target: ts.ScriptTarget.ES2022,
-		skipLibCheck: true,
-		noEmit: true,
-		types: [],
-	});
-	const checker = program.getTypeChecker();
-	const result = new Map<string, string[]>();
-	for (const file of files) {
-		const source = program.getSourceFile(file);
-		const symbol = source && checker.getSymbolAtLocation(source);
-		result.set(
-			file,
-			symbol
-				? checker
-						.getExportsOfModule(symbol)
-						.map((s) => s.name)
-						.filter((name) => name !== 'default')
-						.sort(byCodePoint)
-				: [],
-		);
+export async function exportedNames(
+	files: string[],
+): Promise<Map<string, string[]>> {
+	// The sync API reads a pipe's file descriptor, which Bun does not expose.
+	const api = new API();
+	try {
+		const snapshot = await api.createSnapshot({
+			createPrograms: [
+				{
+					rootFiles: files,
+					// Module settings are TypeScript 7's defaults: ESNext, bundler.
+					compilerOptions: { skipLibCheck: true, noEmit: true, types: [] },
+				},
+			],
+		});
+		const created = snapshot.operation.createdPrograms?.[0];
+		const project = created && snapshot.getProject(created.id);
+		if (!project)
+			throw new Error('TypeScript created no program for the sources');
+		const result = new Map<string, string[]>();
+		for (const file of files) {
+			const source = await project.program.getSourceFile(file);
+			const symbol =
+				source && (await project.checker.getSymbolAtLocation(source));
+			const exported = symbol
+				? await project.checker.getExportsOfModule(symbol)
+				: [];
+			result.set(
+				file,
+				exported
+					.map((s) => s.name)
+					.filter((name) => name !== 'default')
+					.sort(byCodePoint),
+			);
+		}
+		return result;
+	} finally {
+		await api.close();
 	}
-	return result;
 }
 
 /** Reads the workspace into index entries. */
-export function readIndex(root = ROOT): IndexEntry[] {
+export function readIndex(root = ROOT): Promise<IndexEntry[]> {
 	const packages = publishedPackages(root);
 	const versions = new Map(
 		packages.map((p) => [p.manifest.name, p.manifest.version]),
 	);
-	return packages.map(({ folder, manifest, pages }) => {
-		const keys = Object.keys(manifest.exports ?? {}).filter(
-			(key) => key !== './package.json',
-		);
-		const sources = keys.map((key) => {
-			const types = typesPathOf(manifest.exports?.[key]);
-			const file = types
-				? join(root, 'packages', folder, sourceOf(types))
-				: undefined;
-			if (!file || !existsSync(file)) {
-				throw new Error(
-					`${manifest.name} exports "${key}", but no source file maps to its types path (${types ?? 'none'}${file ? `, tried ${file}` : ''}): fix the exports map or sourceOf in scripts/plugin-index.ts`,
-				);
-			}
-			return file;
-		});
-		const names = exportedNames(sources);
-		return {
-			name: manifest.name,
-			version: manifest.version,
-			description: manifest.description ?? '',
-			peers: peersOf(manifest, versions),
-			subpaths: keys.map((key, i) => ({
-				path: key === '.' ? manifest.name : `${manifest.name}${key.slice(1)}`,
-				names: names.get(sources[i] as string) ?? [],
-			})),
-			docs: pages.map((p) => ({ file: p.file, title: p.title })),
-		};
-	});
+	return Promise.all(
+		packages.map(async ({ folder, manifest, pages }) => {
+			const keys = Object.keys(manifest.exports ?? {}).filter(
+				(key) => key !== './package.json',
+			);
+			const sources = keys.map((key) => {
+				const types = typesPathOf(manifest.exports?.[key]);
+				const file = types
+					? join(root, 'packages', folder, sourceOf(types))
+					: undefined;
+				if (!file || !existsSync(file)) {
+					throw new Error(
+						`${manifest.name} exports "${key}", but no source file maps to its types path (${types ?? 'none'}${file ? `, tried ${file}` : ''}): fix the exports map or sourceOf in scripts/plugin-index.ts`,
+					);
+				}
+				return file;
+			});
+			const names = await exportedNames(sources);
+			return {
+				name: manifest.name,
+				version: manifest.version,
+				description: manifest.description ?? '',
+				peers: peersOf(manifest, versions),
+				subpaths: keys.map((key, i) => ({
+					path: key === '.' ? manifest.name : `${manifest.name}${key.slice(1)}`,
+					names: names.get(sources[i] as string) ?? [],
+				})),
+				docs: pages.map((p) => ({ file: p.file, title: p.title })),
+			};
+		}),
+	);
 }
 
-export const buildIndex = (root = ROOT): string => render(readIndex(root));
+export const buildIndex = async (root = ROOT): Promise<string> =>
+	render(await readIndex(root));
 
 if (import.meta.main) {
-	const next = buildIndex();
+	const next = await buildIndex();
 	const path = join(ROOT, INDEX_PATH);
 	if (process.argv.includes('--check')) {
 		const current = existsSync(path) ? readFileSync(path, 'utf8') : '';

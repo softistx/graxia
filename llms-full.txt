@@ -6801,7 +6801,7 @@ replaces for breaking changes.
 
 - [Bun](https://bun.sh) 1.4.4 or later (the `engines` field).
 - `@softistx/graxia` and `graphql` `^17.1.0` as peer dependencies.
-- `@theguild/federation-composition` `^0.27.2` (MIT) is an optional peer, needed by `composeSupergraph` only:
+- `@theguild/federation-composition` `^0.27.2 || ^0.30.0` (MIT) is an optional peer, needed by `composeSupergraph` only:
   `bun add @theguild/federation-composition` in the process that composes.
 - `typescript` is an optional peer, for types. Use `"moduleResolution": "bundler"` in your
   `tsconfig.json`; `nodenext` is not supported.
@@ -7083,7 +7083,7 @@ products.graphql:7:3 (subgraph "products"): INVALID_FIELD_SHARING
   Fix: Add @shareable to the field in every subgraph that resolves it, or keep it in one subgraph and mark it @external in the others. To move the field, use @override(from: "<subgraph>") in its new subgraph.
 ```
 
-The composer accepts federation v2.0 to v2.9. See the [composition guide](./docs/guide/composition.md) for
+graxia builds federation v2.0 to v2.9, which the composer accepts. See the [composition guide](./docs/guide/composition.md) for
 the error fields, how positions are found and the frequent codes.
 
 ### Check for breaking changes
@@ -7491,7 +7491,8 @@ Pass a graphql `Source` to name the file: `checkSupergraph(new Source(text, 'sup
 ## Federation versions
 
 The composer accepts a federation `@link` from v2.0 to v2.9, the versions `createSubgraphSchema` builds.
-Subgraphs on different versions compose together.
+Subgraphs on different versions compose together. A newer composer in the peer range (0.30) also composes
+subgraphs written elsewhere that link a federation version past v2.9.
 
 ## `@cost` and `@listSize`
 
@@ -9517,7 +9518,7 @@ subgraphs may differ only in nullability and list wrapping.
 
 ### Invalid version v2.10 for the federation feature in @link directive on schema
 
-`UNKNOWN_FEDERATION_LINK_VERSION`. The composer knows federation v2.0 to v2.9. Lower the version in the
+`UNKNOWN_FEDERATION_LINK_VERSION`, on composer 0.27, which knows federation v2.0 to v2.9. Lower the version in the
 `@link` url; `createSubgraphSchema` builds the same range.
 
 ### Unknown directive "@tag". If you meant the "@tag" federation directive, you should use fully-qualified name "@federation__tag" or add "@tag" to the `import` argument of the @link to the federation specification.
@@ -9548,7 +9549,7 @@ hand.
 
 `COMPOSITION_ERROR`. The composer answered with no supergraph SDL and no error. `composeSupergraph` never
 resolves to an empty supergraph, so it reports this instead. Check that the installed
-`@theguild/federation-composition` is in the range the package asks for (`^0.27.2`).
+`@theguild/federation-composition` is in the range the package asks for (`^0.27.2 || ^0.30.0`).
 
 ### A composition error has a `subgraph` and no `line`
 
@@ -12264,9 +12265,9 @@ An AI agent reads the supergraph's public schema (never an `@inaccessible` field
 
 The router is checked on each change against Hive's [federation gateway audit](https://github.com/graphql-hive/federation-gateway-audit) (`@graphql-hive/federation-gateway-audit` 0.0.3), The Guild's open test suite for federation gateways; it is not an official Apollo suite. The router passes 197 of the 199 cases of the 46 suites.
 
-| suite                   | cases failing | why                                                                                                                                                                    |
-| ----------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; the cause is being looked into (graxia#222) |
+| suite                   | cases failing | why                                                                                                                                                                                                                   |
+| ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `partial-union-complex` | 2             | below a shareable path, the field of a union member one subgraph does not know is returned where the audit expects `null`; `@graphql-tools/federation`, which stitches the supergraph, keeps it that way (graxia#222) |
 
 When a field cannot be planned at all (the supergraph gives no subgraph that can resolve it), the router answers `data: null` for the whole response, with the error, as the audit expects: see [errors that null the whole response](./docs/guide/errors.md#errors-that-null-the-whole-response).
 
@@ -15258,7 +15259,8 @@ The cases the router does not pass:
 
 - **A union whose members differ between subgraphs** (`partial-union-complex`): below a field two subgraphs
   share, the router returns the field of a member that only one of them knows, where the audit expects
-  `null`. The cause is being looked into (graxia#222).
+  `null`. This is how `@graphql-tools/federation`, which stitches the supergraph, resolves it, and its
+  maintainers keep it that way (graxia#222).
 
 ## Subscriptions
 
