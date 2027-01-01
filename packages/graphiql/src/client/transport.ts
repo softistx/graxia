@@ -24,7 +24,7 @@ export interface TransportDeps {
 export const NO_SUBSCRIPTIONS =
 	'graxia: this endpoint has no subscription transport (subscriptions are off)';
 
-// Copies the toolkit's private `toSubscriptionResponse`/`byteLength` (AGENTS.md, Deliberate duplication).
+// Copies the toolkit's private `toSubscriptionResponse`/`byteLength` (docs/agents/duplication.md).
 const byteLength = (value: string): number =>
 	new TextEncoder().encode(value).length;
 

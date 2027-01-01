@@ -6,7 +6,7 @@ import type { DevEvents } from './events';
 /**
  * The server-context key under which `dev` tells the GraphiQL plugin what it
  * runs: `{ explain: boolean, events: string | false }`. A copy of the key in
- * `packages/graphiql/src/options.ts` (see AGENTS.md, "Deliberate duplication").
+ * `packages/graphiql/src/options.ts` (see docs/agents/duplication.md).
  */
 export const DEV_HINT = 'graxia.dev';
 

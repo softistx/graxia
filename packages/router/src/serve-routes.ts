@@ -6,7 +6,7 @@ export type ServeRoutes<R extends string = string> = Bun.Serve.Routes<
 	R
 >;
 
-/** The path the router serves GraphQL on when `path` is not set: a copy of core's default (AGENTS.md, "Deliberate duplication"). */
+/** The path the router serves GraphQL on when `path` is not set: a copy of core's default (docs/agents/duplication.md). */
 const DEFAULT_PATH = '/graphql';
 
 /** The paths the router answers itself: GraphQL (HTTP, SSE and the socket upgrade) and the health probes. */
