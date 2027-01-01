@@ -63,7 +63,7 @@ export interface ClientConfig {
 /**
  * The server-context key under which `graxia-router dev` hands the plugin
  * `{ explain, events }`. A copy of the key in the router's `dev/serve.ts`
- * (see AGENTS.md, "Deliberate duplication").
+ * (see docs/agents/duplication.md).
  */
 export const DEV_HINT = 'graxia.dev';
 
